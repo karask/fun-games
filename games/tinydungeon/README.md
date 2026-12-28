@@ -33,17 +33,28 @@ Starting weapons are equipped. Even levels offer three perk choices. Reaching fl
 
 ## Exploration
 
-Each floor has six connected rooms and two routes. The upper route leads through a shrine and a blood chest (6 HP for one of three relics); the lower route includes an optional elite and a free armory choice. Every floor includes a potion and a single-use camp recovery. Loot pools change with depth. Floors 4 and 8 require defeating their guardians before descending. Floor 10 selects the Ancient Dragon, Demon King, or Archlich; all final bosses gain a second phase below half health. The Dragon widens its breath lane, the Demon King removes its charge recovery turn, and the Archlich summons more support.
+Each floor has six rooms joined in a loop, drawn in one of four layouts that never repeat back to back: old halls, winding caves, a pillared gallery or cramped warrens. The plan is also mirrored at random. One route leads through a shrine and a blood chest (6 HP for one of three relics); the other includes an optional elite and a free armory choice. Every floor includes a potion and a single-use camp recovery. Loot pools change with depth. Floors 4 and 8 require defeating their guardians before descending. Floor 10 selects the Ancient Dragon, Demon King, or Archlich; all final bosses gain a second phase below half health. The Dragon widens its breath lane, the Demon King removes its charge recovery turn, and the Archlich summons more support.
+
+From floor 2 there is more to find:
+
+- **Traps** (spikes, gas vents, fire runes) come into view a few steps away, and never block a passage. Tapped walks go around them. Walking monsters set them off too, so they can be lured in.
+- **Cracked walls** hide a vault with gold and a relic. Walk into the wall to break it.
+- **A merchant** waits on floors 3, 6 and 9. Monsters drop gold; spare gear can be sold.
+- **Encounters** (fountain, altar, captive, tome) appear on some other floors. Each states its price, happens at most once per run, and can be declined.
+
+## Difficulty
+
+Easy, Normal and Hard are chosen on the title screen and remembered. They scale monster health and attack; Easy adds two vials and more gold, Hard adds more monsters. Values are in `DIFFICULTIES` in `data.mjs`.
 
 ## Saves and replay
 
 Actions automatically save to this browser. **Save & menu** suspends the adventure; **Continue** restores it after reload. Starting another class replaces the suspended run. A completed run clears its snapshot and shows class, floor, level, turns, kills, XP, equipment, perks, seed and outcome. Initials are optional.
 
-Custom seeds reproduce the same run when class, unlocks and decisions match. Daily seed uses the UTC date. Saves contain the RNG state, current threats, exploration and pending choices. Snapshot version 1 is validated before use, and runs saved before monster abilities existed still load; incompatible or malformed saves are ignored. Storage denial leaves gameplay available but prevents persistence. Sound is synthesized only after a gesture; its toggle is saved separately.
+Custom seeds reproduce the same run when class, difficulty, unlocks and decisions match. Daily seed uses the UTC date. Saves contain the RNG state, current threats, exploration and pending choices. Snapshot version 1 is validated before use, and runs saved before monster abilities, floor layouts or difficulty levels existed still load; incompatible or malformed saves are ignored. Storage denial leaves gameplay available but prevents persistence. Sound is synthesized only after a gesture; its toggle is saved separately.
 
 ## Implementation decisions
 
-`engine.mjs` owns serializable state and deterministic turn rules, independent of the DOM. `data.mjs` owns content and balancing values. `renderer.mjs` owns the camera, light, fog, animation and time-based effects. `game.js` owns DOM, keyboard/touch controls and persistence; `input.mjs` turns taps and swipes into legal steps. `audio.mjs` bounds and throttles synthesized voices.
+`engine.mjs` owns serializable state and deterministic turn rules, independent of the DOM. `floors.mjs` draws floor plans, vaults and trap positions; `rng.mjs` holds the seeded generator. `data.mjs` owns content and balancing values. `renderer.mjs` owns the camera, light, fog, animation and time-based effects. `game.js` owns DOM, keyboard/touch controls and persistence; `input.mjs` turns taps and swipes into legal steps. `audio.mjs` bounds and throttles synthesized voices.
 
 Constructive partitioning replaces rejection-based room placement: six rooms and connected alternate routes are guaranteed without retries. A free-cell allocator prevents initial overlaps. Loose items dropped during play intentionally may share a floor cell. Shared visibility drives both drawing and inspection. Rendering never advances game rules, and terminal states transition synchronously without stale callbacks.
 
@@ -51,6 +62,7 @@ All artwork is original vector painting in `art/`, drawn in code at the exact re
 
 - `kit.mjs`: shapes plus one shared lighting recipe (tinted outline, cel shadow, warm top-left rim).
 - `heroes.mjs`, `monsters.mjs`, `bosses.mjs`: 4 heroes, 20 monsters and 5 bosses. Each painter takes a loop position and a wind-up flag for its attack pose.
+- `places.mjs`: the merchant, encounters, traps and cracked walls.
 - `items.mjs`, `tiles.mjs`, `splash.mjs`: gear, room features, action icons, four themed tile sets and the title scene.
 - `sprites.mjs`: paints animation frames on demand, at most a few per display frame, and caches them per floor.
 
@@ -63,6 +75,7 @@ The dungeon fills the height left by the panels, so the game never scrolls. The 
 ```sh
 node games/tinydungeon/tests/engine.test.mjs
 node games/tinydungeon/tests/traits.test.mjs
+node games/tinydungeon/tests/floors.test.mjs
 node games/tinydungeon/tests/input.test.mjs
 node games/tinydungeon/tests/audio.test.mjs
 node games/tinydungeon/review/audit.mjs
@@ -73,4 +86,4 @@ node games/tinydungeon/tests/browser.mjs
 
 The engine suite checks 5,000 generated layouts across all ten floors, spawn uniqueness, connectivity, restart state, FOV, XP overflow, saving, terminal turns, four class mechanics, inventory costs, guardian gates and five boss patterns. Audio tests check gesture unlock, mute persistence, throttling, lifecycle and unavailable devices.
 
-The playthrough probe runs 20 deterministic seeds per class with no HP/stat/map cheats. Its navigation is omniscient, so its outcomes are regression evidence, **not human win-rate estimates**. See `VERIFICATION.md` for this implementation’s results and browser checks. Long-term difficulty and replay value still benefit from human playtesting.
+The playthrough probe runs 20 deterministic seeds per class and difficulty with no HP/stat/map cheats. Its navigation is omniscient, so its outcomes are regression evidence, **not human win-rate estimates**. See `VERIFICATION.md` for this implementation’s results and browser checks. Long-term difficulty and replay value still benefit from human playtesting.

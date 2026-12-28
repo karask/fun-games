@@ -2,7 +2,7 @@
 
 > The records below are from 2026-09-11 and predate the vector art, lighting and touch-control rework of 2026-12-28, which replaced the raster sprites and fallback shapes they mention. Rules and balance values were not changed by that rework.
 >
-> Monster abilities (2026-12-28) did change combat. `review/balance-results.json` now holds the probe with abilities: Fighter 20, Mage 17, Priest 19 and Rogue 16 wins of 20. One Rogue died to an Elite Rat on floor 2. The other seven unfinished runs hit the 5,000-action cap alive, because the bot endlessly backs away from some marked attacks. The table below is the earlier result.
+> Monster abilities, floor layouts, traps, gold and difficulty levels (2026-12-28) did change combat and exploration. `review/balance-results.json` now holds the probe for all three difficulties. Wins of 20 for Fighter, Mage, Priest and Rogue: Easy 20, 20, 19, 20; Normal 19, 19, 20, 18; Hard 18, 18, 20, 14. The bot now avoids traps, trades, and stops retreating after 60 turns without damage; seven of 240 runs still hit the action cap alive on floor 10, and the other eight unfinished runs were deaths on floors 1 and 2. The table below is the earlier result.
 
 Verified locally on 2026-09-11.
 

@@ -16,6 +16,10 @@ function walk(s, target, limit = 60) {
 function quietRun(seed = "input") {
   const s = createRun("Fighter", seed);
   s.enemies = [];
+  // A plain, fully seen room, whatever plan the seed drew.
+  const { x, y, w, h } = s.rooms[0];
+  for (let yy = y; yy < y + h; yy++) s.map[yy].fill(0, x, x + w);
+  updateVisibility(s);
   return s;
 }
 

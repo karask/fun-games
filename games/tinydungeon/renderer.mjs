@@ -1,4 +1,4 @@
-import { WIDTH, HEIGHT, TRAITS } from "./data.mjs";
+import { WIDTH, HEIGHT, EVENTS, TRAITS, TRAPS } from "./data.mjs";
 import { traitOf } from "./engine.mjs";
 import { alpha } from "./art/kit.mjs";
 import { PAINTERS, createSpriteCache, isBoss } from "./art/sprites.mjs";
@@ -38,6 +38,8 @@ const hash = (x, y, seed) => {
   h = Math.imul(h ^ (h >>> 13), 1103515245);
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 };
+// World size of room features that are not the usual 44 units.
+const SIZES = { stairs: 46, merchant: 62, captive: 54, hoard: 50 };
 const center = (p) => ({ x: p.x * TILE + 16, y: p.y * TILE + 16 });
 
 export function createRenderer(canvas, minimap) {
@@ -67,6 +69,7 @@ export function createRenderer(canvas, minimap) {
     last = 0,
     state = null,
     floorKey = "",
+    sconces = [],
     pointer = null,
     marker = null,
     shake = 0;
@@ -126,6 +129,7 @@ export function createRenderer(canvas, minimap) {
     const changed = floorKey !== `${s.seed}:${s.floor}`;
     if (changed) {
       floorKey = `${s.seed}:${s.floor}`;
+      sconces = torchSpots(s);
       actors.clear();
       corpses = [];
       particles = [];
@@ -234,6 +238,27 @@ export function createRenderer(canvas, minimap) {
         });
       if (e.type === "impact")
         burst(c, 9, "#b8b2ac", { speed: 70, lift: 25, size: 3.4, life: 0.5 });
+      if (e.type === "coin")
+        burst({ x: c.x, y: c.y - 6 }, 10, "#ffd45a", {
+          speed: 30,
+          lift: 55,
+          gravity: 160,
+          size: 2.6,
+          life: 0.6,
+          glow: true,
+        });
+      if (e.type === "trap") {
+        const kind = s.traps.find((t) => t.x === e.x && t.y === e.y)?.type;
+        burst(c, 26, { gas: "#9be04a", rune: "#ff8a3a" }[kind] || "#d6dee8", {
+          speed: kind === "gas" ? 28 : 70,
+          lift: 20,
+          gravity: kind === "gas" ? -14 : 60,
+          size: kind === "gas" ? 5 : 2.6,
+          area: 20,
+          life: kind === "gas" ? 1.1 : 0.6,
+          glow: kind !== "gas",
+        });
+      }
       if (e.type === "dodge")
         burst(c, 18, "#9cf5cf", {
           speed: 45,
@@ -283,7 +308,9 @@ export function createRenderer(canvas, minimap) {
       map.fill();
     };
     if (known(s.stairs)) dot(s.stairs, "#b79bff", 5);
-    for (const f of s.features) if (!f.used && known(f)) dot(f, "#7fe0ff", 4);
+    for (const f of s.features)
+      if (!f.used && known(f))
+        dot(f, f.type === "merchant" ? "#ffcf5a" : "#7fe0ff", 4);
     for (const e of s.enemies) if (seen(e)) dot(e, "#ff6a5a", e.boss ? 7 : 4);
     dot(s.player, "#ffdf7a", 6);
   }
@@ -294,7 +321,11 @@ export function createRenderer(canvas, minimap) {
     s.rooms
       .flatMap((r) => [r.x + 1, r.x + r.w - 2].map((x) => ({ x, y: r.y - 1 })))
       .filter(
-        (t) => t.y >= 0 && isWall(s, t.x, t.y) && !isWall(s, t.x, t.y + 1),
+        (t) =>
+          t.y >= 0 &&
+          isWall(s, t.x, t.y) &&
+          !isWall(s, t.x, t.y + 1) &&
+          !(s.secret?.x === t.x && s.secret.y === t.y),
       );
 
   function drawTiles(s, biome, time) {
@@ -303,9 +334,11 @@ export function createRenderer(canvas, minimap) {
       x1 = Math.min(WIDTH - 1, Math.floor((camera.x + view.w) / TILE)),
       y1 = Math.min(HEIGHT - 1, Math.floor((camera.y + view.h) / TILE)),
       busy = new Set(
-        [...s.features, ...s.items, s.stairs].map((p) => p.y * WIDTH + p.x),
+        [...s.features, ...s.items, ...s.traps, s.stairs].map(
+          (p) => p.y * WIDTH + p.x,
+        ),
       ),
-      torches = new Set(torchSpots(s).map((p) => p.y * WIDTH + p.x));
+      torches = new Set(sconces.map((p) => p.y * WIDTH + p.x));
     // A hair of overlap hides seams at fractional scales.
     const put = (image, x, y) =>
       ctx.drawImage(image, x * TILE, y * TILE, TILE + 0.3, TILE + 0.3);
@@ -423,7 +456,7 @@ export function createRenderer(canvas, minimap) {
     };
     const player = actors.get("player") || center(s.player);
     light(player.x, player.y, 150, 0.95, "#ffd9a0", 0.1);
-    for (const t of torchSpots(s))
+    for (const t of sconces)
       if (s.visible[t.y * WIDTH + t.x])
         light(
           t.x * TILE + 16,
@@ -440,6 +473,12 @@ export function createRenderer(canvas, minimap) {
             shrine: "#6fe6ff",
             treasure: "#ff4a66",
             armory: "#ffcf6a",
+            merchant: "#ffbf62",
+            hoard: "#ffcf5a",
+            fountain: "#5fe0ff",
+            altar: "#ff5a6e",
+            captive: "#b8c4e0",
+            tome: "#b47bff",
             stairs: "#9f86ff",
           }[f.type],
           c = center(f);
@@ -479,16 +518,33 @@ export function createRenderer(canvas, minimap) {
   }
   function drawObjects(s, time) {
     const beat = motion.matches ? 0 : Math.floor(time * 7) % 8;
+    for (const t of s.traps) {
+      if (!t.known || !s.explored[t.y * WIDTH + t.x]) continue;
+      const c = center(t),
+        name = t.type + (t.sprung ? "Sprung" : "");
+      ctx.drawImage(
+        item(name, 40, t.sprung ? 0 : beat),
+        c.x - 20,
+        c.y - 20,
+        40,
+        40,
+      );
+    }
+    const crack = s.secret;
+    if (crack && !crack.found && s.explored[crack.y * WIDTH + crack.x]) {
+      const c = center(crack);
+      ctx.drawImage(item("crack", 34, beat), c.x - 17, c.y - 17, 34, 34);
+    }
     for (const f of [{ ...s.stairs, type: "stairs" }, ...s.features]) {
       if (!s.explored[f.y * WIDTH + f.x]) continue;
       const c = center(f),
         sealed = f.type === "stairs" && s.enemies.some((e) => e.boss);
       ctx.globalAlpha = f.used ? 0.45 : 1;
-      const size = f.type === "stairs" ? 46 : 44;
+      const size = SIZES[f.type] || 44;
       ctx.drawImage(
         item(f.type, size, f.used ? 0 : beat),
         c.x - size / 2,
-        c.y - size / 2 - (f.type === "stairs" ? 0 : 5),
+        c.y - size / 2 - (f.type === "stairs" ? 0 : 5 + (size - 44) / 2),
         size,
         size,
       );
@@ -883,19 +939,27 @@ export function createRenderer(canvas, minimap) {
         ),
       e = at(y) || at(y + 1),
       f = s.features.find((f) => f.x === x && f.y === y),
+      t = s.traps.find((t) => t.known && t.x === x && t.y === y),
+      crack = s.secret,
+      cracked = crack && !crack.found && crack.x === x && crack.y === y,
+      place = f && (EVENTS[f.type]?.name || f.type),
       text = e
         ? `${e.name} · ${e.hp}/${e.maxHp} HP · ${e.intent ? "attacks next turn" : e.kind}${e.exposed ? " · exposed" : ""}`
         : f
-          ? `${f.type}${f.used ? " · spent" : " · use from beside it"}`
-          : "";
+          ? `${place}${f.used ? " · spent" : " · use from beside it"}`
+          : t
+            ? `${t.sprung ? "sprung " : ""}${TRAPS[t.type].name}`
+            : cracked
+              ? "cracked wall · walk into it"
+              : "",
+      note = e ? TRAITS[traitOf(e)] : t && !t.sprung ? TRAPS[t.type].text : "";
     if (!text) return;
     ctx.font = "600 7.5px system-ui, sans-serif";
     ctx.textAlign = "left";
     // The ability wraps below the name so it fits a phone.
     const lines = [text],
-      trait = e && TRAITS[traitOf(e)],
       limit = Math.min(190, view.w - 24);
-    for (const word of trait ? trait.split(" ") : []) {
+    for (const word of note ? note.split(" ") : []) {
       const joined = `${lines.at(-1)} ${word}`;
       if (lines.length > 1 && ctx.measureText(joined).width <= limit)
         lines[lines.length - 1] = joined;

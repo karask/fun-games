@@ -539,3 +539,65 @@ dialog button:hover {
 #ailments .weak {
   background: #c79bff;
 }
+#purse {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 10px 1px 3px;
+  font-size: 14px;
+  font-weight: 800;
+  color: #ffe08a;
+  background: #150f22cc;
+  border: 1px solid #6a5630;
+  border-radius: 14px;
+  pointer-events: none;
+}
+#purse .item-art {
+  width: 26px;
+  height: 26px;
+  margin: 0;
+}
+.event-art {
+  display: block;
+  width: 132px;
+  height: 132px;
+  margin: -6px auto 0;
+}
+#choice-options button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+#choice-leave {
+  width: 100%;
+  min-height: 44px;
+  margin-top: 10px;
+  /* Always in reach, however long the merchant's list is. */
+  position: sticky;
+  bottom: 0;
+  box-shadow: 0 0 0 6px #1d182b;
+}
+#choice-options:has(.item-art) button {
+  padding-block: 12px;
+}
+.difficulty {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+.difficulty button {
+  min-height: 44px;
+  font-weight: 700;
+}
+.difficulty button[aria-pressed="true"] {
+  color: #1c1430;
+  background: #f0c463;
+  border-color: #ffe3a0;
+}
+.difficulty-note {
+  margin: 6px 0 12px;
+  font-size: 12px;
+  color: #c6bdd6;
+}

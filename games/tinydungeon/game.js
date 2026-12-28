@@ -1,4 +1,14 @@
-import { CLASSES, ITEMS, PERKS, BIOMES } from "./data.mjs";
+import {
+  CLASSES,
+  ITEMS,
+  PERKS,
+  BIOMES,
+  DIFFICULTIES,
+  EVENTS,
+  LAYOUTS,
+  PRICES,
+  SALE,
+} from "./data.mjs";
 import {
   createRun,
   act,
@@ -7,6 +17,9 @@ import {
   perkOptions,
   message,
   choose,
+  leave,
+  sell,
+  affordable,
   snapshot,
   restore,
   distance,
@@ -25,12 +38,14 @@ const $ = (id) => document.getElementById(id),
   renderer = createRenderer($("gameCanvas"), $("minimap")),
   sound = createSound();
 const SAVE = "tinydungeon_run_v1",
-  PROGRESS = "tinydungeon_progress_v1";
+  PROGRESS = "tinydungeon_progress_v1",
+  DIFFICULTY = "tinydungeon_difficulty";
 let run = null,
   aim = null,
   ended = false,
   saved = null,
   progress = { depth: 1, guardians: 0, wins: 0 },
+  difficulty = "normal",
   lastFocus = null;
 function store(key, value) {
   try {
@@ -47,6 +62,8 @@ function remove(key) {
 }
 try {
   saved = restore(localStorage.getItem(SAVE));
+  const chosen = localStorage.getItem(DIFFICULTY);
+  if (Object.hasOwn(DIFFICULTIES, chosen)) difficulty = chosen;
   const p = JSON.parse(localStorage.getItem(PROGRESS));
   if (p && [p.depth, p.guardians, p.wins].every(Number.isFinite)) progress = p;
 } catch {}
@@ -151,11 +168,24 @@ function updateProgress() {
   store(PROGRESS, JSON.stringify(progress));
   return before < unlockLevel();
 }
+function chooseDifficulty(id) {
+  difficulty = id;
+  store(DIFFICULTY, id);
+  for (const b of $("difficulty").children)
+    b.setAttribute("aria-pressed", String(b.dataset.level === id));
+  $("difficulty-note").textContent = DIFFICULTIES[id].text;
+}
+for (const [id, level] of Object.entries(DIFFICULTIES)) {
+  const b = button(level.name, () => chooseDifficulty(id));
+  b.dataset.level = id;
+  $("difficulty").append(b);
+}
+chooseDifficulty(difficulty);
 function refreshMenu() {
   records("start-leaderboard");
   $("resume-run").hidden = !saved;
   $("resume-run").textContent = saved
-    ? `Continue ${saved.player.class} · floor ${saved.floor}`
+    ? `Continue ${saved.player.class} · floor ${saved.floor} · ${DIFFICULTIES[saved.difficulty].name}`
     : "Continue run";
   $("unlock-status").textContent =
     unlockLevel() >= 5
@@ -187,6 +217,7 @@ window.startGame = (className) =>
       className,
       $("run-seed").value.trim() || String(Date.now()),
       unlockLevel(),
+      difficulty,
     ),
   );
 window.backToMenu = () => {
@@ -246,7 +277,7 @@ function finish() {
   const p = run.player;
   $("run-recap").hidden = false;
   $("run-recap").textContent =
-    `${p.class} · Floor ${run.floor}/10 · Level ${p.level} · ${run.turn} turns · ${run.kills} foes\n${run.cause}\nBuild: ${Object.values(
+    `${p.class} · ${DIFFICULTIES[run.difficulty].name} · Floor ${run.floor}/10 · Level ${p.level} · ${run.turn} turns · ${run.kills} foes\n${run.cause}\nBuild: ${Object.values(
       p.equipment,
     )
       .filter(Boolean)
@@ -294,37 +325,104 @@ $("end-hs-initials").addEventListener("keydown", (e) => {
 function showChoice() {
   if (run.pendingPerks && !run.choice) perkOptions(run);
   if (!run.choice) return;
-  const isPerk = run.choice.type === "perk";
-  $("choice-eyebrow").textContent = isPerk
-    ? "A NEW CHAPTER"
-    : "CHOOSE ONE RELIC";
-  $("choice-title").textContent = isPerk
-    ? "Shape your adventurer."
-    : "What will you carry?";
-  $("choice-note").textContent = isPerk
-    ? "Choose one upgrade. The dungeon waits while you decide."
-    : "One item goes into your pack. Equipping it later costs one turn.";
-  const list = $("choice-options");
+  const { type, options, event } = run.choice,
+    place = EVENTS[event],
+    { gold, inventory: pack } = run.player,
+    [eyebrow, title, note] = {
+      perk: [
+        "A NEW CHAPTER",
+        "Shape your adventurer.",
+        "Choose one upgrade. The dungeon waits while you decide.",
+      ],
+      loot: [
+        "CHOOSE ONE RELIC",
+        "What will you carry?",
+        "One item goes into your pack. Equipping it later costs one turn.",
+      ],
+      shop: [
+        "THE WANDERING MERCHANT",
+        options.length ? "“Mind the prices, not the dark.”" : "“Sold out!”",
+        `You have ${gold} gold. Spare gear sells for ${SALE} gold.`,
+      ],
+      event: ["A STRANGE ENCOUNTER", place?.name, place?.text],
+    }[type];
+  $("choice-eyebrow").textContent = eyebrow;
+  $("choice-title").textContent = title;
+  $("choice-note").textContent = note;
+  const list = $("choice-options"),
+    done = () => {
+      sound.play(type === "shop" ? "coin" : "loot");
+      $("choice-screen").close();
+      update();
+      if (!$("choice-screen").open)
+        $("gameCanvas").focus({ preventScroll: true });
+    };
   list.replaceChildren();
-  run.choice.options.forEach((id, i) => {
-    const entry = (isPerk ? PERKS : ITEMS)[id];
-    const b = button(`${i + 1}. ${entry.name}`, () => {
-      if (choose(run, i)) {
-        $("choice-screen").close();
-        update();
-        if (!$("choice-screen").open)
-          $("gameCanvas").focus({ preventScroll: true });
-      }
-    });
-    const desc = document.createElement("small");
-    desc.textContent = entry.description;
+  const add = (label, text, art, enabled, fn) => {
+    const b = button(label, () => fn() && done()),
+      desc = document.createElement("small");
+    desc.textContent = text;
     b.append(desc);
-    if (!isPerk) b.prepend(picture(id));
+    if (art) b.prepend(picture(art));
+    b.disabled = !enabled;
     list.append(b);
+  };
+  if (type === "event") {
+    const img = picture(event);
+    img.className = "event-art";
+    list.append(img);
+  }
+  options.forEach((id, i) => {
+    const pickIt = () => choose(run, i),
+      n = `${i + 1}. `;
+    if (type === "perk")
+      add(n + PERKS[id].name, PERKS[id].description, "", true, pickIt);
+    if (type === "loot")
+      add(n + ITEMS[id].name, ITEMS[id].description, id, true, pickIt);
+    if (type === "shop")
+      add(
+        `${n}${ITEMS[id].name} · ${PRICES[id]} gold`,
+        ITEMS[id].description,
+        id,
+        gold >= PRICES[id] && pack.length < 20,
+        pickIt,
+      );
+    if (type === "event") {
+      const option = place.options[i];
+      add(
+        n + option.name,
+        option.description,
+        "",
+        affordable(run, option),
+        pickIt,
+      );
+    }
   });
+  if (type === "shop")
+    pack.forEach((id, i) => {
+      if (!ITEMS[id].heal)
+        add(
+          `Sell ${ITEMS[id].name} · +${SALE} gold`,
+          ITEMS[id].description,
+          id,
+          true,
+          () => sell(run, i),
+        );
+    });
+  $("choice-leave").hidden = !["shop", "event"].includes(type);
   if (!$("choice-screen").open) $("choice-screen").showModal();
 }
-$("choice-screen").addEventListener("cancel", (e) => e.preventDefault());
+function walkAway() {
+  if (!run || !leave(run)) return;
+  $("choice-screen").close();
+  update();
+  $("gameCanvas").focus({ preventScroll: true });
+}
+$("choice-leave").addEventListener("click", walkAway);
+$("choice-screen").addEventListener("cancel", (e) => {
+  e.preventDefault();
+  walkAway();
+});
 function update() {
   if (!run) return;
   for (const e of run.events) sound.play(e.type);
@@ -342,6 +440,11 @@ function update() {
     st = stats(run);
   $("biome-name").textContent =
     BIOMES[Math.min(3, Math.floor((run.floor - 1) / 3))].name;
+  $("floor-name").title = LAYOUTS[run.layout].name;
+  if ($("purse").dataset.gold !== String(p.gold)) {
+    $("purse").dataset.gold = p.gold;
+    $("purse").replaceChildren(picture("coin"), String(p.gold));
+  }
   $("floor-name").textContent =
     `Floor ${String(run.floor).padStart(2, "0")} / 10`;
   $("hero-name").textContent = `${p.class} · Lv ${p.level}`;
@@ -386,6 +489,12 @@ function update() {
     shrine: "Pray",
     treasure: "Open",
     armory: "Open",
+    hoard: "Open",
+    merchant: "Trade",
+    fountain: "Look",
+    altar: "Look",
+    captive: "Talk",
+    tome: "Look",
   };
   face(
     "interact-btn",
@@ -393,6 +502,8 @@ function update() {
     stairs ? "Descend" : near ? use[near.type] : "Use",
   );
   $("interact-btn").classList.toggle("ready", stairs || !!near);
+  const cracked =
+    run.secret && !run.secret.found && distance(run.secret, p) === 1;
   const threats = run.enemies.filter(
     (e) => e.intent?.tiles.length && run.visible[e.y * 30 + e.x],
   );
@@ -407,10 +518,12 @@ function update() {
         : p.web
           ? "Webbed: your next move tears you free. You can still attack."
           : near
-            ? `${near.type === "treasure" ? "Blood chest: opening it costs 6 HP." : `${use[near.type]} at the ${near.type}.`}`
-            : p.empowered
-              ? "Your next attack is empowered."
-              : "Tap a tile to walk there, or swipe to step.";
+            ? `${near.type === "treasure" ? "Blood chest: opening it costs 6 HP." : `${use[near.type]}: ${EVENTS[near.type]?.name || near.type}.`}`
+            : cracked
+              ? "Cracked wall: walk into it to break through."
+              : p.empowered
+                ? "Your next attack is empowered."
+                : "Tap a tile to walk there, or swipe to step.";
   const ailments = [
     p.poison && ["poison", `Poison ${p.poison}`],
     p.web && ["web", "Webbed"],
@@ -493,7 +606,7 @@ function tap(tile) {
     (f) => !f.used && f.x === tile.x && f.y === tile.y,
   );
   if ((!near && distance(run.stairs, p) === 0) || (feature && near <= 1))
-    action({ type: "interact" });
+    action({ type: "interact", x: tile.x, y: tile.y });
   else if (near === 1) direction(dx, dy);
   else if (near) walkTo(tile);
 }
@@ -648,9 +761,11 @@ document.addEventListener("keydown", (e) => {
   )
     return;
   if ($("choice-screen").open) {
-    if (["1", "2", "3"].includes(e.key)) {
+    if (/^[1-9]$/.test(e.key)) {
       e.preventDefault();
-      $("choice-options").children[Number(e.key) - 1].click();
+      $("choice-options")
+        .querySelectorAll("button")
+        [Number(e.key) - 1]?.click();
     }
     return;
   }

@@ -67,6 +67,7 @@
           ></canvas>
           <div id="boss-bar" hidden></div>
           <div id="ailments" role="status"></div>
+          <div id="purse" aria-label="Gold"></div>
         </div>
         <div class="turn-strip"><span id="action-hint"></span></div>
         <footer class="game-footer">
@@ -195,6 +196,13 @@
                     autocomplete="off" /></label
                 ><button id="daily-seed" type="button">Daily seed</button>
               </div>
+              <div
+                id="difficulty"
+                class="difficulty"
+                role="group"
+                aria-label="Difficulty"
+              ></div>
+              <p id="difficulty-note" class="difficulty-note"></p>
               <div class="menu">
                 <button
                   class="class-btn Fighter"
@@ -262,8 +270,9 @@
             <div class="descent-note">
               <span>THE DESCENT</span>
               <p>
-                Explore ten changing floors, face the guardians on floors 4 and
-                8, and defeat the final boss.
+                Explore ten changing floors of halls, caves and warrens, mind
+                the traps, search for cracked walls, face the guardians on
+                floors 4 and 8, and defeat the final boss.
               </p>
               <small>Single player · Keyboard & touch</small>
             </div>
@@ -292,6 +301,7 @@
         <h2 id="choice-title"></h2>
         <p id="choice-note"></p>
         <div id="choice-options"></div>
+        <button id="choice-leave" hidden>Leave</button>
       </dialog>
     </main>
     <script type="module" src="game.js"></script>
