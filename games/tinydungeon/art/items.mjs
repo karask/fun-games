@@ -1,34 +1,19 @@
 import { E, blob, createKit, curve, dark, lit, poly } from "./kit.mjs";
 import { HEROES } from "./heroes.mjs";
 import { PLACES } from "./places.mjs";
+import { RELICS } from "./relics.mjs";
+import {
+  GOLD,
+  LEATHER,
+  STEEL,
+  WOOD,
+  armor,
+  both,
+  ring,
+  star,
+  tilt,
+} from "./shapes.mjs";
 
-const GOLD = "#e8b54a",
-  STEEL = "#c3d0dc",
-  WOOD = "#80542f",
-  LEATHER = "#8a5634";
-const star = (x, y, r) =>
-  poly(
-    x,
-    y - r,
-    x + r * 0.28,
-    y - r * 0.28,
-    x + r,
-    y,
-    x + r * 0.28,
-    y + r * 0.28,
-    x,
-    y + r,
-    x - r * 0.28,
-    y + r * 0.28,
-    x - r,
-    y,
-    x - r * 0.28,
-    y - r * 0.28,
-  );
-const both = (k, fn) => {
-  for (const s of [-1, 1]) k.at(0, 0, 0, [s, 1], () => fn(s));
-};
-const tilt = (k, fn, r = 0.65) => k.at(0, 0, r, 1, fn);
 function flask(k, color, big) {
   k.glow(0, 5, 30, color, 0.35);
   k.part(
@@ -93,16 +78,10 @@ function flask(k, color, big) {
       k.part(blob(9, -2, 19, -9, 23, 0, 18, 6), GOLD, { line: 1.8 }),
     );
 }
-function ring(k, color, gem) {
-  k.line(E(0, 7, 14, 15), dark(GOLD, 0.8), 10)
-    .line(E(0, 7, 14, 15), GOLD, 6)
-    .line(curve(-13, 2, -8, -6, 0, -8), "#fff0b8", 2);
-  k.glow(0, -13, 25, color, 0.6);
-  gem();
-}
 const RUNE = "#76e6ff";
 export const ITEM_ART = {
   ...PLACES,
+  ...RELICS,
   potion: (k) => flask(k, "#e33a58"),
   greater: (k) => flask(k, "#b349ea", true),
   sword: (k) =>
@@ -517,20 +496,6 @@ export const ITEM_ART = {
       .line("M3 -12L11 -12M3 -5L11 -5", GOLD, 2.4);
   },
 };
-function armor(k, c, detail, pauldrons) {
-  k.part(
-    "M-13 -23C-8 -17 8 -17 13 -23L25 -14L19 0L15 -3L16 20Q0 29 -16 20L-15 -3L-19 0L-25 -14Z",
-    c,
-    { light: 0.75, depth: 7 },
-  );
-  detail();
-  if (pauldrons)
-    both(k, () =>
-      k
-        .part(blob(12, -22, 22, -22, 29, -10, 21, -5, 13, -11), lit(c, 0.12))
-        .line(curve(14, -11, 21, -7, 27, -11), GOLD, 2.2),
-    );
-}
 function chest(k, c, gem, cursed) {
   k.glow(0, -2, 38, gem, 0.3 + k.wave() * 0.06);
   k.part(poly(-24, -3, 24, -3, 22, 22, -22, 22), c, { depth: 6 }).part(

@@ -2,7 +2,7 @@
 
 > The records below are from 2026-09-11 and predate the vector art, lighting and touch-control rework of 2026-12-28, which replaced the raster sprites and fallback shapes they mention. Rules and balance values were not changed by that rework.
 >
-> Monster abilities, floor layouts, traps, gold and difficulty levels (2026-12-28) did change combat and exploration. `review/balance-results.json` now holds the probe for all three difficulties. Wins of 20 for Fighter, Mage, Priest and Rogue: Easy 20, 20, 19, 20; Normal 19, 19, 20, 18; Hard 18, 18, 20, 14. The bot now avoids traps, trades, and stops retreating after 60 turns without damage; seven of 240 runs still hit the action cap alive on floor 10, and the other eight unfinished runs were deaths on floors 1 and 2. The table below is the earlier result.
+> Monster abilities, floor layouts, traps, gold, difficulty levels, relics, new perks and second abilities (2026-12-28) did change combat and exploration. `review/balance-results.json` now holds the probe for all three difficulties. Wins of 20 for Fighter, Mage, Priest and Rogue: Easy 20, 20, 20, 20; Normal 19, 19, 19, 20; Hard 19, 18, 20, 19. Of the other seven of 240 runs, four hit the action cap alive on floor 10 and three were deaths. The bot sees the whole map, avoids traps and stops retreating after 60 turns without damage. The table below is the earlier result.
 
 Verified locally on 2026-09-11.
 

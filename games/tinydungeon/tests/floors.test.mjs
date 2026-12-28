@@ -20,7 +20,7 @@ import {
   HEIGHT,
   ITEMS,
   LAYOUTS,
-  PRICES,
+  priceOf,
   TRAPS,
   WIDTH,
   lootPool,
@@ -194,7 +194,7 @@ test("slain monsters drop gold; the merchant sells, buys and can be left", () =>
   assert.equal(act(s, { type: "wait" }), false, "the dungeon waits");
   assert.ok(restore(snapshot(s)));
   assert.ok(choose(s, 1));
-  assert.equal(s.player.gold, 50 - PRICES.axe);
+  assert.equal(s.player.gold, 50 - priceOf("axe"));
   assert.equal(choose(s, 0), false, "too poor");
   assert.equal(sell(s, 1), false, "vials are not bought back");
   assert.ok(sell(s, 0));
@@ -206,8 +206,8 @@ test("slain monsters drop gold; the merchant sells, buys and can be left", () =>
 });
 test("every item a merchant can stock has a price", () => {
   for (let floor = 1; floor <= 12; floor++)
-    for (const id of lootPool(floor)) assert.ok(PRICES[id] > 0, id);
-  for (const id of ["potion", "greater"]) assert.ok(PRICES[id] > 0);
+    for (const id of lootPool(floor)) assert.ok(priceOf(id) > 0, id);
+  for (const id of ["potion", "greater"]) assert.ok(priceOf(id) > 0);
 });
 test("events charge what they say and can be declined", () => {
   for (const type of Object.keys(EVENTS)) {

@@ -16,6 +16,14 @@ export const CLASSES = {
     charges: 0,
     ability: "Guard",
     help: "Guard: brace for one enemy turn. Blocking empowers your next attack to cleave adjacent enemies.",
+    power: {
+      name: "Shield rush",
+      label: "Rush",
+      art: "rush",
+      aim: true,
+      cooldown: 8,
+      help: "Charge up to 4 tiles, strike the first monster, push it back and stun it for 2 turns.",
+    },
   },
   Mage: {
     hp: 26,
@@ -25,6 +33,13 @@ export const CLASSES = {
     charges: 6,
     ability: "Arc bolt",
     help: "Arc bolt: pick a direction to fire up to 6 tiles. Walls block bolts. Every third kill restores a charge.",
+    power: {
+      name: "Frost nova",
+      label: "Nova",
+      art: "nova",
+      cooldown: 10,
+      help: "Hits every monster in sight within 3 tiles and freezes it for 2 turns.",
+    },
   },
   Priest: {
     hp: 32,
@@ -34,6 +49,13 @@ export const CLASSES = {
     charges: 3,
     ability: "Sanctuary",
     help: "Sanctuary: heal 10 HP and ward one turn. Shrines and new floors restore charges. Passive: potions heal +4 HP.",
+    power: {
+      name: "Sunburst",
+      label: "Sun",
+      art: "sunburst",
+      cooldown: 10,
+      help: "Burns every monster in sight within 4 tiles, the undead worst. Heal 2 HP for each.",
+    },
   },
   Rogue: {
     hp: 28,
@@ -43,8 +65,17 @@ export const CLASSES = {
     charges: 0,
     ability: "Shadowstep",
     help: "Shadowstep: pick a direction to step up to 2 tiles and evade the next attack. A successful dodge empowers your next hit. 3-turn cooldown.",
+    power: {
+      name: "Smoke bomb",
+      label: "Smoke",
+      art: "smoke",
+      cooldown: 12,
+      help: "Vanish for 3 turns: monsters stop attacking and your next hit is empowered. Striking reveals you, and guardians see through it.",
+    },
   },
 };
+/** Hero level at which the second class ability opens. */
+export const POWER_LEVEL = 3;
 export const ITEMS = {
   potion: {
     name: "Crimson vial",
@@ -155,6 +186,81 @@ export const ITEMS = {
     maxHp: 12,
     description: "+12 maximum HP.",
   },
+  // Rare relics. Each bends one rule through its `effect`.
+  emberbrand: {
+    name: "Emberbrand",
+    type: "weapon",
+    rare: true,
+    attack: 6,
+    effect: "burn",
+    description: "Hits set monsters alight: 3 damage a turn for 3 turns.",
+  },
+  frostfang: {
+    name: "Frostfang",
+    type: "weapon",
+    rare: true,
+    attack: 5,
+    opportunity: 3,
+    effect: "frost",
+    description: "Your first hit on each monster freezes it for a turn.",
+  },
+  oathaxe: {
+    name: "Headsman’s oath",
+    type: "weapon",
+    rare: true,
+    attack: 7,
+    effect: "oath",
+    description: "Every kill empowers your next attack.",
+  },
+  stormstaff: {
+    name: "Stormcaller",
+    type: "weapon",
+    rare: true,
+    attack: 4,
+    bolt: 7,
+    effect: "storm",
+    description: "+7 arc bolt damage. Bolts leap on to a second monster.",
+  },
+  thornmail: {
+    name: "Thornmail",
+    type: "armor",
+    rare: true,
+    defense: 4,
+    thorns: 4,
+    description: "Monsters that strike you up close take 4 damage.",
+  },
+  mistcloak: {
+    name: "Cloak of mist",
+    type: "armor",
+    rare: true,
+    defense: 3,
+    effect: "mist",
+    description: "The first hit on every floor passes right through you.",
+  },
+  phoenix: {
+    name: "Phoenix plume",
+    type: "accessory",
+    rare: true,
+    maxHp: 6,
+    effect: "phoenix",
+    description:
+      "A fatal blow burns the plume instead, and you rise at half HP.",
+  },
+  midas: {
+    name: "Ring of greed",
+    type: "accessory",
+    rare: true,
+    effect: "greed",
+    description: "+50% gold. +1 attack for every 50 gold you carry, up to +5.",
+  },
+  hourglass: {
+    name: "Cracked hourglass",
+    type: "accessory",
+    rare: true,
+    attack: 1,
+    effect: "time",
+    description: "Abilities recover 2 turns sooner. +2 ability charges.",
+  },
 };
 export const PERKS = {
   might: { name: "Tempered edge", description: "+2 attack.", attack: 2 },
@@ -176,12 +282,50 @@ export const PERKS = {
     description:
       "Once per floor, a fatal hit leaves you at 1 HP. Unlocked by reaching floor 4.",
     unlock: 4,
+    once: true,
   },
   execution: {
     name: "Finisher",
     description:
       "+4 damage against enemies below half HP. Unlocked by defeating a guardian.",
     unlock: 5,
+    once: true,
+  },
+  opening: {
+    name: "Opening strike",
+    description: "+5 damage against unhurt monsters.",
+    once: true,
+  },
+  bramble: {
+    name: "Bramble skin",
+    description: "Monsters that strike you up close take 3 damage.",
+    thorns: 3,
+    once: true,
+  },
+  alchemist: {
+    name: "Alchemist",
+    description: "Vials restore 8 more HP.",
+    once: true,
+  },
+  ironwill: {
+    name: "Iron will",
+    description: "Immune to webs and weakness. Poison is halved.",
+    once: true,
+  },
+  trapper: {
+    name: "Trapper",
+    description: "Traps never harm you, and hurt monsters twice as much.",
+    once: true,
+  },
+  fortune: {
+    name: "Fortune seeker",
+    description: "+50% gold.",
+    once: true,
+  },
+  swift: {
+    name: "Swift hands",
+    description: "Abilities recover 1 turn sooner, second abilities 3.",
+    once: true,
   },
 };
 export const BIOMES = [
@@ -276,13 +420,17 @@ export const LAYOUTS = {
   },
   warrens: { name: "Warrens", text: "Cramped dens and crooked passages." },
 };
-/** Multipliers on monster health and attack, and on gold found. */
+/**
+ * Multipliers on monster health and attack, and on gold found. `depth` is added
+ * to both monster multipliers for every floor below the first.
+ */
 export const DIFFICULTIES = {
   easy: {
     name: "Easy",
     text: "Weaker monsters, more gold and two extra vials.",
     hp: 0.8,
     attack: 0.75,
+    depth: 0,
     gold: 1.5,
     vials: 2,
     crowd: 0,
@@ -292,6 +440,7 @@ export const DIFFICULTIES = {
     text: "The dungeon as intended.",
     hp: 1,
     attack: 1,
+    depth: 0.02,
     gold: 1,
     vials: 0,
     crowd: 0,
@@ -301,6 +450,7 @@ export const DIFFICULTIES = {
     text: "Tougher monsters, and more of them.",
     hp: 1.25,
     attack: 1.2,
+    depth: 0.05,
     gold: 1,
     vials: 0,
     crowd: 0.4,
@@ -326,7 +476,9 @@ export const PRICES = {
   glaive: 60,
   runestaff: 60,
 };
-export const SALE = 10;
+/** Rare relics have no fixed list price. */
+export const priceOf = (id) => (ITEMS[id].rare ? 90 : PRICES[id]);
+export const saleOf = (id) => (ITEMS[id].rare ? 30 : 10);
 export const EVENTS = {
   fountain: {
     name: "Whispering fountain",
@@ -383,3 +535,4 @@ export const EVENTS = {
     ],
   },
 };
+export const RARES = Object.keys(ITEMS).filter((id) => ITEMS[id].rare);

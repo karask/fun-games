@@ -256,7 +256,8 @@ body:has(#adventure:not([hidden])) {
   background: #51447a;
   box-shadow: none;
 }
-.action-buttons button {
+.action-buttons button,
+#wait-btn {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -264,13 +265,13 @@ body:has(#adventure:not([hidden])) {
   font-size: 11px;
   line-height: 13px;
 }
-.action-buttons .item-art {
+.action-panel .item-art {
   width: 32px;
   height: 32px;
   margin: -1px 0 -2px;
   pointer-events: none;
 }
-.action-buttons kbd {
+.action-panel kbd {
   position: absolute;
   left: 5px;
   top: 3px;
@@ -306,7 +307,7 @@ body:has(#adventure:not([hidden])) {
   grid-template-columns: repeat(3, 52px);
   gap: 6px;
 }
-.touch-pad button::before {
+.touch-pad [data-dir]::before {
   content: "";
   display: block;
   width: 0;
@@ -315,8 +316,11 @@ body:has(#adventure:not([hidden])) {
   border-top-width: 0;
   border-bottom: 14px solid #ffdf9a;
 }
+#wait-btn {
+  grid-area: 1 / 1;
+}
 .touch-pad [data-dir="0,-1"] {
-  grid-column: 2;
+  grid-area: 1 / 2;
 }
 .touch-pad [data-dir="-1,0"] {
   grid-area: 2 / 1;
@@ -366,7 +370,7 @@ body:has(#adventure:not([hidden])) {
   display: none;
 }
 @media (pointer: coarse) {
-  .action-buttons kbd,
+  .action-panel kbd,
   .key-help {
     display: none !important;
   }
@@ -433,7 +437,7 @@ body:has(#adventure:not([hidden])) {
   .action-panel {
     gap: 9px;
   }
-  .action-buttons kbd {
+  .action-panel kbd {
     display: none;
   }
 }
@@ -600,4 +604,13 @@ dialog button:hover {
   margin: 6px 0 12px;
   font-size: 12px;
   color: #c6bdd6;
+}
+/* Rare relics, wherever they are listed. */
+.rare {
+  color: #ffd772;
+  border-color: #b98b3a !important;
+  background: linear-gradient(#4a3550, #35284a) !important;
+}
+#ailments .hidden {
+  background: #a7adc8;
 }
