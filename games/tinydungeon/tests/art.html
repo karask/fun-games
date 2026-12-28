@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Tiny Dungeon art gallery</title>
+    <style>
+      body {
+        margin: 0;
+        display: flex;
+        flex-wrap: wrap;
+        background: #262b33;
+        color: #eee;
+        font: 12px system-ui;
+        text-align: center;
+      }
+      figure {
+        margin: 4px;
+        background: radial-gradient(#4a5360, #262b33);
+      }
+    </style>
+  </head>
+  <body>
+    <!-- Every painting in the game, for visual review. ?windup shows attack poses. -->
+    <script type="module">
+      import { PAINTERS, paintSprite } from "../art/sprites.mjs";
+      import { ITEM_ART, paintItem } from "../art/items.mjs";
+      const windup = location.search === "?windup" ? 1 : 0;
+      function add(name, canvas) {
+        const figure = document.createElement("figure"),
+          label = document.createElement("figcaption");
+        label.textContent = name;
+        figure.append(canvas, label);
+        document.body.append(figure);
+      }
+      for (const name of Object.keys(PAINTERS))
+        add(name, paintSprite(name, 1.5, 0.1, windup));
+      for (const name of Object.keys(ITEM_ART)) add(name, paintItem(name, 110));
+      document.title = "ok";
+    </script>
+  </body>
+</html>

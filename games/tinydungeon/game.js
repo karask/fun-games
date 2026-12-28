@@ -13,13 +13,16 @@ import {
 } from "./engine.mjs";
 import { createRenderer } from "./renderer.mjs";
 import { createSound } from "./audio.mjs";
+import { calm, stepToward, toDirection } from "./input.mjs";
+import { paintItem, paintPortrait } from "./art/items.mjs";
+import { paintSplash } from "./art/splash.mjs";
 import {
   getHighScores,
   isHighScore,
   saveHighScore,
 } from "../../assets/highscore.js";
 const $ = (id) => document.getElementById(id),
-  renderer = createRenderer($("gameCanvas")),
+  renderer = createRenderer($("gameCanvas"), $("minimap")),
   sound = createSound();
 const SAVE = "tinydungeon_run_v1",
   PROGRESS = "tinydungeon_progress_v1";
@@ -56,6 +59,34 @@ function button(text, fn) {
   b.textContent = text;
   b.addEventListener("click", fn);
   return b;
+}
+const pictures = new Map();
+/** Painted item as an inline image, for buttons and lists. */
+function picture(name) {
+  if (!pictures.has(name))
+    pictures.set(name, paintItem(name, 144, 0.1).toDataURL());
+  const img = new Image();
+  img.src = pictures.get(name);
+  img.alt = "";
+  img.className = "item-art";
+  return img;
+}
+/** Rebuilds an action button only when its picture or label changes. */
+function face(id, art, label, badge = "") {
+  const b = $(id),
+    signature = `${art}|${label}|${badge}`;
+  if (b.dataset.face === signature) return;
+  b.dataset.face = signature;
+  const text = document.createElement("span"),
+    key = document.createElement("kbd");
+  text.textContent = label;
+  key.textContent = b.dataset.key;
+  b.replaceChildren(picture(art), text, key);
+  if (badge !== "") {
+    const count = document.createElement("i");
+    count.textContent = badge;
+    b.append(count);
+  }
 }
 function safeScores() {
   try {
@@ -134,6 +165,7 @@ function refreshMenu() {
         : "Reach floor 4 to unlock Second wind. Defeat a guardian to unlock Finisher.";
 }
 function closeDialogs() {
+  stopWalk();
   for (const id of ["inventory-screen", "choice-screen"])
     if ($(id).open) $(id).close();
 }
@@ -287,6 +319,7 @@ function showChoice() {
     const desc = document.createElement("small");
     desc.textContent = entry.description;
     b.append(desc);
+    if (!isPerk) b.prepend(picture(id));
     list.append(b);
   });
   if (!$("choice-screen").open) $("choice-screen").showModal();
@@ -311,39 +344,71 @@ function update() {
     BIOMES[Math.min(3, Math.floor((run.floor - 1) / 3))].name;
   $("floor-name").textContent =
     `Floor ${String(run.floor).padStart(2, "0")} / 10`;
-  $("player-stats").textContent =
-    `${p.class} · Lv ${p.level}                 ${p.hp} / ${st.maxHp} HP`;
+  $("hero-name").textContent = `${p.class} · Lv ${p.level}`;
+  $("hero-numbers").textContent = `ATK ${st.attack} · DEF ${st.defense}`;
   $("health-bar").max = st.maxHp;
   $("health-bar").value = p.hp;
-  $("xp-stats").textContent =
-    `${p.xp} / ${p.nextXp} XP · ATK ${st.attack} · DEF ${st.defense}`;
+  $("health-bar").classList.toggle("low", p.hp <= st.maxHp * 0.3);
+  $("health-text").textContent = `${p.hp} / ${st.maxHp}`;
+  $("xp-bar").max = p.nextXp;
+  $("xp-bar").value = p.xp;
+  $("xp-bar").title = `${p.xp} / ${p.nextXp} XP`;
+  if ($("hero-portrait").dataset.hero !== p.class) {
+    $("hero-portrait").dataset.hero = p.class;
+    show($("hero-portrait"), paintPortrait(p.class, 168));
+  }
   $("turn-count").textContent = `Turn ${run.turn}`;
-  $("ability-btn").textContent =
-    `${{ Fighter: "Guard", Mage: "Bolt", Priest: "Ward", Rogue: "Step" }[p.class]} · ${["Mage", "Priest"].includes(p.class) ? p.charges + "/" + capacity(run) : p.cooldown ? p.cooldown + " turns" : "Q"}`;
+  face(
+    "ability-btn",
+    p.class,
+    { Fighter: "Guard", Mage: "Bolt", Priest: "Ward", Rogue: "Step" }[p.class],
+    ["Mage", "Priest"].includes(p.class)
+      ? `${p.charges}/${capacity(run)}`
+      : p.cooldown || "",
+  );
+  $("ability-btn").classList.toggle(
+    "spent",
+    !!p.cooldown || (capacity(run) > 0 && !p.charges),
+  );
+  $("ability-btn").setAttribute("aria-pressed", String(aim === "ability"));
+  $("reach-btn").setAttribute("aria-pressed", String(aim === "reach"));
   $("ability-btn").title = CLASSES[p.class].help;
-  $("potion-btn").textContent =
-    `Potion ${p.inventory.filter((id) => ITEMS[id].heal).length} · H`;
+  const potions = p.inventory.filter((id) => ITEMS[id].heal);
+  face("potion-btn", potions[0] || "potion", "Potion", potions.length);
+  $("potion-btn").classList.toggle("spent", !potions.length);
+  face("inventory-btn", "pack", "Pack", p.inventory.length || "");
+  face("reach-btn", p.equipment.weapon || "sword", "Aim");
+  face("wait-btn", "wait", "Wait");
   const near = run.features.find((f) => !f.used && distance(f, p) <= 1),
     stairs = distance(run.stairs, p) === 0;
-  $("interact-btn").textContent = stairs
-    ? "Descend · E"
-    : near
-      ? `${near.type} · E`
-      : "Interact · E";
+  const use = {
+    camp: "Rest",
+    shrine: "Pray",
+    treasure: "Open",
+    armory: "Open",
+  };
+  face(
+    "interact-btn",
+    stairs ? "stairs" : near ? near.type : "hand",
+    stairs ? "Descend" : near ? use[near.type] : "Use",
+  );
+  $("interact-btn").classList.toggle("ready", stairs || !!near);
   const threats = run.enemies.filter(
     (e) => e.intent && run.visible[e.y * 30 + e.x],
   );
   $("action-hint").textContent = aim
-    ? `${aim === "ability" ? CLASSES[p.class].ability : "Weapon attack"}: choose a direction. Esc cancels.`
+    ? `${aim === "ability" ? CLASSES[p.class].ability : "Weapon attack"}: tap a direction, or the button again to cancel.`
     : threats.length
       ? "Marked tiles are struck next turn. Move to safety."
       : stairs
-        ? "E to descend. Guardians must be defeated."
+        ? run.enemies.some((e) => e.boss)
+          ? "The guardian seals these stairs. Defeat it first."
+          : "Descend when you are ready."
         : near
-          ? `${near.type === "treasure" ? "Blood chest: costs 6 HP. " : ""}E to use ${near.type}.`
+          ? `${near.type === "treasure" ? "Blood chest: opening it costs 6 HP." : `${use[near.type]} at the ${near.type}.`}`
           : p.empowered
             ? "Your next attack is empowered."
-            : CLASSES[p.class].help;
+            : "Tap a tile to walk there, or swipe to step.";
   const log = $("msg-log");
   log.replaceChildren();
   for (const m of run.messages) {
@@ -369,6 +434,70 @@ function update() {
   showChoice();
   save();
 }
+function show(target, painted) {
+  target.width = painted.width;
+  target.height = painted.height;
+  target.getContext("2d").drawImage(painted, 0, 0);
+}
+let walk = 0;
+function stopWalk() {
+  clearTimeout(walk);
+  walk = 0;
+  renderer.mark(null);
+}
+/** Walks to a tapped tile one real turn at a time, stopping at any surprise. */
+function walkTo(tile) {
+  stopWalk();
+  const step = () => {
+    if (!run || $("inventory-screen").open || $("choice-screen").open)
+      return stopWalk();
+    const next = stepToward(run, tile),
+      hp = run.player.hp;
+    if (!next) return stopWalk();
+    const wasCalm = calm(run);
+    renderer.mark(tile);
+    action({ type: "move", dx: next[0], dy: next[1] });
+    // With a foe in sight every tap is a single, deliberate step.
+    if (!run || ended || !wasCalm || !calm(run) || run.player.hp < hp)
+      return stopWalk();
+    walk = setTimeout(step, 130);
+  };
+  step();
+}
+function tap(tile) {
+  const p = run.player,
+    dx = tile.x - p.x,
+    dy = tile.y - p.y,
+    near = Math.abs(dx) + Math.abs(dy);
+  if (aim) {
+    const toward = toDirection(dx, dy);
+    if (toward) direction(...toward);
+    return;
+  }
+  const feature = run.features.some(
+    (f) => !f.used && f.x === tile.x && f.y === tile.y,
+  );
+  if ((!near && distance(run.stairs, p) === 0) || (feature && near <= 1))
+    action({ type: "interact" });
+  else if (near === 1) direction(dx, dy);
+  else if (near) walkTo(tile);
+}
+let touch = null;
+$("gameCanvas").addEventListener("pointerdown", (e) => {
+  if (!run || !e.isPrimary || e.button) return;
+  touch = { x: e.clientX, y: e.clientY, id: e.pointerId };
+});
+$("gameCanvas").addEventListener("pointercancel", () => (touch = null));
+$("gameCanvas").addEventListener("pointerup", (e) => {
+  if (!run || !touch || touch.id !== e.pointerId) return;
+  const dx = e.clientX - touch.x,
+    dy = e.clientY - touch.y,
+    walking = walk;
+  touch = null;
+  stopWalk();
+  if (Math.hypot(dx, dy) > 24) direction(...toDirection(dx, dy));
+  else if (!walking) tap(renderer.tileAt(e));
+});
 function action(value) {
   if (!run || $("inventory-screen").open || $("choice-screen").open) return;
   sound.unlock();
@@ -376,12 +505,14 @@ function action(value) {
   update();
 }
 function direction(dx, dy) {
+  stopWalk();
   const type = aim || "move";
   aim = null;
   action({ type, dx, dy });
 }
 function ability() {
   if (!run) return;
+  stopWalk();
   if (["Mage", "Rogue"].includes(run.player.class)) {
     aim = aim === "ability" ? null : "ability";
     update();
@@ -404,6 +535,7 @@ function inventory() {
       label = document.createElement("small");
     label.textContent = slot;
     el.append(label, document.createTextNode(id ? ITEMS[id].name : "None"));
+    if (id) el.prepend(picture(id));
     $("equipment-list").append(el);
   }
   $("inv-stats-panel").textContent =
@@ -415,8 +547,9 @@ function inventory() {
     const item = ITEMS[id],
       row = document.createElement("div");
     row.className = "item-row";
-    const use = button(`${item.heal ? "Drink" : "Equip"} ${item.name}`, () =>
-        inventoryAction({ type: "use", index }),
+    const useButton = button(
+        `${item.heal ? "Drink" : "Equip"} ${item.name}`,
+        () => inventoryAction({ type: "use", index }),
       ),
       desc = document.createElement("small");
     const old = ITEMS[p.equipment[item.type]] || {},
@@ -432,9 +565,10 @@ function inventory() {
             .filter(Boolean)
             .join(" · ");
     desc.textContent = `${item.description}${item.heal && p.class === "Priest" ? " Priest blessing: +4 HP." : ""}${comparison ? " Compared with equipped: " + comparison : ""}`;
-    use.append(desc);
+    useButton.append(desc);
+    useButton.prepend(picture(id));
     row.append(
-      use,
+      useButton,
       button("Drop", () => inventoryAction({ type: "drop", index })),
     );
     list.append(row);
@@ -530,5 +664,12 @@ document.addEventListener("visibilitychange", () => {
   if (document.hidden) save();
 });
 window.addEventListener("pagehide", save);
+for (const c of document.querySelectorAll("canvas[data-hero]"))
+  show(c, paintPortrait(c.dataset.hero, 168));
+function splash() {
+  const box = $("splash-art").getBoundingClientRect();
+  if (box.width) paintSplash($("splash-art"), box.width, box.height);
+}
+new ResizeObserver(splash).observe($("splash-art").parentElement);
 syncSound();
 refreshMenu();

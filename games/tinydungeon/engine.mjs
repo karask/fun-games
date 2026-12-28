@@ -445,7 +445,7 @@ function pickup(s) {
       event(s, "loot", s.player);
     }
   if (s.items.some((i) => same(i, s.player)))
-    message(s, "Backpack full (20). Drop or use an item, then E to collect.");
+    message(s, "Backpack full (20). Drop or use an item, then Use to collect.");
 }
 export function nextStep(s, from, to) {
   const blocked = new Set(s.enemies.filter((e) => e !== from).map(key));
@@ -769,7 +769,7 @@ export function act(s, action) {
       y: p.y,
       item: p.inventory.splice(action.index, 1)[0],
     });
-    message(s, "Item placed at your feet. E picks it up.");
+    message(s, "Item placed at your feet. Use picks it up.");
     spent = true;
   } else if (type === "interact") {
     if (same(p, s.stairs)) {

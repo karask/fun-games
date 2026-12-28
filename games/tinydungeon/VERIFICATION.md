@@ -1,5 +1,7 @@
 # Tiny Dungeon upgrade verification
 
+> The records below are from 2026-09-11 and predate the vector art, lighting and touch-control rework of 2026-12-28, which replaced the raster sprites and fallback shapes they mention. Rules and balance values were not changed by that rework.
+
 Verified locally on 2026-09-11.
 
 ## Scope completed
