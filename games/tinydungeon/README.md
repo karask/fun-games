@@ -6,16 +6,19 @@ A ten-floor, turn-based dungeon crawler. Open `index.html` through the repositor
 
 | Action | Keyboard | Touch |
 |---|---|---|
-| Move / bump attack | WASD or arrows | Direction pad |
+| Move / bump attack | WASD or arrows | Swipe, tap a neighbouring tile, or direction pad |
+| Walk to a place | Click an explored tile | Tap an explored tile |
 | Class ability | Q; Mage/Rogue then choose direction | Ability, then direction |
 | Aim weapon (including spear reach) | F, then direction | Aim, then direction |
-| Interact / collect / descend | E | Interact |
+| Interact / collect / descend | E | Use, or tap the feature or your own tile |
 | Quick potion | H | Potion |
 | Inventory | I; Escape closes | Pack / Close |
 | Wait | Space | Wait |
 | Cancel targeting | Escape or repeat Q/F | Repeat Ability/Aim |
 
 Opening inventory and choosing a perk are free. Moving, attacking, guarding, drinking, equipping, dropping and using a room feature spend a turn. Invalid actions do not. Held keys do not repeat turns. Walk beside room features and press E; stand **on** stairs to descend. Items are collected by walking over them; dropped items stay at your feet until E or a later visit.
+
+A tapped walk takes real turns one at a time and uses only explored tiles. It stops as soon as an enemy comes into view, the hero is hurt, or a choice opens. While an enemy is in view, each tap is a single step.
 
 Marked tiles resolve on the next enemy turn. Committed attacks have a recovery turn, creating a counterattack opportunity (the phase-two Demon King is explicitly faster). Enemies use four-direction movement and pathfinding. Walls block sight and bolts. The arrival chamber is a sanctuary that enemies do not enter.
 
@@ -40,16 +43,26 @@ Custom seeds reproduce the same run when class, unlocks and decisions match. Dai
 
 ## Implementation decisions
 
-`engine.mjs` owns serializable state and deterministic turn rules, independent of the DOM. `data.mjs` owns content and balancing values. `renderer.mjs` owns camera, tiles, code-drawn fallback sprites, cropped existing art and time-based effects. `game.js` owns DOM, keyboard/touch controls and persistence. `audio.mjs` bounds and throttles synthesized voices.
+`engine.mjs` owns serializable state and deterministic turn rules, independent of the DOM. `data.mjs` owns content and balancing values. `renderer.mjs` owns the camera, light, fog, animation and time-based effects. `game.js` owns DOM, keyboard/touch controls and persistence; `input.mjs` turns taps and swipes into legal steps. `audio.mjs` bounds and throttles synthesized voices.
 
 Constructive partitioning replaces rejection-based room placement: six rooms and connected alternate routes are guaranteed without retries. A free-cell allocator prevents initial overlaps. Loose items dropped during play intentionally may share a floor cell. Shared visibility drives both drawing and inspection. Rendering never advances game rules, and terminal states transition synchronously without stale callbacks.
 
-The closer camera keeps sprites legible on phones; a small map preserves exploration context. Torches, four biome palettes, readable threat tiles, damage flashes and short lunges improve feedback without external assets. Reduced motion disables camera interpolation, lunges, shake and flicker. The HUD, boss bar and event log sit outside playable tiles.
+All artwork is original vector painting in `art/`, drawn in code at the exact resolution of the screen, so there are no image downloads and nothing blurs on high-density phones:
+
+- `kit.mjs`: shapes plus one shared lighting recipe (tinted outline, cel shadow, warm top-left rim).
+- `heroes.mjs`, `monsters.mjs`, `bosses.mjs`: 4 heroes, 20 monsters and 5 bosses. Each painter takes a loop position and a wind-up flag for its attack pose.
+- `items.mjs`, `tiles.mjs`, `splash.mjs`: gear, room features, action icons, four themed tile sets and the title scene.
+- `sprites.mjs`: paints animation frames on demand, at most a few per display frame, and caches them per floor.
+
+Open `tests/art.html` through the static server to review every painting, or `tests/art.html?windup` for attack poses. To add a creature, add a painter under the name used in `data.mjs`.
+
+The dungeon fills the height left by the panels, so the game never scrolls. The map sits in the header, outside the playable area. Threatened tiles carry corner marks as well as colour. Reduced motion disables camera easing, lunges, shake, particles and flicker.
 
 ## Verification
 
 ```sh
 node games/tinydungeon/tests/engine.test.mjs
+node games/tinydungeon/tests/input.test.mjs
 node games/tinydungeon/tests/audio.test.mjs
 node games/tinydungeon/review/audit.mjs
 node games/tinydungeon/tests/playthrough.mjs

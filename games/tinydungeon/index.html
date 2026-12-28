@@ -8,7 +8,7 @@
     />
     <meta name="theme-color" content="#111c20" />
     <title>Tiny Dungeon</title>
-    <link rel="icon" href="assets/stairs.png" />
+    <link rel="icon" href="assets/icon.png" />
     <script>
       if (
         !location.pathname.includes(".") &&
@@ -21,44 +21,53 @@
     </script>
     <link rel="stylesheet" href="splash.css" />
     <link rel="stylesheet" href="dungeon.css" />
+    <link rel="stylesheet" href="adventure.css" />
   </head>
   <body>
     <main id="game-container">
       <section id="adventure" hidden aria-label="Dungeon adventure">
         <header class="game-hud">
-          <div>
-            <span class="eyebrow" id="biome-name"></span>
-            <h2 id="floor-name"></h2>
-          </div>
+          <canvas id="hero-portrait" aria-hidden="true"></canvas>
           <div class="vitals">
-            <div id="player-stats"></div>
+            <div id="player-stats">
+              <strong id="hero-name"></strong><span id="hero-numbers"></span>
+            </div>
+            <div class="health">
+              <progress
+                id="health-bar"
+                aria-label="Health"
+                max="100"
+                value="100"
+              ></progress
+              ><b id="health-text"></b>
+            </div>
             <progress
-              id="health-bar"
-              aria-label="Health"
-              max="100"
-              value="100"
-            ></progress
-            ><small id="xp-stats"></small>
+              id="xp-bar"
+              aria-label="Experience"
+              max="12"
+              value="0"
+            ></progress>
           </div>
-          <div class="hud-tools">
-            <button id="sound-toggle" aria-pressed="true">Sound on</button
-            ><button id="suspend-run">Save & menu</button>
+          <div class="floor-card">
+            <canvas id="minimap" role="img" aria-label="Explored map"></canvas>
           </div>
         </header>
+        <div class="dungeon-bar">
+          <h2 id="floor-name"></h2>
+          <span class="eyebrow" id="biome-name"></span>
+          <span id="turn-count"></span>
+          <button id="sound-toggle" aria-pressed="true">Sound on</button>
+          <button id="suspend-run">Save & menu</button>
+        </div>
         <div class="dungeon-frame">
           <canvas
             id="gameCanvas"
-            width="960"
-            height="640"
             tabindex="0"
-            aria-label="Dungeon map. Arrow keys or WASD move and attack; Q ability, F aimed attack, E interact, H potion, I inventory, Space wait."
+            aria-label="Dungeon map. Tap a tile to walk there or swipe to step. Arrow keys or WASD move and attack; Q ability, F aimed attack, E interact, H potion, I inventory, Space wait."
           ></canvas>
           <div id="boss-bar" hidden></div>
         </div>
-        <div class="turn-strip">
-          <span id="action-hint">Choose your next move.</span
-          ><span id="turn-count"></span>
-        </div>
+        <div class="turn-strip"><span id="action-hint"></span></div>
         <footer class="game-footer">
           <div
             id="msg-log"
@@ -68,31 +77,25 @@
           ></div>
           <div class="action-panel">
             <div class="action-buttons">
-              <button id="ability-btn">Ability · Q</button
-              ><button id="interact-btn">Interact · E</button
-              ><button id="potion-btn">Potion · H</button
-              ><button id="inventory-btn">Pack · I</button
-              ><button id="reach-btn">Aim · F</button
-              ><button id="wait-btn">Wait · Space</button>
+              <button id="ability-btn" data-key="Q"></button
+              ><button id="interact-btn" data-key="E"></button
+              ><button id="potion-btn" data-key="H"></button
+              ><button id="inventory-btn" data-key="I"></button
+              ><button id="reach-btn" data-key="F"></button
+              ><button id="wait-btn" data-key="Space"></button>
             </div>
-            <div class="touch-pad" aria-label="Movement">
-              <button data-dir="0,-1" aria-label="Move up">↑</button
-              ><button data-dir="-1,0" aria-label="Move left">←</button
-              ><button data-dir="0,1" aria-label="Move down">↓</button
-              ><button data-dir="1,0" aria-label="Move right">→</button>
+            <div class="touch-pad" role="group" aria-label="Movement">
+              <button data-dir="0,-1" aria-label="Move up"></button
+              ><button data-dir="-1,0" aria-label="Move left"></button
+              ><button data-dir="0,1" aria-label="Move down"></button
+              ><button data-dir="1,0" aria-label="Move right"></button>
             </div>
           </div>
         </footer>
       </section>
       <div id="start-screen" class="overlay" aria-label="Tiny Dungeon menu">
         <div class="splash-hero">
-          <img
-            src="../../assets/tinydungeon_thumb.png"
-            alt=""
-            aria-hidden="true"
-            width="640"
-            height="640"
-          />
+          <canvas id="splash-art" aria-hidden="true"></canvas>
           <div class="hero-copy">
             <p class="splash-eyebrow">A TURN-BASED DUNGEON CRAWLER</p>
             <h1 class="title">Tiny<br /><span>Dungeon.</span></h1>
@@ -196,10 +199,7 @@
                   class="class-btn Fighter"
                   onclick="window.startGame('Fighter')"
                 >
-                  <svg viewBox="0 0 40 40" aria-hidden="true">
-                    <path
-                      d="M26 5 15 22l5 3L31 8Z M10 20l14 9 M15 26l-6 9 M6 33l6 4"
-                    /></svg
+                  <canvas data-hero="Fighter" aria-hidden="true"></canvas
                   ><span>Fighter<small>36 HP · Guard & cleave</small></span
                   ><b aria-hidden="true">→</b>
                 </button>
@@ -207,11 +207,7 @@
                   class="class-btn Mage"
                   onclick="window.startGame('Mage')"
                 >
-                  <svg viewBox="0 0 40 40" aria-hidden="true">
-                    <circle cx="25" cy="11" r="6" />
-                    <path
-                      d="m21 17-12 18 M12 4v6 M9 7h6 M33 23v6 M30 26h6"
-                    /></svg
+                  <canvas data-hero="Mage" aria-hidden="true"></canvas
                   ><span>Mage<small>26 HP · Ranged arc bolt</small></span
                   ><b aria-hidden="true">→</b>
                 </button>
@@ -219,10 +215,7 @@
                   class="class-btn Priest"
                   onclick="window.startGame('Priest')"
                 >
-                  <svg viewBox="0 0 40 40" aria-hidden="true">
-                    <path
-                      d="M15 5h10v10l6 10c5 10-27 10-22 0l6-10Z M15 10h10 M16 25h8 M20 21v8"
-                    /></svg
+                  <canvas data-hero="Priest" aria-hidden="true"></canvas
                   ><span>Priest<small>32 HP · Healing ward</small></span
                   ><b aria-hidden="true">→</b>
                 </button>
@@ -230,15 +223,12 @@
                   class="class-btn Rogue"
                   onclick="window.startGame('Rogue')"
                 >
-                  <svg viewBox="0 0 40 40" aria-hidden="true">
-                    <path
-                      d="M30 5c1 12-6 18-13 19l-3-3Z M10 19l12 12 M14 27l-6 9 M6 33l5 4"
-                    /></svg
+                  <canvas data-hero="Rogue" aria-hidden="true"></canvas
                   ><span>Rogue<small>28 HP · Step & evade</small></span
                   ><b aria-hidden="true">→</b>
                 </button>
               </div>
-              <p class="kit-tip">
+              <p class="kit-tip key-help">
                 Weapon equipped. A potion packed. Your story begins.<br /><kbd
                   >Q</kbd
                 >
@@ -247,10 +237,14 @@
               </p>
             </div>
             <div class="controls-info">
-              <p>
+              <p class="touch-help">
+                Tap a tile to walk there. Swipe or use the arrows to step and
+                attack.
+              </p>
+              <p class="key-help">
                 <span>MOVE / ATTACK</span> <kbd>WASD</kbd> or <kbd>Arrows</kbd>
               </p>
-              <p>
+              <p class="key-help">
                 <span>WAIT</span> <kbd>Space</kbd>
                 <span class="inventory-label">INVENTORY</span> <kbd>I</kbd>
               </p>
@@ -282,7 +276,7 @@
             <p class="eyebrow">YOUR EQUIPMENT</p>
             <h2 id="inventory-title">Adventurer’s pack</h2>
           </div>
-          <button id="close-inventory">Close · I</button>
+          <button id="close-inventory">Close</button>
         </div>
         <p class="dialog-note">
           Opening the pack is free. Equipping, using or dropping an item spends

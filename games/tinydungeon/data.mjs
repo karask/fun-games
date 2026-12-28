@@ -15,7 +15,7 @@ export const CLASSES = {
     weapon: "sword",
     charges: 0,
     ability: "Guard",
-    help: "Q: guard for one enemy turn. Blocking empowers your next attack to cleave adjacent enemies.",
+    help: "Guard: brace for one enemy turn. Blocking empowers your next attack to cleave adjacent enemies.",
   },
   Mage: {
     hp: 26,
@@ -24,7 +24,7 @@ export const CLASSES = {
     weapon: "staff",
     charges: 6,
     ability: "Arc bolt",
-    help: "Q, then a direction: fire up to 6 tiles. Walls block bolts. Every third kill restores a charge.",
+    help: "Arc bolt: pick a direction to fire up to 6 tiles. Walls block bolts. Every third kill restores a charge.",
   },
   Priest: {
     hp: 32,
@@ -33,7 +33,7 @@ export const CLASSES = {
     weapon: "mace",
     charges: 3,
     ability: "Sanctuary",
-    help: "Q: heal 10 HP and ward one turn. Shrines and new floors restore charges. Passive: potions heal +4 HP.",
+    help: "Sanctuary: heal 10 HP and ward one turn. Shrines and new floors restore charges. Passive: potions heal +4 HP.",
   },
   Rogue: {
     hp: 28,
@@ -42,7 +42,7 @@ export const CLASSES = {
     weapon: "dagger",
     charges: 0,
     ability: "Shadowstep",
-    help: "Q, then a direction: step up to 2 tiles and evade the next attack. A successful dodge empowers your next hit. 3-turn cooldown.",
+    help: "Shadowstep: pick a direction to step up to 2 tiles and evade the next attack. A successful dodge empowers your next hit. 3-turn cooldown.",
   },
 };
 export const ITEMS = {
@@ -89,7 +89,7 @@ export const ITEMS = {
     type: "weapon",
     attack: 2,
     reach: 2,
-    description: "F + direction attacks through an empty tile at range 2.",
+    description: "Aim to attack through an empty tile at range 2.",
   },
   axe: {
     name: "Executioner axe",
@@ -109,7 +109,7 @@ export const ITEMS = {
     type: "weapon",
     attack: 5,
     reach: 2,
-    description: "F + direction attacks at range 2.",
+    description: "Aim to attack at range 2.",
   },
   leather: {
     name: "Scout leathers",

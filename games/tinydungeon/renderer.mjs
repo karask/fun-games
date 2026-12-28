@@ -1,639 +1,965 @@
-import { WIDTH, HEIGHT, BIOMES, ITEMS } from "./data.mjs";
-import { distance } from "./engine.mjs";
-const TILE = 32;
-const CROPS = {
-  Fighter: [108, 108, 449, 437],
-  Mage: [87, 114, 368, 399],
-  Priest: [184, 69, 297, 534],
-  Rogue: [127, 76, 398, 481],
-  Goblin: [134, 134, 366, 430],
-  Skeleton: [95, 63, 501, 577],
-  Orc: [121, 65, 501, 511],
-  Wraith: [153, 116, 295, 409],
-  Giant: [39, 7, 482, 633],
-  Lich: [128, 79, 384, 472],
-  "Orc Chieftain": [95, 34, 530, 596],
+import { WIDTH, HEIGHT } from "./data.mjs";
+import { alpha } from "./art/kit.mjs";
+import { PAINTERS, createSpriteCache, isBoss } from "./art/sprites.mjs";
+import { paintItem } from "./art/items.mjs";
+import {
+  DECOR,
+  FLOOR_VARIANTS,
+  PALETTES,
+  WALL_VARIANTS,
+  paintBanner,
+  paintDecor,
+  paintFloor,
+  paintSconce,
+  paintWallFace,
+  paintWallTop,
+  rimColor,
+} from "./art/tiles.mjs";
+
+const TILE = 32,
+  UNIT = 0.38, // painter units to world units
+  BOSS_UNIT = 0.44,
+  LIGHT = 6; // light map pixels per tile
+const BOLT = { Mage: "#6fe0ff" };
+const FLIERS = /Bat|Ghost|Wraith|Lich|Vampire Lord|Archlich/;
+// Painted height of creatures that are lower than a standing figure.
+const HEIGHTS = {
+  Slime: 70,
+  Rat: 92,
+  Spider: 100,
+  Wolf: 110,
+  Bat: 118,
+  Goblin: 112,
+  Ghost: 124,
 };
-export function createRenderer(canvas) {
-  const ctx = canvas.getContext("2d");
-  canvas.width = WIDTH * TILE;
-  canvas.height = HEIGHT * TILE;
-  const images = {};
-  for (const name of Object.keys(CROPS)) {
-    const img = new Image();
-    img.src = `assets/${name.toLowerCase().replaceAll(" ", "_")}.png`;
-    images[name] = img;
-  }
-  let camera = { x: 0, y: 0 },
-    cameraReady = false;
-  new ResizeObserver(() => {
-    const narrow = canvas.getBoundingClientRect().width < 550;
-    canvas.width = (narrow ? 12 : 20) * TILE;
-    canvas.height = (narrow ? 10 : 13) * TILE;
-  }).observe(canvas);
-  const motion = matchMedia("(prefers-reduced-motion: reduce)");
-  let effects = [],
-    positions = new Map(),
+const hash = (x, y, seed) => {
+  let h = Math.imul(x * 374761393 + y * 668265263 + seed * 69069, 1274126177);
+  h = Math.imul(h ^ (h >>> 13), 1103515245);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+};
+const center = (p) => ({ x: p.x * TILE + 16, y: p.y * TILE + 16 });
+
+export function createRenderer(canvas, minimap) {
+  const ctx = canvas.getContext("2d"),
+    map = minimap.getContext("2d"),
+    motion = matchMedia("(prefers-reduced-motion: reduce)"),
+    sprites = createSpriteCache(),
+    lightMap = document.createElement("canvas"),
+    lights = lightMap.getContext("2d"),
+    fogMap = document.createElement("canvas"),
+    fog = fogMap.getContext("2d"),
+    scratch = document.createElement("canvas"),
+    ink = scratch.getContext("2d");
+  fogMap.width = WIDTH;
+  fogMap.height = HEIGHT;
+  const fogPixels = fog.createImageData(WIDTH, HEIGHT),
+    fogLevel = new Float32Array(WIDTH * HEIGHT).fill(1);
+  let scale = 2,
+    view = { w: 640, h: 416 },
+    camera = { x: 0, y: 0 },
+    cameraReady = false,
+    tiles = new Map(),
+    actors = new Map(),
+    corpses = [],
+    effects = [],
+    particles = [],
     last = 0,
     state = null,
+    floorKey = "",
     pointer = null,
+    marker = null,
     shake = 0;
+
+  function resize() {
+    const box = canvas.getBoundingClientRect();
+    if (!box.width || !box.height) return;
+    const across = box.width < 550 ? 9 : 15,
+      ratio = Math.min(devicePixelRatio || 1, 3, 2000 / box.width);
+    canvas.width = Math.round(box.width * ratio);
+    canvas.height = Math.round(box.height * ratio);
+    // Wide, short windows still show enough rows to see a boss coming.
+    scale = Math.min(
+      canvas.width / (across * TILE),
+      canvas.height / (7.6 * TILE),
+    );
+    view = { w: canvas.width / scale, h: canvas.height / scale };
+    lightMap.width = Math.ceil(view.w / TILE) * LIGHT + LIGHT;
+    lightMap.height = Math.ceil(view.h / TILE) * LIGHT + LIGHT;
+    tiles = new Map();
+    cameraReady = false;
+  }
+  new ResizeObserver(resize).observe(canvas);
+
+  /** Cached art at the current display resolution. */
+  function art(key, paint) {
+    let image = tiles.get(key);
+    if (!image) tiles.set(key, (image = paint(TILE * scale)));
+    return image;
+  }
+  const item = (name, size, t = 0) =>
+    art(`item:${name}:${size}:${t}`, () =>
+      paintItem(name, size * scale, t / 8),
+    );
+
+  function burst(p, count, color, o = {}) {
+    if (motion.matches) return;
+    for (let i = 0; i < count && particles.length < 260; i++) {
+      const angle = o.angle ?? Math.random() * Math.PI * 2,
+        spread = o.angle === undefined ? 0 : (Math.random() - 0.5) * 1.3,
+        speed = (o.speed || 60) * (0.35 + Math.random());
+      particles.push({
+        x: p.x + (Math.random() - 0.5) * (o.area || 8),
+        y: p.y + (Math.random() - 0.5) * (o.area || 8),
+        vx: Math.cos(angle + spread) * speed,
+        vy: Math.sin(angle + spread) * speed - (o.lift || 0),
+        gravity: o.gravity ?? 120,
+        size: (o.size || 2) * (0.6 + Math.random() * 0.8),
+        life: (o.life || 0.55) * (0.6 + Math.random() * 0.7),
+        age: 0,
+        color,
+        glow: o.glow,
+      });
+    }
+  }
   function ingest(s) {
+    const changed = floorKey !== `${s.seed}:${s.floor}`;
+    if (changed) {
+      floorKey = `${s.seed}:${s.floor}`;
+      actors.clear();
+      corpses = [];
+      particles = [];
+      fogLevel.fill(1);
+      cameraReady = false;
+      sprites.retain(
+        new Set([s.player.class, ...s.enemies.map((e) => e.sprite)]),
+      );
+    }
+    // Enemies that vanished since the last turn get a death animation.
+    const alive = new Set(s.enemies.map((e) => e.id));
+    for (const [id, actor] of actors)
+      if (id !== "player" && !alive.has(id)) {
+        if (actor.seen) {
+          corpses.push({ ...actor, age: 0 });
+          burst({ x: actor.x, y: actor.y - 8 }, 22, actor.color, {
+            speed: 80,
+            size: 2.6,
+            life: 0.7,
+          });
+          burst({ x: actor.x, y: actor.y }, 10, "#d8cfe8", {
+            speed: 30,
+            gravity: -30,
+            size: 4,
+            life: 0.8,
+          });
+        }
+        actors.delete(id);
+      }
     state = s;
+    const bolts = s.events.filter((e) => e.type === "bolt");
     for (const e of s.events) {
-      effects.push({ ...e, age: 0 });
-      if (e.type === "hurt") shake = motion.matches ? 0 : 3;
+      const c = center(e),
+        heavy = Number(e.text) >= 12;
+      if (e.type === "bolt") {
+        const n = bolts.indexOf(e);
+        effects.push({ ...e, age: -n * 0.035, last: n === bolts.length - 1 });
+        continue;
+      }
+      // Impacts land when the projectile or swing arrives.
+      const delay =
+        e.type === "hit"
+          ? bolts.length
+            ? bolts.length * 0.035
+            : 0.07
+          : e.type === "hurt"
+            ? 0.1
+            : 0;
+      effects.push({ ...e, age: -delay });
+      if (e.type === "hit")
+        burst({ x: c.x, y: c.y - 8 }, heavy ? 16 : 9, "#ffe2a0", {
+          speed: 95,
+          life: 0.35,
+          glow: true,
+        });
+      if (e.type === "hurt") {
+        burst({ x: c.x, y: c.y - 8 }, 12, "#ff5a5a", { speed: 75 });
+        shake = motion.matches ? 0 : Math.min(5, 2 + Number(e.text) * 0.2);
+      }
+      if (e.type === "heal")
+        burst(c, 18, "#8dffa8", {
+          speed: 14,
+          lift: 38,
+          gravity: -20,
+          area: 24,
+          life: 0.9,
+          glow: true,
+        });
+      if (e.type === "loot")
+        burst(c, 14, "#ffd86a", {
+          speed: 22,
+          lift: 45,
+          gravity: 40,
+          area: 18,
+          life: 0.7,
+          glow: true,
+        });
+      if (e.type === "level")
+        burst(c, 40, "#ffe28a", {
+          speed: 70,
+          lift: 50,
+          gravity: 60,
+          life: 1,
+          glow: true,
+        });
+      if (e.type === "dodge")
+        burst(c, 18, "#9cf5cf", {
+          speed: 45,
+          gravity: -15,
+          size: 3,
+          life: 0.5,
+        });
+      if (e.type === "step")
+        burst({ x: c.x, y: c.y + 12 }, 3, "#b7ad9d", {
+          speed: 14,
+          gravity: -8,
+          size: 2,
+          life: 0.35,
+        });
+      if (e.type === "lunge") {
+        const player = actors.get("player");
+        if (player && e.dx) player.face = Math.sign(e.dx);
+      }
     }
     s.events = [];
+    drawMinimap(s);
   }
-  function rounded(x, y, w, h, r, color) {
-    ctx.fillStyle = color;
-    ctx.beginPath();
-    ctx.roundRect(x, y, w, h, r);
-    ctx.fill();
-  }
-  function glyph(type, x, y, color = "#ddc78b") {
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.strokeStyle = color;
-    ctx.fillStyle = color;
-    ctx.lineWidth = 2;
-    if (type === "potion" || type === "greater") {
-      rounded(-5, -4, 10, 13, 3, "#a74e68");
-      ctx.fillStyle = "#e49bac";
-      ctx.fillRect(-3, 0, 3, 6);
-      ctx.fillStyle = "#d1b991";
-      ctx.fillRect(-3, -9, 6, 5);
-    } else if (type === "stairs") {
-      for (let i = 0; i < 4; i++) {
-        ctx.fillStyle = ["#615d5a", "#7d796e", "#a39e89", "#cfbf98"][i];
-        ctx.fillRect(-11 + i * 2, -9 + i * 5, 22 - i * 4, 4);
-      }
-    } else if (type === "shrine") {
-      ctx.fillStyle = "#678c9c";
-      ctx.fillRect(-9, 7, 18, 4);
-      ctx.fillRect(-6, 2, 12, 5);
-      ctx.fillStyle = "#afe0d6";
-      ctx.beginPath();
-      ctx.moveTo(0, -13);
-      ctx.lineTo(6, -3);
-      ctx.lineTo(0, 4);
-      ctx.lineTo(-6, -3);
-      ctx.fill();
-    } else if (type === "camp") {
-      ctx.strokeStyle = "#b28355";
-      ctx.beginPath();
-      ctx.moveTo(-8, 7);
-      ctx.lineTo(8, 3);
-      ctx.moveTo(-8, 3);
-      ctx.lineTo(8, 7);
-      ctx.stroke();
-      ctx.fillStyle = "#ffc975";
-      ctx.beginPath();
-      ctx.moveTo(-5, 2);
-      ctx.lineTo(0, -11);
-      ctx.lineTo(5, 2);
-      ctx.fill();
-    } else if (type === "treasure" || type === "armory") {
-      rounded(-10, -5, 20, 15, 2, type === "treasure" ? "#835154" : "#8f7550");
-      ctx.strokeStyle = "#dbc18a";
-      ctx.strokeRect(-10, -5, 20, 15);
-      ctx.beginPath();
-      ctx.moveTo(-10, 1);
-      ctx.lineTo(10, 1);
-      ctx.stroke();
-      ctx.fillStyle = "#e8d69a";
-      ctx.fillRect(-2, -1, 4, 5);
-    } else if (type === "staff" || type === "runestaff") {
-      ctx.beginPath();
-      ctx.moveTo(-5, 11);
-      ctx.lineTo(5, -8);
-      ctx.stroke();
-      ctx.fillStyle = "#acbdea";
-      ctx.beginPath();
-      ctx.arc(6, -9, 4, 0, Math.PI * 2);
-      ctx.fill();
-    } else if (type === "spear" || type === "glaive") {
-      ctx.beginPath();
-      ctx.moveTo(-7, 12);
-      ctx.lineTo(5, -8);
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.moveTo(2, -6);
-      ctx.lineTo(8, -14);
-      ctx.lineTo(8, -5);
-      ctx.fill();
-    } else if (type === "axe") {
-      ctx.beginPath();
-      ctx.moveTo(-5, 12);
-      ctx.lineTo(5, -10);
-      ctx.stroke();
-      ctx.fillStyle = "#b7c3be";
-      ctx.beginPath();
-      ctx.moveTo(3, -9);
-      ctx.lineTo(12, -6);
-      ctx.lineTo(9, 1);
-      ctx.lineTo(0, -3);
-      ctx.fill();
-    } else if (ITEMS[type]?.type === "weapon") {
-      ctx.beginPath();
-      ctx.moveTo(-7, 10);
-      ctx.lineTo(7, -10);
-      ctx.moveTo(-6, 2);
-      ctx.lineTo(2, 8);
-      ctx.stroke();
-      ctx.fillStyle = "#b6ccd0";
-      ctx.beginPath();
-      ctx.moveTo(0, 1);
-      ctx.lineTo(6, -12);
-      ctx.lineTo(10, -13);
-      ctx.lineTo(8, -8);
-      ctx.fill();
-    } else if (ITEMS[type]?.type === "armor") {
-      ctx.beginPath();
-      ctx.moveTo(-8, -8);
-      ctx.lineTo(0, -5);
-      ctx.lineTo(8, -8);
-      ctx.lineTo(7, 6);
-      ctx.lineTo(0, 11);
-      ctx.lineTo(-7, 6);
-      ctx.closePath();
-      ctx.fill();
-    } else {
-      ctx.beginPath();
-      ctx.arc(0, 0, 7, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.fillRect(-2, -10, 4, 5);
+
+  function drawMinimap(s) {
+    const cell = 6;
+    if (minimap.width !== WIDTH * cell) {
+      minimap.width = WIDTH * cell;
+      minimap.height = HEIGHT * cell;
     }
-    ctx.restore();
+    map.clearRect(0, 0, minimap.width, minimap.height);
+    const known = (p) => s.explored[p.y * WIDTH + p.x],
+      seen = (p) => s.visible[p.y * WIDTH + p.x];
+    for (let y = 0; y < HEIGHT; y++)
+      for (let x = 0; x < WIDTH; x++) {
+        if (!known({ x, y }) || s.map[y][x]) continue;
+        map.fillStyle = seen({ x, y }) ? "#c9c3a4" : "#6d7568";
+        map.fillRect(x * cell, y * cell, cell, cell);
+      }
+    const dot = (p, color, r) => {
+      map.fillStyle = "#0b1214";
+      map.beginPath();
+      map.arc((p.x + 0.5) * cell, (p.y + 0.5) * cell, r + 1.5, 0, 7);
+      map.fill();
+      map.fillStyle = color;
+      map.beginPath();
+      map.arc((p.x + 0.5) * cell, (p.y + 0.5) * cell, r, 0, 7);
+      map.fill();
+    };
+    if (known(s.stairs)) dot(s.stairs, "#b79bff", 5);
+    for (const f of s.features) if (!f.used && known(f)) dot(f, "#7fe0ff", 4);
+    for (const e of s.enemies) if (seen(e)) dot(e, "#ff6a5a", e.boss ? 7 : 4);
+    dot(s.player, "#ffdf7a", 6);
   }
-  function creature(e, x, y, size, time) {
-    const name = e.sprite || e.class,
-      img = images[name],
-      crop = CROPS[name];
-    ctx.fillStyle = "#0006";
-    ctx.beginPath();
-    ctx.ellipse(x, y + 12, size * 0.36, 5, 0, 0, Math.PI * 2);
-    ctx.fill();
-    const hit = effects.some(
-      (f) =>
-        ["hit", "hurt"].includes(f.type) &&
-        f.x === e.x &&
-        f.y === e.y &&
-        f.age < 0.15,
-    );
-    ctx.save();
-    if (hit) ctx.filter = "brightness(2) saturate(.4)";
-    if (img?.complete && img.naturalWidth) {
-      const [sx, sy, sw, sh] = crop,
-        scale = size / Math.max(sw, sh);
-      ctx.drawImage(
-        img,
-        sx,
-        sy,
-        sw,
-        sh,
-        x - (sw * scale) / 2,
-        y + 13 - sh * scale,
-        sw * scale,
-        sh * scale,
+
+  const biomeOf = (s) => Math.min(3, Math.floor((s.floor - 1) / 3));
+  const isWall = (s, x, y) => s.map[y]?.[x] !== 0;
+  const torchSpots = (s) =>
+    s.rooms
+      .flatMap((r) => [r.x + 1, r.x + r.w - 2].map((x) => ({ x, y: r.y - 1 })))
+      .filter(
+        (t) => t.y >= 0 && isWall(s, t.x, t.y) && !isWall(s, t.x, t.y + 1),
       );
-    } else {
-      const color = e.color || "#c69c71",
-        bob = motion.matches ? 0 : Math.sin(time * 2 + e.id) * 1.3;
-      ctx.translate(x, y + bob);
-      ctx.fillStyle = color;
-      ctx.strokeStyle = "#1b2029";
-      ctx.lineWidth = 1.5;
-      if (/Dragon/.test(name)) {
-        ctx.beginPath();
-        ctx.moveTo(-4, -5);
-        ctx.lineTo(-size / 2, -15);
-        ctx.lineTo(-size / 2 + 2, 5);
-        ctx.lineTo(0, 3);
-        ctx.lineTo(size / 2 - 2, 5);
-        ctx.lineTo(size / 2, -15);
-        ctx.lineTo(4, -5);
-        ctx.fill();
-      } else if (/Bat|Ghost|Wraith/.test(name)) {
-        ctx.beginPath();
-        ctx.moveTo(-12, -9);
-        ctx.lineTo(-17, 5);
-        ctx.lineTo(-4, 0);
-        ctx.lineTo(0, 10);
-        ctx.lineTo(4, 0);
-        ctx.lineTo(17, 5);
-        ctx.lineTo(12, -9);
-        ctx.lineTo(0, -3);
-        ctx.fill();
-      } else if (/Spider/.test(name)) {
-        for (let i = 0; i < 3; i++) {
-          ctx.beginPath();
-          ctx.moveTo(-13, -8 + i * 7);
-          ctx.lineTo(0, 0);
-          ctx.lineTo(13, -8 + i * 7);
-          ctx.strokeStyle = color;
-          ctx.stroke();
+
+  function drawTiles(s, biome, time) {
+    const x0 = Math.max(0, Math.floor(camera.x / TILE)),
+      y0 = Math.max(0, Math.floor(camera.y / TILE)),
+      x1 = Math.min(WIDTH - 1, Math.floor((camera.x + view.w) / TILE)),
+      y1 = Math.min(HEIGHT - 1, Math.floor((camera.y + view.h) / TILE)),
+      busy = new Set(
+        [...s.features, ...s.items, s.stairs].map((p) => p.y * WIDTH + p.x),
+      ),
+      torches = new Set(torchSpots(s).map((p) => p.y * WIDTH + p.x));
+    // A hair of overlap hides seams at fractional scales.
+    const put = (image, x, y) =>
+      ctx.drawImage(image, x * TILE, y * TILE, TILE + 0.3, TILE + 0.3);
+    for (let y = y0; y <= y1; y++)
+      for (let x = x0; x <= x1; x++) {
+        const i = y * WIDTH + x,
+          px = x * TILE,
+          py = y * TILE,
+          h = hash(x, y, s.floor);
+        if (!s.explored[i]) continue;
+        if (!isWall(s, x, y)) {
+          // Plain slabs dominate; cracks, moss and other details stay occasional.
+          const v =
+              h < 0.8
+                ? [0, 0, 2, 4, 4][Math.floor((h / 0.8) * 5)]
+                : [1, 3, 5, 6, 7][Math.floor(((h - 0.8) / 0.2) * 5)] %
+                  FLOOR_VARIANTS,
+            image = art(`floor:${biome}:${v}`, (n) => paintFloor(biome, v, n));
+          if (hash(x, y, 91) < 0.5) put(image, x, y);
+          else {
+            ctx.save();
+            ctx.translate(px + TILE + 0.3, py);
+            ctx.scale(-1, 1);
+            ctx.drawImage(image, 0, 0, TILE + 0.3, TILE + 0.3);
+            ctx.restore();
+          }
+          const d = hash(x, y, s.floor + 50);
+          if (d < 0.07 && !busy.has(i)) {
+            const kind = Math.floor((d / 0.07) * DECOR.length);
+            put(
+              art(`decor:${kind}`, (n) => paintDecor(kind, n)),
+              x,
+              y,
+            );
+          }
+          // Walls cast a contact shadow onto the floor.
+          if (isWall(s, x, y - 1)) {
+            const g = ctx.createLinearGradient(0, py, 0, py + 13);
+            g.addColorStop(0, "rgba(8,4,20,.62)");
+            g.addColorStop(1, "rgba(8,4,20,0)");
+            ctx.fillStyle = g;
+            ctx.fillRect(px, py, TILE, 13);
+          }
+          if (isWall(s, x - 1, y)) {
+            const g = ctx.createLinearGradient(px, 0, px + 8, 0);
+            g.addColorStop(0, "rgba(8,4,20,.42)");
+            g.addColorStop(1, "rgba(8,4,20,0)");
+            ctx.fillStyle = g;
+            ctx.fillRect(px, py, 8, TILE);
+          }
+        } else if (y + 1 < HEIGHT && !isWall(s, x, y + 1)) {
+          const v = Math.floor(h * 1.6 * WALL_VARIANTS) % WALL_VARIANTS;
+          put(
+            art(`face:${biome}:${v}`, (n) => paintWallFace(biome, v, n)),
+            x,
+            y,
+          );
+          if (torches.has(i)) {
+            const frame = motion.matches ? 0 : Math.floor(time * 9 + x) % 8;
+            put(
+              art(`torch:${biome}:${frame}`, (n) =>
+                paintSconce(n, frame / 8, PALETTES[biome].light),
+              ),
+              x,
+              y,
+            );
+          } else if (hash(x, y, 7) < 0.16)
+            put(
+              art(`banner:${biome}`, (n) => paintBanner(biome, n)),
+              x,
+              y,
+            );
+        } else {
+          put(
+            art(`top:${biome}`, (n) => paintWallTop(biome, n)),
+            x,
+            y,
+          );
+          ctx.fillStyle = rimColor(biome);
+          if (!isWall(s, x, y - 1) && y) ctx.fillRect(px, py, TILE, 2.4);
+          if (!isWall(s, x - 1, y) && x) ctx.fillRect(px, py, 2, TILE);
+          if (!isWall(s, x + 1, y) && x < WIDTH - 1)
+            ctx.fillRect(px + 30, py, 2, TILE);
         }
-      } else if (/Demon|Minotaur/.test(name)) {
-        ctx.beginPath();
-        ctx.moveTo(-8, -7);
-        ctx.lineTo(-12, -19);
-        ctx.lineTo(-2, -11);
-        ctx.lineTo(2, -11);
-        ctx.lineTo(12, -19);
-        ctx.lineTo(8, -7);
-        ctx.fill();
       }
-      if (/Rat|Wolf/.test(name)) {
-        rounded(-11, -2, 19, 11, 4, color);
+  }
+  function drawLight(s, biome, time) {
+    const w = lightMap.width,
+      h = lightMap.height,
+      k = LIGHT / TILE;
+    lights.setTransform(1, 0, 0, 1, 0, 0);
+    lights.globalCompositeOperation = "source-over";
+    lights.clearRect(0, 0, w, h);
+    lights.fillStyle = "rgba(7,5,20,.66)";
+    lights.fillRect(0, 0, w, h);
+    lights.globalCompositeOperation = "destination-out";
+    const glows = [],
+      flicker = (n) =>
+        motion.matches
+          ? 1
+          : 1 +
+            Math.sin(time * 7 + n) * 0.04 +
+            Math.sin(time * 13.7 + n * 3) * 0.025;
+    const light = (x, y, r, power, color, tint = 0) => {
+      const lx = (x - camera.x) * k,
+        ly = (y - camera.y) * k,
+        lr = r * k,
+        g = lights.createRadialGradient(lx, ly, 0, lx, ly, lr);
+      g.addColorStop(0, `rgba(0,0,0,${power})`);
+      g.addColorStop(0.45, `rgba(0,0,0,${power * 0.7})`);
+      g.addColorStop(1, "rgba(0,0,0,0)");
+      lights.fillStyle = g;
+      lights.fillRect(lx - lr, ly - lr, lr * 2, lr * 2);
+      if (tint) glows.push([x, y, r * 0.85, color, tint]);
+    };
+    const player = actors.get("player") || center(s.player);
+    light(player.x, player.y, 150, 0.95, "#ffd9a0", 0.1);
+    for (const t of torchSpots(s))
+      if (s.visible[t.y * WIDTH + t.x])
+        light(
+          t.x * TILE + 16,
+          t.y * TILE + 18,
+          96 * flicker(t.x),
+          0.95,
+          PALETTES[biome].light,
+          0.34,
+        );
+    for (const f of [...s.features, { ...s.stairs, type: "stairs" }])
+      if (!f.used && s.visible[f.y * WIDTH + f.x]) {
+        const color = {
+            camp: "#ff9a3c",
+            shrine: "#6fe6ff",
+            treasure: "#ff4a66",
+            armory: "#ffcf6a",
+            stairs: "#9f86ff",
+          }[f.type],
+          c = center(f);
+        light(
+          c.x,
+          c.y,
+          f.type === "camp" ? 90 * flicker(f.x) : 70,
+          0.85,
+          color,
+          0.26,
+        );
+      }
+    ctx.drawImage(lightMap, camera.x, camera.y, w / k, h / k);
+    ctx.globalCompositeOperation = "lighter";
+    for (const [x, y, r, color, a] of glows) {
+      const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+      g.addColorStop(0, alpha(color, a));
+      g.addColorStop(1, alpha(color, 0));
+      ctx.fillStyle = g;
+      ctx.fillRect(x - r, y - r, r * 2, r * 2);
+    }
+    ctx.globalCompositeOperation = "source-over";
+  }
+  /** One mask pixel per tile, scaled up smoothly, gives soft fog edges. */
+  function drawFog(s, dt) {
+    const step = motion.matches ? 1 : Math.min(1, dt * 7);
+    for (let i = 0; i < fogLevel.length; i++) {
+      const target = s.visible[i] ? 0 : s.explored[i] ? 0.62 : 1;
+      fogLevel[i] += (target - fogLevel[i]) * step;
+      fogPixels.data[i * 4] = 7;
+      fogPixels.data[i * 4 + 1] = 6;
+      fogPixels.data[i * 4 + 2] = 16;
+      fogPixels.data[i * 4 + 3] = fogLevel[i] * 255;
+    }
+    fog.putImageData(fogPixels, 0, 0);
+    ctx.drawImage(fogMap, 0, 0, WIDTH * TILE, HEIGHT * TILE);
+  }
+  function drawObjects(s, time) {
+    const beat = motion.matches ? 0 : Math.floor(time * 7) % 8;
+    for (const f of [{ ...s.stairs, type: "stairs" }, ...s.features]) {
+      if (!s.explored[f.y * WIDTH + f.x]) continue;
+      const c = center(f),
+        sealed = f.type === "stairs" && s.enemies.some((e) => e.boss);
+      ctx.globalAlpha = f.used ? 0.45 : 1;
+      const size = f.type === "stairs" ? 46 : 44;
+      ctx.drawImage(
+        item(f.type, size, f.used ? 0 : beat),
+        c.x - size / 2,
+        c.y - size / 2 - (f.type === "stairs" ? 0 : 5),
+        size,
+        size,
+      );
+      ctx.globalAlpha = 1;
+      if (sealed) {
+        ctx.strokeStyle = "#ff6a6a";
+        ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.moveTo(5, -1);
-        ctx.lineTo(4, -10);
-        ctx.lineTo(9, -7);
-        ctx.lineTo(12, -10);
-        ctx.lineTo(12, 1);
-        ctx.lineTo(16, 3);
-        ctx.lineTo(8, 5);
-        ctx.fill();
-        ctx.fillRect(-8, 7, 3, 6);
-        ctx.fillRect(5, 7, 3, 6);
-        ctx.strokeStyle = color;
-        ctx.beginPath();
-        ctx.moveTo(-10, 3);
-        ctx.lineTo(-16, -2);
+        ctx.arc(c.x, c.y, 13 + Math.sin(time * 3), 0, 7);
+        ctx.moveTo(c.x - 8, c.y - 8);
+        ctx.lineTo(c.x + 8, c.y + 8);
         ctx.stroke();
-        ctx.fillStyle = "#f5e2ae";
-        ctx.fillRect(10, -3, 2, 2);
-        ctx.restore();
-        return;
-      }
-      if (/Slime/.test(name)) {
-        ctx.beginPath();
-        ctx.ellipse(0, 4, 12, 9, 0, Math.PI, Math.PI * 2);
-        ctx.lineTo(12, 11);
-        ctx.lineTo(-12, 11);
-        ctx.fill();
-      } else {
-        rounded(-8, -9, 16, 19, 5, color);
-        if (/heavy|slam|charge/.test(e.kind)) {
-          ctx.fillStyle = "#30323b";
-          ctx.fillRect(-10, -2, 20, 5);
-        }
-        ctx.fillStyle = color;
-        ctx.fillRect(-8, 7, 5, 6);
-        ctx.fillRect(3, 7, 5, 6);
-      }
-      ctx.fillStyle = e.boss ? "#ffea9a" : "#f4eacb";
-      ctx.fillRect(-5, -5, 3, 3);
-      ctx.fillRect(3, -5, 3, 3);
-      ctx.fillStyle = "#202631";
-      ctx.fillRect(-3, 3, 6, 2);
-      if (name === "Archlich" || /Vampire/.test(name)) {
-        ctx.strokeStyle = "#d2b1fa";
-        ctx.beginPath();
-        ctx.moveTo(11, -14);
-        ctx.lineTo(11, 12);
-        ctx.stroke();
-        ctx.fillStyle = "#d2b1fa";
-        ctx.fillRect(8, -15, 6, 6);
       }
     }
+    for (const i of s.items) {
+      if (!s.visible[i.y * WIDTH + i.x]) continue;
+      const c = center(i),
+        lift = motion.matches ? 0 : Math.sin(time * 2.6 + i.x) * 2;
+      ctx.fillStyle = "rgba(0,0,0,.4)";
+      ctx.beginPath();
+      ctx.ellipse(c.x, c.y + 11, 8 - lift * 0.5, 3, 0, 0, 7);
+      ctx.fill();
+      ctx.drawImage(item(i.item, 32), c.x - 16, c.y - 19 + lift, 32, 32);
+    }
+  }
+  function drawThreats(s, time) {
+    const pulse = motion.matches ? 0.5 : 0.5 + Math.sin(time * 6) * 0.5;
+    for (const e of s.enemies)
+      for (const t of e.intent?.tiles || []) {
+        if (!s.visible[t.y * WIDTH + t.x]) continue;
+        const x = t.x * TILE,
+          y = t.y * TILE,
+          g = ctx.createRadialGradient(x + 16, y + 16, 2, x + 16, y + 16, 21);
+        g.addColorStop(0, `rgba(255,60,50,${0.12 + pulse * 0.14})`);
+        g.addColorStop(1, `rgba(255,50,45,${0.42 + pulse * 0.24})`);
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.roundRect(x + 1.5, y + 1.5, 29, 29, 5);
+        ctx.fill();
+        ctx.strokeStyle = `rgba(255,${150 + pulse * 70},120,.95)`;
+        ctx.lineWidth = 1.8;
+        ctx.stroke();
+        // Corner ticks keep the warning readable without colour.
+        ctx.beginPath();
+        for (const [a, b] of [
+          [1, 1],
+          [-1, 1],
+          [1, -1],
+          [-1, -1],
+        ]) {
+          const inset = 8 + pulse * 2;
+          ctx.moveTo(x + 16 + a * inset, y + 16 + b * (inset - 5));
+          ctx.lineTo(x + 16 + a * inset, y + 16 + b * inset);
+          ctx.lineTo(x + 16 + a * (inset - 5), y + 16 + b * inset);
+        }
+        ctx.stroke();
+      }
+  }
+  function blit(sprite, flash) {
+    if (!flash) {
+      ctx.drawImage(sprite.image, sprite.x, sprite.y, sprite.w, sprite.h);
+      return;
+    }
+    scratch.width = sprite.image.width;
+    scratch.height = sprite.image.height;
+    ink.globalCompositeOperation = "source-over";
+    ink.drawImage(sprite.image, 0, 0);
+    ink.globalCompositeOperation = "source-atop";
+    ink.fillStyle = flash;
+    ink.fillRect(0, 0, scratch.width, scratch.height);
+    ctx.drawImage(scratch, sprite.x, sprite.y, sprite.w, sprite.h);
+  }
+  function drawActor(s, e, time, dt) {
+    const player = e === s.player,
+      id = player ? "player" : e.id,
+      seen = player || s.visible[e.y * WIDTH + e.x],
+      goal = center(e),
+      name = PAINTERS[e.sprite || e.class] ? e.sprite || e.class : "Skeleton",
+      unit = isBoss(name)
+        ? BOSS_UNIT
+        : UNIT * (e.elite ? 1.18 : e.summoned ? 0.85 : 1);
+    let actor = actors.get(id);
+    if (
+      !actor ||
+      motion.matches ||
+      Math.hypot(actor.x - goal.x, actor.y - goal.y) > 150
+    )
+      actors.set(
+        id,
+        (actor = { ...goal, face: actor?.face || (player ? 1 : -1) }),
+      );
+    const before = actor.x;
+    const t = 1 - Math.exp(-dt * 16),
+      moving = Math.hypot(actor.x - goal.x, actor.y - goal.y);
+    if (player && Math.abs(goal.x - before) > 1)
+      actor.face = Math.sign(goal.x - before);
+    if (!player && s.player.x !== e.x) actor.face = Math.sign(s.player.x - e.x);
+    actor.x += (goal.x - actor.x) * t;
+    actor.y += (goal.y - actor.y) * t;
+    Object.assign(actor, { name, unit, seen, color: e.color || "#ffffff" });
+    if (!seen) return;
+    const phase = time / 1.5 + (player ? 0 : (e.id * 0.37) % 1),
+      sprite = sprites.get(name, unit, motion.matches ? 0 : phase, !!e.intent),
+      at = (type) =>
+        effects.find(
+          (f) => f.type === type && f.age >= 0 && f.x === e.x && f.y === e.y,
+        ),
+      hit = at(player ? "hurt" : "hit"),
+      strike = !player && at("strike"),
+      lunge = player && effects.find((f) => f.type === "lunge" && f.age < 0.22),
+      wide = isBoss(name) ? 1.9 : 1;
+    // Footprint: soft shadow plus a coloured ring for the hero, elites and bosses.
+    ctx.fillStyle = "rgba(4,2,12,.5)";
+    ctx.beginPath();
+    ctx.ellipse(actor.x, actor.y + 12, 12 * wide, 4.4 * wide, 0, 0, 7);
+    ctx.fill();
+    if (player || e.elite || e.boss) {
+      ctx.strokeStyle = player
+        ? "#ffe08acc"
+        : e.boss
+          ? "#ff7a5acc"
+          : "#c08bffcc";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.ellipse(actor.x, actor.y + 12, 14 * wide, 5.4 * wide, 0, 0, 7);
+      ctx.stroke();
+    }
+    let dx = 0,
+      dy =
+        motion.matches || FLIERS.test(name)
+          ? 0
+          : -Math.abs(Math.sin((moving / TILE) * Math.PI)) * 5,
+      sx = 1,
+      sy = 1;
+    if (!motion.matches) {
+      if (lunge) {
+        const swing = Math.sin(Math.min(1, lunge.age / 0.22) * Math.PI) * 13;
+        dx += lunge.dx * swing;
+        dy += lunge.dy * swing;
+      }
+      if (strike && strike.age < 0.25) {
+        const swing = Math.sin((strike.age / 0.25) * Math.PI) * 9;
+        dx += Math.sign(s.player.x - e.x) * swing;
+        dy += Math.sign(s.player.y - e.y) * swing;
+      }
+      if (hit && hit.age < 0.22) {
+        const jolt = Math.sin((hit.age / 0.22) * Math.PI);
+        dx += Math.sin(hit.age * 90) * 2.4 * jolt;
+        sx += jolt * 0.1;
+        sy -= jolt * 0.1;
+      }
+      if (e.intent) dx += Math.sin(time * 38) * 0.5;
+    }
+    if (player && (e.guard || e.evade || e.empowered))
+      halo(actor, time, e.empowered ? "#ffd45a" : "#7fdcff");
+    ctx.save();
+    ctx.translate(actor.x + dx, actor.y + 13 + dy);
+    ctx.scale(actor.face * sx, sy);
+    blit(
+      sprite,
+      hit && hit.age < 0.1
+        ? player
+          ? "rgba(255,70,70,.7)"
+          : "rgba(255,255,255,.85)"
+        : null,
+    );
     ctx.restore();
+    actor.top =
+      actor.y + 13 - (HEIGHTS[name] || (isBoss(name) ? 172 : 134)) * unit;
+  }
+  function halo(p, time, color) {
+    const r = 20 + (motion.matches ? 0 : Math.sin(time * 5));
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    const g = ctx.createRadialGradient(
+      p.x,
+      p.y - 6,
+      r * 0.55,
+      p.x,
+      p.y - 6,
+      r * 1.25,
+    );
+    g.addColorStop(0, alpha(color, 0));
+    g.addColorStop(0.6, alpha(color, 0.5));
+    g.addColorStop(1, alpha(color, 0));
+    ctx.fillStyle = g;
+    ctx.fillRect(p.x - 30, p.y - 36, 60, 60);
+    ctx.restore();
+  }
+  function drawStatus(e) {
+    const actor = actors.get(e.id);
+    if (!actor?.seen) return;
+    const x = actor.x,
+      y = Math.max(camera.y + (e.boss ? 52 : 12), actor.top);
+    if (e.hp < e.maxHp || e.elite) {
+      const w = e.boss ? 48 : 26;
+      ctx.fillStyle = "#0b0714";
+      ctx.beginPath();
+      ctx.roundRect(x - w / 2 - 1, y - 1, w + 2, 5.4, 2.6);
+      ctx.fill();
+      ctx.fillStyle = e.boss ? "#ffb14f" : e.elite ? "#c792ff" : "#ff6458";
+      ctx.beginPath();
+      ctx.roundRect(x - w / 2, y, Math.max(2, (w * e.hp) / e.maxHp), 3.4, 1.7);
+      ctx.fill();
+    }
+    const tag = (text, fill, color) => {
+      ctx.font = "800 8px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      const w = Math.max(11, ctx.measureText(text).width + 7);
+      ctx.fillStyle = fill;
+      ctx.strokeStyle = "#1a0b16";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.roundRect(x - w / 2, y - 14, w, 11, 4);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = color;
+      ctx.fillText(text, x, y - 5.6);
+    };
+    if (e.intent) tag("!", "#ff5347", "#fff4d8");
+    else if (e.exposed || e.recovery) tag("OPEN", "#8fe6b0", "#10301f");
+  }
+  function drawCorpses(dt) {
+    corpses = corpses.filter((c) => (c.age += dt) < 0.5);
+    for (const c of corpses) {
+      const q = Math.max(0, c.age / 0.5);
+      ctx.save();
+      ctx.globalAlpha = 1 - q;
+      ctx.translate(c.x, c.y + 13);
+      ctx.scale(c.face * (1 + q * 0.25), 1 - q * 0.65);
+      blit(
+        sprites.get(c.name, c.unit, 0, false),
+        q < 0.35 ? "rgba(255,255,255,.8)" : "rgba(90,40,120,.55)",
+      );
+      ctx.restore();
+    }
+  }
+  function drawEffects(s, dt) {
+    effects = effects.filter((e) => (e.age += dt) < 0.9);
+    ctx.lineCap = "round";
+    for (const e of effects) {
+      if (e.age < 0) continue;
+      const c = center(e),
+        q = e.age / 0.9;
+      if (e.type === "bolt" && e.age < 0.28) {
+        const color = BOLT[s.player.class] || "#bfe8ff",
+          f = 1 - e.age / 0.28,
+          r = (e.last ? 22 : 13) * (0.6 + f * 0.6);
+        ctx.globalCompositeOperation = "lighter";
+        const g = ctx.createRadialGradient(c.x, c.y - 6, 0, c.x, c.y - 6, r);
+        g.addColorStop(0, `rgba(255,255,255,${f})`);
+        g.addColorStop(0.35, alpha(color, f * 0.9));
+        g.addColorStop(1, alpha(color, 0));
+        ctx.fillStyle = g;
+        ctx.fillRect(c.x - r, c.y - 6 - r, r * 2, r * 2);
+        ctx.globalCompositeOperation = "source-over";
+      }
+      if (e.type === "lunge" && e.age < 0.2 && e.dx !== undefined) {
+        // Crescent slash across the struck tile.
+        const f = e.age / 0.2,
+          a = Math.atan2(e.dy, e.dx);
+        ctx.save();
+        ctx.translate(c.x + e.dx * 22, c.y - 6 + e.dy * 22);
+        ctx.rotate(a);
+        ctx.globalAlpha = 1 - f * 0.7;
+        ctx.fillStyle = "#fff7da";
+        ctx.beginPath();
+        ctx.arc(-8, 0, 20, -1.2 + f * 0.5, -1.2 + Math.min(1, f * 1.8) * 2.4);
+        ctx.arc(
+          -13,
+          0,
+          20,
+          -1.2 + Math.min(1, f * 1.8) * 2.3,
+          -1.2 + f * 0.5,
+          true,
+        );
+        ctx.fill();
+        ctx.restore();
+      }
+      if (e.type === "strike" && e.age < 0.35) {
+        ctx.globalAlpha = 1 - e.age / 0.35;
+        ctx.strokeStyle = "#ff9a6a";
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(c.x, c.y, 10 + e.age * 70, 0, 7);
+        ctx.stroke();
+      }
+      if ((e.type === "level" || e.type === "block") && e.age < 0.6) {
+        ctx.globalAlpha = 1 - e.age / 0.6;
+        ctx.strokeStyle = e.type === "level" ? "#ffe28a" : "#8fdcff";
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.arc(
+          c.x,
+          c.y - 4,
+          12 + e.age * (e.type === "level" ? 70 : 26),
+          0,
+          7,
+        );
+        ctx.stroke();
+      }
+      const text = e.type === "level" ? "LEVEL UP" : e.text;
+      if (text) {
+        const pop = motion.matches ? 1 : 1 + Math.max(0, 0.16 - e.age) * 4,
+          size = e.type === "hit" || e.type === "hurt" ? 13 : 10;
+        ctx.save();
+        ctx.globalAlpha = Math.min(1, (1 - q) * 2.2);
+        ctx.translate(
+          c.x,
+          c.y - 26 - (motion.matches ? 0 : 20 * (1 - (1 - q) ** 2)),
+        );
+        ctx.scale(pop, pop);
+        ctx.font = `900 ${size}px system-ui, sans-serif`;
+        ctx.textAlign = "center";
+        ctx.lineJoin = "round";
+        ctx.lineWidth = 3.4;
+        ctx.strokeStyle = "#160a1c";
+        ctx.strokeText(text, 0, 0);
+        ctx.fillStyle =
+          {
+            hurt: "#ff7a6a",
+            heal: "#9dffae",
+            block: "#a9e6ff",
+            level: "#ffe28a",
+          }[e.type] || "#fff3cd";
+        ctx.fillText(text, 0, 0);
+        ctx.restore();
+      }
+      ctx.globalAlpha = 1;
+    }
+    particles = particles.filter((p) => (p.age += dt) < p.life);
+    for (const p of particles) {
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.vy += p.gravity * dt;
+      const f = 1 - p.age / p.life;
+      ctx.globalAlpha = f;
+      ctx.globalCompositeOperation = p.glow ? "lighter" : "source-over";
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size * (0.4 + f * 0.6), 0, 7);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = "source-over";
+  }
+  function drawInspection(s) {
+    if (!pointer) return;
+    const x = Math.floor(pointer.x / TILE + camera.x / TILE),
+      y = Math.floor(pointer.y / TILE + camera.y / TILE);
+    if (!s.visible[y * WIDTH + x]) return;
+    const e = s.enemies.find((e) => e.x === x && e.y === y),
+      f = s.features.find((f) => f.x === x && f.y === y),
+      text = e
+        ? `${e.name} · ${e.hp}/${e.maxHp} HP · ${e.intent ? "attacks next turn" : e.kind}${e.exposed ? " · exposed" : ""}`
+        : f
+          ? `${f.type}${f.used ? " · spent" : " · use from beside it"}`
+          : "";
+    if (!text) return;
+    ctx.font = "600 7.5px system-ui, sans-serif";
+    ctx.textAlign = "left";
+    const w = ctx.measureText(text).width + 14,
+      left = Math.max(
+        camera.x + 3,
+        Math.min(camera.x + view.w - w - 3, camera.x + pointer.x + 8),
+      ),
+      top = Math.max(camera.y + 3, camera.y + pointer.y - 24);
+    ctx.fillStyle = "#151022f2";
+    ctx.strokeStyle = "#bfa56a";
+    ctx.lineWidth = 0.8;
+    ctx.beginPath();
+    ctx.roundRect(left, top, w, 16, 4);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = "#f6e6bd";
+    ctx.fillText(text, left + 7, top + 10.6);
   }
   function draw(now) {
     requestAnimationFrame(draw);
     const dt = Math.min(0.05, (now - last) / 1000 || 0.016);
     last = now;
-    if (!state || document.hidden) return;
+    if (!state || document.hidden || !canvas.width) return;
     const s = state,
       time = now / 1000,
-      p = s.player,
-      b = BIOMES[Math.min(3, Math.floor((s.floor - 1) / 3))];
-    effects = effects
-      .map((e) => ({ ...e, age: e.age + dt }))
-      .filter((e) => e.age < 0.65);
+      biome = biomeOf(s);
     shake = Math.max(0, shake - dt * 18);
+    sprites.begin(scale);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.fillStyle = "#0a1112";
+    ctx.fillStyle = "#070610";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.save();
-    if (shake)
-      ctx.translate(Math.sin(now * 0.12) * shake, Math.cos(now * 0.1) * shake);
-    const targetCamera = {
-      x: Math.max(
-        0,
-        Math.min(
-          WIDTH * TILE - canvas.width,
-          p.x * TILE + 16 - canvas.width / 2,
-        ),
-      ),
-      y: Math.max(
-        0,
-        Math.min(
-          HEIGHT * TILE - canvas.height,
-          p.y * TILE + 16 - canvas.height / 2,
-        ),
-      ),
-    };
-    const cameraT = motion.matches || !cameraReady ? 1 : 1 - Math.exp(-dt * 16);
+    const hero =
+        cameraReady && actors.get("player")
+          ? actors.get("player")
+          : center(s.player),
+      boss = s.enemies.find((e) => e.boss && s.visible[e.y * WIDTH + e.x]),
+      lean = (from, to, limit) =>
+        Math.max(-limit, Math.min(limit, (to - from) * 0.45)),
+      // Sprites stand taller than their tile, so look slightly up, and share the view with a boss.
+      follow = boss
+        ? {
+            x: hero.x + lean(hero.x, center(boss).x, 60),
+            y: hero.y - 26 + lean(hero.y, center(boss).y, 50),
+          }
+        : { x: hero.x, y: hero.y - 8 },
+      clamp = (value, size, world) =>
+        world <= size
+          ? (world - size) / 2
+          : Math.max(0, Math.min(world - size, value)),
+      goal = {
+        x: clamp(follow.x - view.w / 2, view.w, WIDTH * TILE),
+        y: clamp(follow.y - view.h / 2, view.h, HEIGHT * TILE),
+      },
+      t = motion.matches || !cameraReady ? 1 : 1 - Math.exp(-dt * 12);
     camera = {
-      x: camera.x + (targetCamera.x - camera.x) * cameraT,
-      y: camera.y + (targetCamera.y - camera.y) * cameraT,
+      x: camera.x + (goal.x - camera.x) * t,
+      y: camera.y + (goal.y - camera.y) * t,
     };
     cameraReady = true;
-    ctx.translate(-camera.x, -camera.y);
-    ctx.imageSmoothingEnabled = false;
-    for (let y = 0; y < HEIGHT; y++)
-      for (let x = 0; x < WIDTH; x++) {
-        const i = y * WIDTH + x;
-        if (!s.explored[i]) continue;
-        const px = x * TILE,
-          py = y * TILE,
-          wall = s.map[y][x] === 1,
-          noise = (x * 17 + y * 31 + s.floor * 13) % 13;
-        ctx.fillStyle = wall ? b.wall : b.floor;
-        ctx.fillRect(px, py, TILE, TILE);
-        if (wall) {
-          ctx.fillStyle = "#0003";
-          ctx.fillRect(px, py + 25, 32, 7);
-          ctx.strokeStyle = "#10181b88";
-          ctx.strokeRect(px + 0.5, py + 0.5, 31, 24);
-          ctx.beginPath();
-          ctx.moveTo(px, py + 12);
-          ctx.lineTo(px + 32, py + 12);
-          ctx.moveTo(px + 16, py);
-          ctx.lineTo(px + 16, py + 12);
-          ctx.moveTo(px + 8, py + 12);
-          ctx.lineTo(px + 8, py + 24);
-          ctx.stroke();
-          if (s.map[y + 1]?.[x] === 0) {
-            ctx.fillStyle = b.edge;
-            ctx.fillRect(px, py + 25, 32, 2);
-          }
-        } else {
-          ctx.strokeStyle = "#0003";
-          ctx.strokeRect(px + 0.5, py + 0.5, 31, 31);
-          ctx.fillStyle = "#ffffff06";
-          ctx.fillRect(px + 2, py + 2, 28, 1);
-          if (noise < 3) {
-            ctx.fillStyle = "#b0b2a217";
-            ctx.fillRect(px + 5 + noise * 4, py + 12, 3, 2);
-            ctx.fillRect(px + 17, py + 22, 5, 2);
-          }
-          if (noise === 5) {
-            ctx.strokeStyle = "#0003";
-            ctx.beginPath();
-            ctx.moveTo(px + 2, py + 20);
-            ctx.lineTo(px + 12, py + 17);
-            ctx.lineTo(px + 16, py + 21);
-            ctx.stroke();
-          }
-        }
-        if (!s.visible[i]) {
-          ctx.fillStyle = "#060d12b8";
-          ctx.fillRect(px, py, TILE, TILE);
-        }
-      }
-    // Door lintels mark the corridor mouths; their floor remains visibly walkable.
-    for (const r of s.rooms)
-      for (const [x, y] of [
-        [r.cx, r.y - 1],
-        [r.cx, r.y + r.h],
-        [r.x - 1, r.cy],
-        [r.x + r.w, r.cy],
-      ])
-        if (s.map[y]?.[x] === 0 && s.explored[y * WIDTH + x]) {
-          ctx.fillStyle = b.edge + "77";
-          ctx.fillRect(x * TILE + 1, y * TILE + 1, 3, 30);
-          ctx.fillRect(x * TILE + 28, y * TILE + 1, 3, 30);
-        }
-    for (const r of s.rooms) {
-      const tx = r.x + 1,
-        ty = r.y - 1;
-      if (!s.visible[ty * WIDTH + tx] || s.map[ty]?.[tx] !== 1) continue;
-      const x = tx * TILE + 16,
-        y = ty * TILE + 24,
-        flicker = motion.matches ? 1 : 1 + Math.sin(time * 7 + tx) * 0.06;
-      const glow = ctx.createRadialGradient(x, y, 2, x, y, 85 * flicker);
-      glow.addColorStop(0, "#ecc47738");
-      glow.addColorStop(1, "#edb66a00");
-      ctx.fillStyle = glow;
-      ctx.fillRect(x - 90, y - 90, 180, 180);
-      ctx.fillStyle = "#221d19";
-      ctx.fillRect(x - 4, y - 3, 8, 14);
-      ctx.fillStyle = "#b28d59";
-      ctx.fillRect(x - 2, y, 4, 9);
-      ctx.fillStyle = "#e49b53";
-      ctx.beginPath();
-      ctx.ellipse(x, y - 5, 5, 8 * flicker, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = "#ffe4a1";
-      ctx.fillRect(x - 2, y - 8, 4, 7);
-    }
-    for (const f of [...s.features, { ...s.stairs, type: "stairs" }])
-      if (s.explored[f.y * WIDTH + f.x]) {
-        ctx.globalAlpha = f.used
-          ? 0.35
-          : s.visible[f.y * WIDTH + f.x]
-            ? 1
-            : 0.3;
-        if (!f.used && s.visible[f.y * WIDTH + f.x]) {
-          const g = ctx.createRadialGradient(
-            f.x * TILE + 16,
-            f.y * TILE + 16,
-            0,
-            f.x * TILE + 16,
-            f.y * TILE + 16,
-            65,
-          );
-          g.addColorStop(0, f.type === "shrine" ? "#90d6da28" : "#e5b26425");
-          g.addColorStop(1, "transparent");
-          ctx.fillStyle = g;
-          ctx.fillRect(f.x * TILE - 49, f.y * TILE - 49, 130, 130);
-        }
-        glyph(f.type, f.x * TILE + 16, f.y * TILE + 16);
-        ctx.globalAlpha = 1;
-      }
-    for (const i of s.items)
-      if (s.visible[i.y * WIDTH + i.x]) {
-        ctx.fillStyle = "#ddc58622";
-        ctx.beginPath();
-        ctx.ellipse(i.x * TILE + 16, i.y * TILE + 23, 10, 4, 0, 0, Math.PI * 2);
-        ctx.fill();
-        glyph(i.item, i.x * TILE + 16, i.y * TILE + 14);
-      }
-    for (const e of s.enemies)
-      if (e.intent)
-        for (const t of e.intent.tiles)
-          if (s.visible[t.y * WIDTH + t.x]) {
-            const alpha = motion.matches
-              ? 0.25
-              : 0.22 + Math.sin(time * 5) * 0.06;
-            ctx.fillStyle = `rgba(245,112,93,${alpha})`;
-            ctx.fillRect(t.x * TILE + 1, t.y * TILE + 1, 30, 30);
-            ctx.strokeStyle = "#ed9679";
-            ctx.strokeRect(t.x * TILE + 3.5, t.y * TILE + 3.5, 25, 25);
-          }
-    const living = new Set(["player", ...s.enemies.map((e) => e.id)]);
-    for (const id of positions.keys())
-      if (!living.has(id)) positions.delete(id);
-    for (const e of [...s.enemies, p].sort((a, b) => a.y - b.y)) {
-      if (e !== p && !s.visible[e.y * WIDTH + e.x]) continue;
-      const id = e === p ? "player" : e.id,
-        target = { x: e.x * TILE + 16, y: e.y * TILE + 16 };
-      let pos = positions.get(id) || target;
-      const t = motion.matches ? 1 : 1 - Math.exp(-dt * 22);
-      if (distance(pos, target) > 150) pos = target;
-      else
-        pos = {
-          x: pos.x + (target.x - pos.x) * t,
-          y: pos.y + (target.y - pos.y) * t,
-        };
-      positions.set(id, pos);
-      if (e === p) {
-        ctx.strokeStyle = "#d9c38a99";
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.ellipse(pos.x, pos.y + 11, 13, 5, 0, 0, Math.PI * 2);
-        ctx.stroke();
-      }
-      const lunge =
-          e === p
-            ? effects.find((f) => f.type === "lunge" && f.age < 0.18)
-            : null,
-        offset =
-          lunge && !motion.matches
-            ? Math.sin((lunge.age / 0.18) * Math.PI) * 7
-            : 0;
-      creature(
-        e,
-        pos.x + (lunge?.dx || 0) * offset,
-        pos.y + (lunge?.dy || 0) * offset,
-        e.boss ? 35 : 30,
-        time,
-      );
-      if (e !== p) {
-        if (e.hp < e.maxHp || e.boss) {
-          ctx.fillStyle = "#13171c";
-          ctx.fillRect(pos.x - 12, pos.y - 19, 24, 3);
-          ctx.fillStyle = e.boss ? "#e6b97a" : "#cd7a70";
-          ctx.fillRect(pos.x - 12, pos.y - 19, (24 * e.hp) / e.maxHp, 3);
-        }
-        if (e.intent) {
-          ctx.fillStyle = "#ffda99";
-          ctx.font = "bold 15px monospace";
-          ctx.textAlign = "center";
-          ctx.fillText("!", pos.x, pos.y - 23);
-        } else if (e.exposed || e.recovery) {
-          ctx.fillStyle = "#c5b3ee";
-          ctx.font = "10px monospace";
-          ctx.textAlign = "center";
-          ctx.fillText("OPEN", pos.x, pos.y - 23);
-        }
-      }
-    }
-    // Subtle distance shade preserves crisp tile and sprite silhouettes.
-    const shade = ctx.createRadialGradient(
-      p.x * TILE + 16,
-      p.y * TILE + 16,
-      48,
-      p.x * TILE + 16,
-      p.y * TILE + 16,
-      250,
+    ctx.setTransform(
+      scale,
+      0,
+      0,
+      scale,
+      -camera.x * scale + Math.sin(now * 0.12) * shake * scale,
+      -camera.y * scale + Math.cos(now * 0.1) * shake * scale,
     );
-    shade.addColorStop(0, "#060b1000");
-    shade.addColorStop(1, "#060b1038");
-    ctx.fillStyle = shade;
-    ctx.fillRect(0, 0, WIDTH * TILE, HEIGHT * TILE);
-    for (const e of effects) {
-      const x = e.x * TILE + 16,
-        y = e.y * TILE + 16;
-      ctx.globalAlpha = Math.max(0, 1 - e.age / 0.65);
-      if (e.type === "bolt") {
-        ctx.fillStyle = "#b3e5f4";
-        ctx.beginPath();
-        ctx.arc(x, y, Math.max(1, 6 - e.age * 8), 0, Math.PI * 2);
-        ctx.fill();
-      }
-      if (e.type === "strike") {
-        ctx.strokeStyle = "#f4b794";
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.arc(x, y, 10 + e.age * 28, 0, Math.PI * 2);
-        ctx.stroke();
-      }
-      if (e.text) {
-        ctx.font = "bold 12px monospace";
-        ctx.textAlign = "center";
-        ctx.lineWidth = 3;
-        ctx.strokeStyle = "#101922";
-        ctx.strokeText(e.text, x, y - 18 - (motion.matches ? 0 : e.age * 24));
-        ctx.fillStyle =
-          e.type === "hurt"
-            ? "#ffa99b"
-            : e.type === "heal"
-              ? "#bde9b7"
-              : "#fff0c3";
-        ctx.fillText(e.text, x, y - 18 - (motion.matches ? 0 : e.age * 24));
-      }
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
+    drawTiles(s, biome, time);
+    drawObjects(s, time);
+    drawLight(s, biome, time);
+    drawFog(s, dt);
+    drawThreats(s, time);
+    if (marker) {
+      ctx.strokeStyle = "#ffe08a";
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.roundRect(marker.x * TILE + 4, marker.y * TILE + 4, 24, 24, 6);
+      ctx.stroke();
     }
-    ctx.globalAlpha = 1;
-    ctx.restore();
-    // Exploration map stays small; the camera keeps combat readable on phones.
-    const mx = canvas.width - 100,
-      my = 8;
-    rounded(mx - 5, my - 4, 99, 68, 4, "#071016dd");
-    for (let y = 0; y < HEIGHT; y++)
-      for (let x = 0; x < WIDTH; x++)
-        if (s.explored[y * WIDTH + x]) {
-          ctx.fillStyle = s.map[y][x] ? "#52605a" : "#a5b098";
-          ctx.globalAlpha = s.visible[y * WIDTH + x] ? 0.65 : 0.3;
-          ctx.fillRect(mx + x * 3, my + y * 3, 3, 3);
-        }
-    ctx.globalAlpha = 1;
-    ctx.fillStyle = "#ffe3a2";
-    ctx.fillRect(mx + p.x * 3, my + p.y * 3, 3, 3);
-    if (pointer) {
-      const tile = {
-        x: Math.floor((pointer.x + camera.x) / TILE),
-        y: Math.floor((pointer.y + camera.y) / TILE),
-      };
-      if (s.visible[tile.y * WIDTH + tile.x]) {
-        const e = s.enemies.find((e) => e.x === tile.x && e.y === tile.y),
-          f = s.features.find((f) => f.x === tile.x && f.y === tile.y);
-        const text = e
-          ? `${e.name} · ${e.hp}/${e.maxHp} HP · ${e.intent ? "ATTACK NEXT TURN" : e.kind}${e.exposed ? " · exposed" : ""}`
-          : f
-            ? `${f.type}${f.used ? " · spent" : " · E beside it"}`
-            : "";
-        if (text) {
-          ctx.font = "12px monospace";
-          const w = ctx.measureText(text).width + 20,
-            x = Math.max(4, Math.min(canvas.width - w - 4, pointer.x + 12)),
-            y = Math.max(4, pointer.y - 36);
-          rounded(x, y, w, 28, 5, "#111c24f5");
-          ctx.fillStyle = "#f0dfb6";
-          ctx.textAlign = "left";
-          ctx.fillText(text, x + 10, y + 18);
-        }
-      }
-    }
+    drawCorpses(dt);
+    for (const e of [...s.enemies, s.player].sort(
+      (a, b) => a.y - b.y || (a === s.player) - (b === s.player),
+    ))
+      drawActor(s, e, time, dt);
+    if (!motion.matches && Math.random() < dt * 5)
+      particles.push({
+        x: camera.x + Math.random() * view.w,
+        y: camera.y + Math.random() * view.h,
+        vx: (Math.random() - 0.5) * 8,
+        vy: -6,
+        gravity: -3,
+        size: 1,
+        life: 2.6,
+        age: 0,
+        color: PALETTES[biome].mote,
+        glow: true,
+      });
+    drawEffects(s, dt);
+    for (const e of s.enemies) drawStatus(e);
+    drawInspection(s);
   }
-  canvas.addEventListener("pointermove", (e) => {
+  const locate = (e) => {
     const r = canvas.getBoundingClientRect();
-    pointer = {
-      x: ((e.clientX - r.left) * canvas.width) / r.width,
-      y: ((e.clientY - r.top) * canvas.height) / r.height,
+    return {
+      x: ((e.clientX - r.left) / r.width) * view.w,
+      y: ((e.clientY - r.top) / r.height) * view.h,
     };
+  };
+  canvas.addEventListener("pointermove", (e) => {
+    pointer = e.pointerType === "mouse" ? locate(e) : null;
   });
   canvas.addEventListener("pointerleave", () => (pointer = null));
   requestAnimationFrame(draw);
   return {
     ingest,
+    /** Map tile under a pointer event. */
+    tileAt(e) {
+      const p = locate(e);
+      return {
+        x: Math.floor((p.x + camera.x) / TILE),
+        y: Math.floor((p.y + camera.y) / TILE),
+      };
+    },
+    /** Highlight the destination of a tapped walk. */
+    mark(tile) {
+      marker = tile;
+    },
     reset() {
-      positions.clear();
+      floorKey = "";
+      actors.clear();
       effects = [];
+      particles = [];
+      corpses = [];
+      marker = null;
       cameraReady = false;
     },
     pause() {
