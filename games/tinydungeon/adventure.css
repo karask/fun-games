@@ -515,3 +515,27 @@ dialog button:hover {
 #inv-stats-panel {
   white-space: pre-line;
 }
+/* Ailments sit over a quiet corner of the dungeon. */
+#ailments {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  display: flex;
+  gap: 5px;
+  pointer-events: none;
+}
+#ailments span {
+  padding: 3px 9px;
+  font-size: 12px;
+  font-weight: 800;
+  color: #160c1c;
+  border: 1px solid #160c1c;
+  border-radius: 10px;
+  background: #e9e4f5;
+}
+#ailments .poison {
+  background: #a9e35a;
+}
+#ailments .weak {
+  background: #c79bff;
+}
