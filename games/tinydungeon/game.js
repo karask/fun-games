@@ -394,7 +394,7 @@ function update() {
   );
   $("interact-btn").classList.toggle("ready", stairs || !!near);
   const threats = run.enemies.filter(
-    (e) => e.intent && run.visible[e.y * 30 + e.x],
+    (e) => e.intent?.tiles.length && run.visible[e.y * 30 + e.x],
   );
   $("action-hint").textContent = aim
     ? `${aim === "ability" ? CLASSES[p.class].ability : "Weapon attack"}: tap a direction, or the button again to cancel.`
@@ -404,11 +404,26 @@ function update() {
         ? run.enemies.some((e) => e.boss)
           ? "The guardian seals these stairs. Defeat it first."
           : "Descend when you are ready."
-        : near
-          ? `${near.type === "treasure" ? "Blood chest: opening it costs 6 HP." : `${use[near.type]} at the ${near.type}.`}`
-          : p.empowered
-            ? "Your next attack is empowered."
-            : "Tap a tile to walk there, or swipe to step.";
+        : p.web
+          ? "Webbed: your next move tears you free. You can still attack."
+          : near
+            ? `${near.type === "treasure" ? "Blood chest: opening it costs 6 HP." : `${use[near.type]} at the ${near.type}.`}`
+            : p.empowered
+              ? "Your next attack is empowered."
+              : "Tap a tile to walk there, or swipe to step.";
+  const ailments = [
+    p.poison && ["poison", `Poison ${p.poison}`],
+    p.web && ["web", "Webbed"],
+    p.weak && ["weak", `Weak ${p.weak}`],
+  ].filter(Boolean);
+  $("ailments").replaceChildren(
+    ...ailments.map(([kind, text]) => {
+      const chip = document.createElement("span");
+      chip.className = kind;
+      chip.textContent = text;
+      return chip;
+    }),
+  );
   const log = $("msg-log");
   log.replaceChildren();
   for (const m of run.messages) {
@@ -486,13 +501,29 @@ let touch = null;
 $("gameCanvas").addEventListener("pointerdown", (e) => {
   if (!run || !e.isPrimary || e.button) return;
   touch = { x: e.clientX, y: e.clientY, id: e.pointerId };
+  // Press and hold names a monster and its ability instead of moving.
+  if (e.pointerType !== "mouse")
+    touch.hold = setTimeout(() => {
+      stopWalk();
+      renderer.inspect(e);
+      touch = null;
+    }, 420);
 });
-$("gameCanvas").addEventListener("pointercancel", () => (touch = null));
+$("gameCanvas").addEventListener("pointermove", (e) => {
+  if (touch && Math.hypot(e.clientX - touch.x, e.clientY - touch.y) > 14)
+    clearTimeout(touch.hold);
+});
+$("gameCanvas").addEventListener("contextmenu", (e) => e.preventDefault());
+$("gameCanvas").addEventListener("pointercancel", () => {
+  clearTimeout(touch?.hold);
+  touch = null;
+});
 $("gameCanvas").addEventListener("pointerup", (e) => {
   if (!run || !touch || touch.id !== e.pointerId) return;
   const dx = e.clientX - touch.x,
     dy = e.clientY - touch.y,
     walking = walk;
+  clearTimeout(touch.hold);
   touch = null;
   stopWalk();
   if (Math.hypot(dx, dy) > 24) direction(...toDirection(dx, dy));

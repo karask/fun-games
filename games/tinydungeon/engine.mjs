@@ -7,8 +7,14 @@ import {
   ITEMS,
   PERKS,
   MONSTERS,
+  TRAITS,
   lootPool,
 } from "./data.mjs";
+/** Signature ability name, or null for bosses, thralls and slimelings. */
+export const traitOf = (e) =>
+  !e.boss && !e.summoned && !e.small && Object.hasOwn(TRAITS, e.sprite || "")
+    ? e.sprite
+    : null;
 const key = (p) => p.y * WIDTH + p.x;
 const same = (a, b) => a.x === b.x && a.y === b.y;
 export const distance = (a, b) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
@@ -64,6 +70,7 @@ export function stats(s) {
     for (const name of ["attack", "defense", "maxHp", "leech"])
       result[name] += perk[name] || 0;
   }
+  if (p.weak) result.attack = Math.max(1, result.attack - 3);
   return result;
 }
 export function capacity(s) {
@@ -95,6 +102,8 @@ export function createRun(className, seed = String(Date.now()), unlocks = 0) {
     choice: null,
     nextId: 1,
     cause: "",
+    met: [],
+    hazards: [],
     player: {
       class: className,
       x: 0,
@@ -115,6 +124,9 @@ export function createRun(className, seed = String(Date.now()), unlocks = 0) {
       evade: false,
       empowered: false,
       secondWind: false,
+      poison: 0,
+      web: 0,
+      weak: 0,
     },
   };
   generateFloor(s);
@@ -129,6 +141,7 @@ export function generateFloor(s) {
   s.enemies = [];
   s.items = [];
   s.features = [];
+  s.hazards = [];
   s.choice = null;
   s.events = [];
   // Partitioned rooms guarantee six non-overlapping rooms without retries or a failure case.
@@ -204,9 +217,9 @@ export function generateFloor(s) {
         19,
         Math.max(0, (s.floor - 1) * 2 + integer(s, 4) - 1),
       );
-      const [name, kind, color] = MONSTERS[tier];
+      const [name, kind, color, health, might] = MONSTERS[tier];
       const elite = roomIndex === 3,
-        hp = 8 + s.floor * 3 + (elite ? 12 : 0);
+        hp = Math.round((8 + s.floor * 3) * health) + (elite ? 12 : 0);
       s.enemies.push({
         id: s.nextId++,
         ...free(s.rooms[roomIndex]),
@@ -216,7 +229,7 @@ export function generateFloor(s) {
         color,
         hp,
         maxHp: hp,
-        attack: 3 + Math.floor(s.floor * 0.8) + (elite ? 2 : 0),
+        attack: 3 + might + Math.floor(s.floor * 0.8) + (elite ? 2 : 0),
         defense: Math.floor(s.floor / 3),
         xp: 4 + s.floor * 2 + (elite ? 10 : 0),
         elite,
@@ -261,6 +274,7 @@ export function generateFloor(s) {
   }
   s.player.guard = false;
   s.player.evade = false;
+  s.player.poison = s.player.web = s.player.weak = 0;
   s.player.cooldown = 0;
   s.player.secondWind = false;
   s.player.charges = capacity(s);
@@ -372,19 +386,125 @@ export function choose(s, index) {
   s.choice = null;
   return true;
 }
-function damageEnemy(s, e, amount) {
+const inCamp = (s, p) => {
+  const camp = s.rooms[0];
+  return (
+    p.x >= camp.x &&
+    p.x < camp.x + camp.w &&
+    p.y >= camp.y &&
+    p.y < camp.y + camp.h
+  );
+};
+const vacant = (s, p) =>
+  walkable(s, p) && !same(p, s.player) && !s.enemies.some((e) => same(e, p));
+function thrall(s, tile) {
+  s.enemies.push({
+    ...tile,
+    id: s.nextId++,
+    name: "Bone thrall",
+    sprite: "Skeleton",
+    kind: "melee",
+    color: "#d6caac",
+    hp: 16,
+    maxHp: 16,
+    attack: 7,
+    defense: 1,
+    xp: 0,
+    summoned: true,
+    intent: null,
+  });
+}
+function blink(s, e) {
+  const spots = [];
+  for (let y = e.y - 4; y <= e.y + 4; y++)
+    for (let x = e.x - 4; x <= e.x + 4; x++) {
+      const p = { x, y },
+        d = distance(p, s.player);
+      if (
+        d > 1 &&
+        d < 5 &&
+        vacant(s, p) &&
+        !inCamp(s, p) &&
+        visibleFrom(s, s.player, p)
+      )
+        spots.push(p);
+    }
+  if (!spots.length) return;
+  event(s, "blink", { x: e.x, y: e.y });
+  const spot = pick(s, spots);
+  e.x = spot.x;
+  e.y = spot.y;
+  event(s, "blink", { x: e.x, y: e.y });
+}
+function split(s, e) {
+  const spots = [e, ...DIRS.map(([dx, dy]) => ({ x: e.x + dx, y: e.y + dy }))]
+    .map(({ x, y }) => ({ x, y }))
+    .filter((p) => vacant(s, p))
+    .slice(0, 2);
+  const hp = Math.max(3, Math.round(e.maxHp / 3));
+  for (const spot of spots)
+    s.enemies.push({
+      ...spot,
+      id: s.nextId++,
+      name: "Slimeling",
+      sprite: "Slime",
+      kind: "melee",
+      color: e.color,
+      hp,
+      maxHp: hp,
+      attack: Math.max(1, e.attack - 2),
+      defense: 0,
+      xp: 1,
+      small: true,
+      intent: null,
+      recovery: 1,
+    });
+}
+function damageEnemy(s, e, amount, bolt = false) {
   if (s.status !== "playing" || e.hp <= 0) return;
+  const trait = traitOf(e);
+  if (trait === "Bat" && !bolt && !e.fluttered) {
+    e.fluttered = true;
+    event(s, "block", e, "MISS");
+    return;
+  }
   if (s.player.perks.includes("execution") && e.hp < e.maxHp / 2) amount += 4;
   if (e.kind === "summoner" && e.exposed) amount += 4;
-  const damage = Math.max(
+  let damage = Math.max(
     1,
     Math.round(amount * (0.9 + random(s) * 0.2)) - e.defense,
   );
+  if (trait === "Golem" && !e.recovery) damage = Math.ceil(damage / 2);
+  e.hurtTurn = s.turn;
   e.hp = Math.max(0, e.hp - damage);
   event(s, "hit", e, String(damage));
-  if (e.hp > 0) return;
+  if (e.hp > 0) {
+    if (trait === "Ghost") {
+      e.blinks = !e.blinks;
+      if (e.blinks) blink(s, e);
+    }
+    if (trait === "Orc" && !e.rage && e.hp < e.maxHp / 2) {
+      e.rage = true;
+      e.attack += 2;
+      message(s, `${e.name} flies into a rage!`, "bad");
+    }
+    return;
+  }
+  if (trait === "Skeleton" && !e.risen) {
+    e.risen = true;
+    e.bones = 3;
+    e.hp = 1;
+    e.intent = null;
+    message(s, `${e.name} collapses. Smash the bones before it rises!`);
+    return;
+  }
   s.enemies = s.enemies.filter((other) => other !== e);
-  s.kills++;
+  if (!e.small) s.kills++;
+  if (e.loot) {
+    s.items.push({ x: e.x, y: e.y, item: e.loot });
+    message(s, `Your ${ITEMS[e.loot].name} lies where the thief fell.`, "good");
+  }
+  if (trait === "Slime") split(s, e);
   grantXP(s, e.xp);
   s.player.hp = Math.min(stats(s).maxHp, s.player.hp + stats(s).leech);
   if (s.player.class === "Mage" && s.kills % 3 === 0)
@@ -393,7 +513,7 @@ function damageEnemy(s, e, amount) {
     const item = pick(s, lootPool(s.floor));
     s.items.push({ x: e.x, y: e.y, item });
     message(s, `${e.name} defeated. A relic remains.`, "good");
-  } else if (!e.summoned && random(s) < 0.15)
+  } else if (!e.summoned && !e.small && random(s) < 0.15)
     s.items.push({ x: e.x, y: e.y, item: s.floor > 5 ? "greater" : "potion" });
   if (e.boss) {
     s.guardians++;
@@ -406,15 +526,17 @@ function damageEnemy(s, e, amount) {
     }
   }
 }
+/** Returns true when the blow lands unblocked, so its side effects apply. */
 function hurtPlayer(s, amount, source) {
   const p = s.player;
-  if (s.status !== "playing") return;
+  if (s.status !== "playing") return false;
   if (p.evade) {
     p.evade = false;
     p.empowered = true;
     event(s, "block", p, "DODGE");
-    return;
+    return false;
   }
+  const guarded = p.guard;
   let damage = Math.max(1, amount - stats(s).defense);
   if (p.guard) {
     damage = Math.max(0, Math.floor(damage * 0.25));
@@ -435,6 +557,86 @@ function hurtPlayer(s, amount, source) {
     event(s, "death", p);
     message(s, `Felled by ${source}.`, "bad");
   }
+  return !guarded && s.status === "playing";
+}
+/** Side effects of a monster's unblocked hit. */
+function afflict(s, e) {
+  const p = s.player,
+    trait = traitOf(e);
+  if (trait === "Zombie") {
+    p.poison = 3;
+    message(s, "Poisoned! Potions, camps and shrines cure it.", "bad");
+  }
+  if (trait === "Spider") {
+    p.web = 1;
+    message(s, "Webbed! Your next move only tears you free.", "bad");
+  }
+  if (trait === "Wraith") {
+    p.weak = 3;
+    message(s, "Weakened: -3 attack for three turns.", "bad");
+  }
+  if (trait === "Vampire") {
+    const healed = Math.min(5, e.maxHp - e.hp);
+    e.hp += healed;
+    if (healed) event(s, "heal", e, `+${healed}`);
+  }
+  if (trait === "Goblin" && !e.loot) {
+    const index = p.inventory.findIndex((id) => ITEMS[id].heal);
+    if (index >= 0) {
+      e.loot = p.inventory.splice(index, 1)[0];
+      e.flee = 8;
+      message(s, `${e.name} stole your ${ITEMS[e.loot].name}!`, "bad");
+    }
+  }
+  if (trait === "Rat") retreat(s, e);
+  if (trait === "Ogre") {
+    const dx = Math.sign(p.x - e.x),
+      dy = dx ? 0 : Math.sign(p.y - e.y);
+    for (let n = 0; n < 2; n++) {
+      const tile = { x: p.x + dx, y: p.y + dy };
+      if (!vacant(s, tile)) {
+        if (!walkable(s, tile)) hurtPlayer(s, stats(s).defense + 3, e.name);
+        break;
+      }
+      p.x = tile.x;
+      p.y = tile.y;
+    }
+    if (s.status === "playing") pickup(s);
+  }
+}
+/** Step to the neighbouring tile farthest from the player. */
+function retreat(s, e) {
+  const best = DIRS.map(([dx, dy]) => ({ x: e.x + dx, y: e.y + dy }))
+    .filter((t) => vacant(s, t) && !inCamp(s, t))
+    .sort((a, b) => distance(b, s.player) - distance(a, s.player))[0];
+  if (!best || distance(best, s.player) <= distance(e, s.player)) return false;
+  e.x = best.x;
+  e.y = best.y;
+  return true;
+}
+function ignite(s, tiles) {
+  for (const { x, y } of tiles) {
+    const old = s.hazards.find((h) => h.x === x && h.y === y);
+    if (old) old.turns = 3;
+    else if (!same({ x, y }, s.stairs)) s.hazards.push({ x, y, turns: 3 });
+  }
+}
+/** Poison, burning ground and fading weakness, after the player acts. */
+function tickAilments(s) {
+  const p = s.player;
+  if (p.weak) p.weak--;
+  if (p.poison) {
+    p.poison--;
+    // Poison wears you down but never lands the killing blow.
+    if (p.hp > 1) {
+      const loss = Math.min(2, p.hp - 1);
+      p.hp -= loss;
+      event(s, "hurt", p, String(loss));
+    }
+  }
+  if (s.hazards.some((h) => same(h, p)))
+    hurtPlayer(s, stats(s).defense + 3, "burning ground");
+  s.hazards = s.hazards.filter((h) => --h.turns > 0);
 }
 function pickup(s) {
   for (const item of [...s.items])
@@ -467,7 +669,22 @@ export function nextStep(s, from, to) {
 function threat(s, e) {
   const p = s.player,
     dx = Math.sign(p.x - e.x),
-    dy = Math.sign(p.y - e.y);
+    dy = Math.sign(p.y - e.y),
+    trait = traitOf(e);
+  if (trait === "Giant" && distance(e, p) > 1)
+    return [[0, 0], ...DIRS]
+      .map(([ox, oy]) => ({ x: p.x + ox, y: p.y + oy }))
+      .filter((t) => walkable(s, t));
+  if (trait === "Dragon Whelp") {
+    const lane = [];
+    for (let n = 1; n <= 3; n++) {
+      const tile = { x: e.x + dx * n, y: e.y + dy * n };
+      if (!walkable(s, tile)) break;
+      lane.push(tile);
+    }
+    return lane;
+  }
+  if (trait === "Wolf") return [{ x: p.x, y: p.y }];
   if (["breath", "charge", "ranged"].includes(e.kind)) {
     if (e.kind === "ranged") return [{ x: p.x, y: p.y }];
     const horizontal = Math.abs(p.x - e.x) >= Math.abs(p.y - e.y),
@@ -517,52 +734,87 @@ function enemyTurn(s) {
       );
       event(s, "danger", e);
     }
+    const trait = traitOf(e);
+    if (e.cool) e.cool--;
+    if (e.bones) {
+      if (--e.bones === 0) {
+        e.hp = Math.ceil(e.maxHp / 2);
+        event(s, "rise", e);
+        message(s, `${e.name} pulls itself back together!`, "bad");
+      }
+      continue;
+    }
+    if (trait === "Troll" && e.hp < e.maxHp && e.hurtTurn !== s.turn - 1) {
+      const healed = Math.min(3, e.maxHp - e.hp);
+      e.hp += healed;
+      event(s, "heal", e, `+${healed}`);
+    }
     if (e.intent) {
       const intent = e.intent;
       e.intent = null;
-      e.recovery = e.kind === "charge" && e.phase === 2 ? 0 : 1;
+      e.recovery = (e.kind === "charge" && e.phase === 2) || e.rage ? 0 : 1;
       if (e.kind === "summoner") {
         for (const [dx, dy] of DIRS) {
           const tile = { x: e.x + dx, y: e.y + dy };
-          if (
-            !walkable(s, tile) ||
-            same(tile, s.player) ||
-            s.enemies.some((other) => same(tile, other))
-          )
-            continue;
+          if (!vacant(s, tile)) continue;
           if (
             s.enemies.filter((other) => other.summoned).length >=
             (e.phase === 2 ? 4 : 2)
           )
             break;
-          s.enemies.push({
-            ...tile,
-            id: s.nextId++,
-            name: "Bone thrall",
-            sprite: "Skeleton",
-            kind: "melee",
-            color: "#d6caac",
-            hp: 16,
-            maxHp: 16,
-            attack: 7,
-            defense: 1,
-            xp: 0,
-            summoned: true,
-            intent: null,
-          });
+          thrall(s, tile);
         }
         e.exposed = 3;
         message(s, "The Archlich is exposed: strikes deal +4 damage!");
+      } else if (intent.raise) {
+        const spots = DIRS.map(([dx, dy]) => ({
+          x: e.x + dx,
+          y: e.y + dy,
+        })).filter((t) => vacant(s, t) && !inCamp(s, t));
+        if (spots.length) {
+          const spot = pick(s, spots);
+          thrall(s, spot);
+          event(s, "rise", spot);
+          message(s, `${e.name} raises a bone thrall!`, "bad");
+        }
+        e.cool = 7;
       } else {
+        if (trait === "Wolf") {
+          // The leap ends beside the marked tile, or on it if the prey moved.
+          const target = intent.tiles[0],
+            dx = Math.sign(target.x - e.x),
+            dy = Math.sign(target.y - e.y);
+          while (
+            !same(e, target) &&
+            vacant(s, { x: e.x + dx, y: e.y + dy }) &&
+            !inCamp(s, { x: e.x + dx, y: e.y + dy })
+          ) {
+            e.x += dx;
+            e.y += dy;
+          }
+        }
         event(s, "strike", e);
+        if (trait === "Giant" && intent.thrown)
+          for (const t of intent.tiles) event(s, "impact", t);
+        if (trait === "Demon" || trait === "Dragon Whelp")
+          ignite(s, intent.tiles);
         if (intent.tiles.some((t) => same(t, s.player))) {
-          hurtPlayer(s, e.attack + (e.phase === 2 ? 2 : 0), e.name);
+          if (hurtPlayer(s, e.attack + (e.phase === 2 ? 2 : 0), e.name))
+            afflict(s, e);
           if (e.kind === "drain") e.hp = Math.min(e.maxHp, e.hp + 6);
+        }
+        if (
+          trait === "Minotaur" &&
+          !intent.tiles.some((t) => same(t, s.player))
+        ) {
+          e.recovery = 3;
+          event(s, "block", e, "CRASH");
         }
         if (e.kind === "charge" && s.status === "playing")
           for (const t of intent.tiles) {
             if (
               same(t, s.player) ||
+              inCamp(s, t) ||
               s.enemies.some((o) => o !== e && same(o, t))
             )
               break;
@@ -581,37 +833,56 @@ function enemyTurn(s) {
       continue;
     }
     // The arrival chamber is a true sanctuary; enemies never pursue inside it.
-    const camp = s.rooms[0],
-      inCamp = (p) =>
-        p.x >= camp.x &&
-        p.x < camp.x + camp.w &&
-        p.y >= camp.y &&
-        p.y < camp.y + camp.h;
-    if (inCamp(s.player)) continue;
+    if (inCamp(s, s.player)) continue;
+    if (e.flee) {
+      e.flee--;
+      if (retreat(s, e) || distance(e, s.player) > 1) continue;
+    }
     const d = distance(e, s.player);
     if (d > 10) continue;
     const sight = visibleFrom(s, e, s.player);
+    const aligned = e.x === s.player.x || e.y === s.player.y;
+    if (
+      trait === "Lich" &&
+      sight &&
+      !e.cool &&
+      s.enemies.filter((other) => other.summoned).length < 2
+    ) {
+      e.intent = { tiles: [], raise: true };
+      event(s, "danger", e);
+      continue;
+    }
     const canThreat =
-      e.kind === "melee"
-        ? false
-        : e.kind === "heavy"
-          ? d === 1
-          : e.kind === "ranged"
-            ? d <= 5 && sight
-            : ["slam", "drain"].includes(e.kind)
-              ? d <= 2
-              : d <= 7 && sight;
+      trait === "Wolf"
+        ? d > 1 && d < 4 && aligned && sight && !e.cool
+        : trait === "Giant" && d > 1
+          ? d < 6 && sight && !e.cool
+          : trait === "Dragon Whelp"
+            ? d < 4 && aligned && sight
+            : trait === "Minotaur"
+              ? d < 7 && aligned && sight
+              : e.kind === "melee"
+                ? false
+                : e.kind === "heavy"
+                  ? d === 1
+                  : e.kind === "ranged"
+                    ? d <= 5 && sight
+                    : ["slam", "drain"].includes(e.kind)
+                      ? d <= 2
+                      : d <= 7 && sight;
     if (canThreat) {
       e.intent = { tiles: threat(s, e) };
+      if (trait === "Giant" && d > 1) e.intent.thrown = true;
+      if (trait === "Wolf" || e.intent.thrown) e.cool = 5;
       event(s, "danger", e);
       continue;
     }
     if (d === 1) {
-      hurtPlayer(s, e.attack, e.name);
+      if (hurtPlayer(s, e.attack, e.name)) afflict(s, e);
       continue;
     }
     const next = nextStep(s, e, s.player);
-    if (next && !inCamp(next)) {
+    if (next && !inCamp(s, next)) {
       e.x = next.x;
       e.y = next.y;
     }
@@ -633,6 +904,15 @@ function melee(s, e) {
     for (const other of [...s.enemies])
       if (distance(p, other) === 1) damageEnemy(s, other, st.attack);
 }
+/** Explains a monster's ability the first time it is seen in a run. */
+function introduce(s) {
+  for (const e of s.enemies) {
+    const trait = traitOf(e);
+    if (!trait || s.met.includes(trait) || !s.visible[key(e)]) continue;
+    s.met.push(trait);
+    message(s, `${trait}: ${TRAITS[trait]}`);
+  }
+}
 export function act(s, action) {
   if (s.status !== "playing" || s.choice || s.pendingPerks) return false;
   const p = s.player;
@@ -651,7 +931,11 @@ export function act(s, action) {
     if (!walkable(s, dest)) return false;
     const enemy = s.enemies.find((e) => same(e, dest));
     if (enemy) melee(s, enemy);
-    else {
+    else if (p.web) {
+      p.web = 0;
+      message(s, "You tear free of the web.");
+      event(s, "wait", p);
+    } else {
       p.x = dest.x;
       p.y = dest.y;
       pickup(s);
@@ -705,7 +989,7 @@ export function act(s, action) {
         event(s, "bolt", tile);
         const e = s.enemies.find((e) => same(e, tile));
         if (e) {
-          damageEnemy(s, e, stats(s).attack + stats(s).bolt + 4);
+          damageEnemy(s, e, stats(s).attack + stats(s).bolt + 4, true);
           break;
         }
       }
@@ -730,6 +1014,7 @@ export function act(s, action) {
       }
       if (spent) {
         p.evade = true;
+        p.web = 0;
         if (threatened) p.empowered = true;
         p.cooldown = stats(s).heavy ? 5 : 4;
         pickup(s);
@@ -751,6 +1036,7 @@ export function act(s, action) {
       const healing = item.heal + (p.class === "Priest" ? 4 : 0);
       p.hp = Math.min(stats(s).maxHp, p.hp + healing);
       p.inventory.splice(index, 1);
+      p.poison = 0;
       event(s, "heal", p, `+${healing}`);
       spent = true;
     } else {
@@ -790,6 +1076,7 @@ export function act(s, action) {
       if (f.type === "camp" || f.type === "shrine") {
         p.hp = Math.min(stats(s).maxHp, p.hp + (f.type === "camp" ? 12 : 20));
         p.charges = capacity(s);
+        p.poison = p.weak = 0;
         event(s, "heal", p, "RESTORED");
         message(
           s,
@@ -833,8 +1120,10 @@ export function act(s, action) {
   if (spent) {
     s.turn++;
     if (p.cooldown > 0) p.cooldown--;
+    tickAilments(s);
     if (s.status === "playing") enemyTurn(s);
     updateVisibility(s);
+    introduce(s);
   }
   return spent;
 }
@@ -847,6 +1136,10 @@ export function restore(text) {
     if (typeof text !== "string" || text.length > 200000) return null;
     const s = JSON.parse(text),
       p = s.player;
+    // Runs saved before monsters had abilities lack these fields.
+    s.met ??= [];
+    s.hazards ??= [];
+    if (p) for (const name of ["poison", "web", "weak"]) p[name] ??= 0;
     if (
       s.version !== SAVE_VERSION ||
       s.status !== "playing" ||
@@ -880,6 +1173,17 @@ export function restore(text) {
       !Array.isArray(s.enemies) ||
       !Array.isArray(s.items) ||
       !Array.isArray(s.features)
+    )
+      return null;
+    if (
+      !Array.isArray(s.met) ||
+      s.met.some((name) => !Object.hasOwn(TRAITS, name)) ||
+      !Array.isArray(s.hazards) ||
+      s.hazards.some((h) => !point(h) || !Number.isInteger(h.turns)) ||
+      ["poison", "web", "weak"].some(
+        (name) => !Number.isInteger(p[name]) || p[name] < 0 || p[name] > 9,
+      ) ||
+      s.enemies.some((e) => e?.loot && !ITEMS[e.loot]?.heal)
     )
       return null;
     if (

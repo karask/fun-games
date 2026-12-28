@@ -336,6 +336,83 @@ export const ITEM_ART = {
       0.75 + k.wave() * 0.2,
     );
   },
+  // Battlefield effects.
+  fire: (k) => {
+    k.glow(0, 8, 40, "#ff6a24", 0.45);
+    k.fill(E(0, 19, 27, 9), "#2a1016", 0.55);
+    k.flame(-15, 20, 19, "#ff5a1e", "#ffd45e", 0.3).flame(
+      15,
+      20,
+      18,
+      "#ff5a1e",
+      "#ffd45e",
+      0.7,
+    );
+    k.flame(-4, 24, 25, "#ff7a24", "#fff0a0").flame(
+      7,
+      25,
+      17,
+      "#ff8a2c",
+      "#fff0a0",
+      0.5,
+    );
+  },
+  web: (k) => {
+    for (const [color, w] of [
+      ["#3b3550", 4],
+      ["#f2f0fa", 1.8],
+    ]) {
+      for (let i = 0; i < 8; i++) {
+        const a = (i * Math.PI) / 4 + 0.2;
+        k.line(
+          `M0 0L${(Math.cos(a) * 34).toFixed(1)} ${(Math.sin(a) * 30).toFixed(1)}`,
+          color,
+          w,
+        );
+      }
+      for (const r of [10, 19, 28]) {
+        let d = "";
+        for (let i = 0; i <= 8; i++) {
+          const a = (i * Math.PI) / 4 + 0.2,
+            m = a - Math.PI / 8,
+            x = Math.cos(a) * r,
+            y = Math.sin(a) * r * 0.9;
+          d += i
+            ? `Q${(Math.cos(m) * r * 0.78).toFixed(1)} ${(Math.sin(m) * r * 0.7).toFixed(1)} ${x.toFixed(1)} ${y.toFixed(1)}`
+            : `M${x.toFixed(1)} ${y.toFixed(1)}`;
+        }
+        k.line(d, color, w);
+      }
+    }
+  },
+  bones: (k) => {
+    const B = "#eadfc0",
+      bone = (x, y, r, l) =>
+        k.at(x, y, r, 1, () => {
+          k.limb([-l, 0, l, 0], 5.5, 5.5, B);
+          for (const s of [-1, 1])
+            k.part(E(s * l, -2.6, 3.6), B, { line: 1.8 }).part(
+              E(s * l, 2.6, 3.6),
+              B,
+              { line: 1.8 },
+            );
+        });
+    k.fill(E(0, 23, 30, 8), "#120a1c", 0.45);
+    bone(-12, 18, 0.3, 14);
+    bone(13, 18, -0.35, 14);
+    bone(0, 21, 0.05, 15);
+    k.part(
+      blob(-15, 4, -11, -12, 0, -17, 12, -12, 16, 4, 9, 11, -8, 11),
+      lit(B, 0.1),
+    );
+    k.ember(-5, 0, 2.8, "#ff8b3d", 0.2).ember(7, 0, 2.8, "#ff8b3d", -0.2);
+    k.fill(poly(1, 3, 4, 8, -2, 8), "#25131f");
+    k.part(
+      "M-17 -3C-17 -20 -8 -24 1 -24C11 -24 18 -18 18 -3L8 -8L-7 -8Z",
+      "#75808f",
+      { light: 0.7 },
+    );
+  },
   // Action icons.
   pack: (k) => {
     k.line("M-9 -20C-9 -31 9 -31 9 -20", dark(LEATHER, 0.6), 6)

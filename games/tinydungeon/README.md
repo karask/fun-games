@@ -20,7 +20,7 @@ Opening inventory and choosing a perk are free. Moving, attacking, guarding, dri
 
 A tapped walk takes real turns one at a time and uses only explored tiles. It stops as soon as an enemy comes into view, the hero is hurt, or a choice opens. While an enemy is in view, each tap is a single step.
 
-Marked tiles resolve on the next enemy turn. Committed attacks have a recovery turn, creating a counterattack opportunity (the phase-two Demon King is explicitly faster). Enemies use four-direction movement and pathfinding. Walls block sight and bolts. The arrival chamber is a sanctuary that enemies do not enter.
+Marked tiles resolve on the next enemy turn. Committed attacks have a recovery turn, creating a counterattack opportunity (the phase-two Demon King is explicitly faster). Enemies use four-direction movement and pathfinding. Each regular monster also has one signature ability (see `TRAITS` in `data.mjs`), explained in the log when it is first met. Hover over a monster, or press and hold it on a phone, to read it again. Guarding or dodging a hit also stops its side effect. Walls block sight and bolts. The arrival chamber is a sanctuary that enemies do not enter.
 
 ## Classes and builds
 
@@ -39,7 +39,7 @@ Each floor has six connected rooms and two routes. The upper route leads through
 
 Actions automatically save to this browser. **Save & menu** suspends the adventure; **Continue** restores it after reload. Starting another class replaces the suspended run. A completed run clears its snapshot and shows class, floor, level, turns, kills, XP, equipment, perks, seed and outcome. Initials are optional.
 
-Custom seeds reproduce the same run when class, unlocks and decisions match. Daily seed uses the UTC date. Saves contain the RNG state, current threats, exploration and pending choices. Snapshot version 1 is validated before use; incompatible or malformed saves are ignored. Storage denial leaves gameplay available but prevents persistence. Sound is synthesized only after a gesture; its toggle is saved separately.
+Custom seeds reproduce the same run when class, unlocks and decisions match. Daily seed uses the UTC date. Saves contain the RNG state, current threats, exploration and pending choices. Snapshot version 1 is validated before use, and runs saved before monster abilities existed still load; incompatible or malformed saves are ignored. Storage denial leaves gameplay available but prevents persistence. Sound is synthesized only after a gesture; its toggle is saved separately.
 
 ## Implementation decisions
 
@@ -62,6 +62,7 @@ The dungeon fills the height left by the panels, so the game never scrolls. The 
 
 ```sh
 node games/tinydungeon/tests/engine.test.mjs
+node games/tinydungeon/tests/traits.test.mjs
 node games/tinydungeon/tests/input.test.mjs
 node games/tinydungeon/tests/audio.test.mjs
 node games/tinydungeon/review/audit.mjs

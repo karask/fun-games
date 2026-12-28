@@ -67,3 +67,11 @@ test("a walk routes around visible foes but does not betray hidden ones", () => 
   assert.equal(calm(s), true);
   assert.deepEqual(stepToward(s, { x: x - 2, y }), [-1, 0]);
 });
+test("a walk goes around fire unless the fire itself is tapped", () => {
+  const s = quietRun(),
+    { x, y } = s.player;
+  s.features = [];
+  s.hazards = [{ x: x - 1, y, turns: 3 }];
+  assert.notDeepEqual(stepToward(s, { x: x - 2, y }), [-1, 0]);
+  assert.deepEqual(stepToward(s, { x: x - 1, y }), [-1, 0]);
+});

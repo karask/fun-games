@@ -1,6 +1,8 @@
 # Tiny Dungeon upgrade verification
 
 > The records below are from 2026-09-11 and predate the vector art, lighting and touch-control rework of 2026-12-28, which replaced the raster sprites and fallback shapes they mention. Rules and balance values were not changed by that rework.
+>
+> Monster abilities (2026-12-28) did change combat. `review/balance-results.json` now holds the probe with abilities: Fighter 20, Mage 17, Priest 19 and Rogue 16 wins of 20. One Rogue died to an Elite Rat on floor 2. The other seven unfinished runs hit the 5,000-action cap alive, because the bot endlessly backs away from some marked attacks. The table below is the earlier result.
 
 Verified locally on 2026-09-11.
 
@@ -24,7 +26,7 @@ Optional ambience was not added; the review explicitly treated it as optional. P
 - The current audit generated **5,000 floors**, with **zero generation errors**, **zero initial overlaps**, six rooms per floor and **5,000 successful save round trips**. A 500-XP grant reached level 9 with correctly retained overflow and four queued choices.
 - `git diff --check` and JavaScript syntax checks passed. A temporary pinned formatter was used; no application dependency was added.
 
-The seeded playthrough probe and its per-class outcomes are recorded in `review/balance-results.json`. The bot uses legal actions and never changes HP, stats, maps or RNG, but knows the whole map. This verifies reachability and run completion; it is **not evidence of human win rates or long-term balance**. Bot navigation was corrected to compare actual route lengths for enemies and recovery rooms, avoiding oscillation around walls.
+The seeded playthrough probe and its per-class outcomes were recorded as follows. The bot uses legal actions and never changes HP, stats, maps or RNG, but knows the whole map. This verifies reachability and run completion; it is **not evidence of human win rates or long-term balance**. Bot navigation was corrected to compare actual route lengths for enemies and recovery rooms, avoiding oscillation around walls.
 
 
 | Class | Completed wins / 20 | Action-budget limits |

@@ -29,7 +29,9 @@ export function stepToward(s, target) {
       s.features.some((f) => !f.used && same(f, target)),
     arrived = (p) => (beside ? distance(p, target) === 1 : same(p, target));
   if (arrived(s.player)) return null;
-  const blocked = new Set(foes.map((e) => e.y * WIDTH + e.x)),
+  // Walk around burning ground, unless the fire itself was tapped.
+  const fire = s.hazards.filter((h) => seen(h) && !same(h, target)),
+    blocked = new Set([...foes, ...fire].map((e) => e.y * WIDTH + e.x)),
     visited = new Set([s.player.y * WIDTH + s.player.x]),
     queue = [{ x: s.player.x, y: s.player.y, first: null }];
   for (const p of queue)

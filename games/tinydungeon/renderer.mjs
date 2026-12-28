@@ -1,4 +1,5 @@
-import { WIDTH, HEIGHT } from "./data.mjs";
+import { WIDTH, HEIGHT, TRAITS } from "./data.mjs";
+import { traitOf } from "./engine.mjs";
 import { alpha } from "./art/kit.mjs";
 import { PAINTERS, createSpriteCache, isBoss } from "./art/sprites.mjs";
 import { paintItem } from "./art/items.mjs";
@@ -210,6 +211,29 @@ export function createRenderer(canvas, minimap) {
           life: 1,
           glow: true,
         });
+      if (e.type === "blink") {
+        burst({ x: c.x, y: c.y - 8 }, 20, "#a8f0ff", {
+          speed: 45,
+          gravity: -25,
+          size: 3,
+          life: 0.6,
+          glow: true,
+        });
+        // The ghost arrives at once instead of gliding across the room.
+        const ghost = s.enemies.find((o) => o.x === e.x && o.y === e.y);
+        if (ghost) actors.delete(ghost.id);
+      }
+      if (e.type === "rise")
+        burst(c, 22, "#b9ffd0", {
+          speed: 30,
+          lift: 40,
+          gravity: 30,
+          area: 20,
+          life: 0.7,
+          glow: true,
+        });
+      if (e.type === "impact")
+        burst(c, 9, "#b8b2ac", { speed: 70, lift: 25, size: 3.4, life: 0.5 });
       if (e.type === "dodge")
         burst(c, 18, "#9cf5cf", {
           speed: 45,
@@ -490,6 +514,16 @@ export function createRenderer(canvas, minimap) {
       ctx.drawImage(item(i.item, 32), c.x - 16, c.y - 19 + lift, 32, 32);
     }
   }
+  function drawHazards(s, time) {
+    for (const h of s.hazards) {
+      if (!s.visible[h.y * WIDTH + h.x]) continue;
+      const c = center(h),
+        beat = motion.matches ? 0 : Math.floor(time * 9 + h.x * 3 + h.y) % 8;
+      ctx.globalAlpha = h.turns > 1 ? 1 : 0.6;
+      ctx.drawImage(item("fire", 40, beat), c.x - 20, c.y - 21, 40, 40);
+      ctx.globalAlpha = 1;
+    }
+  }
   function drawThreats(s, time) {
     const pulse = motion.matches ? 0.5 : 0.5 + Math.sin(time * 6) * 0.5;
     for (const e of s.enemies)
@@ -545,7 +579,7 @@ export function createRenderer(canvas, minimap) {
       name = PAINTERS[e.sprite || e.class] ? e.sprite || e.class : "Skeleton",
       unit = isBoss(name)
         ? BOSS_UNIT
-        : UNIT * (e.elite ? 1.18 : e.summoned ? 0.85 : 1);
+        : UNIT * (e.elite ? 1.18 : e.small ? 0.62 : e.summoned ? 0.85 : 1);
     let actor = actors.get(id);
     if (
       !actor ||
@@ -618,6 +652,28 @@ export function createRenderer(canvas, minimap) {
       }
       if (e.intent) dx += Math.sin(time * 38) * 0.5;
     }
+    if (e.bones) {
+      const rattle = e.bones === 1 && !motion.matches ? Math.sin(time * 40) : 0;
+      ctx.drawImage(
+        item("bones", 40),
+        actor.x - 20 + rattle,
+        actor.y - 16,
+        40,
+        40,
+      );
+      actor.top = actor.y - 12;
+      return;
+    }
+    if (e.rage) halo(actor, time, "#ff4a34");
+    if (player && e.weak) halo(actor, time, "#9a5bff");
+    if (player && e.poison && !motion.matches && Math.random() < dt * 9)
+      burst({ x: actor.x, y: actor.y - 6 }, 1, "#9be04a", {
+        speed: 8,
+        lift: 22,
+        gravity: -10,
+        area: 20,
+        life: 0.8,
+      });
     if (player && (e.guard || e.evade || e.empowered))
       halo(actor, time, e.empowered ? "#ffd45a" : "#7fdcff");
     ctx.save();
@@ -632,6 +688,8 @@ export function createRenderer(canvas, minimap) {
         : null,
     );
     ctx.restore();
+    if (player && e.web)
+      ctx.drawImage(item("web", 42), actor.x - 21, actor.y - 24, 42, 42);
     actor.top =
       actor.y + 13 - (HEIGHTS[name] || (isBoss(name) ? 172 : 134)) * unit;
   }
@@ -670,6 +728,7 @@ export function createRenderer(canvas, minimap) {
       ctx.roundRect(x - w / 2, y, Math.max(2, (w * e.hp) / e.maxHp), 3.4, 1.7);
       ctx.fill();
     }
+    if (e.loot) ctx.drawImage(item(e.loot, 20), x + 7, y - 14, 20, 20);
     const tag = (text, fill, color) => {
       ctx.font = "800 8px system-ui, sans-serif";
       ctx.textAlign = "center";
@@ -684,7 +743,8 @@ export function createRenderer(canvas, minimap) {
       ctx.fillStyle = color;
       ctx.fillText(text, x, y - 5.6);
     };
-    if (e.intent) tag("!", "#ff5347", "#fff4d8");
+    if (e.bones) tag(`RISES ${e.bones}`, "#ffb454", "#2c1608");
+    else if (e.intent) tag("!", "#ff5347", "#fff4d8");
     else if (e.exposed || e.recovery) tag("OPEN", "#8fe6b0", "#10301f");
   }
   function drawCorpses(dt) {
@@ -816,7 +876,12 @@ export function createRenderer(canvas, minimap) {
     const x = Math.floor(pointer.x / TILE + camera.x / TILE),
       y = Math.floor(pointer.y / TILE + camera.y / TILE);
     if (!s.visible[y * WIDTH + x]) return;
-    const e = s.enemies.find((e) => e.x === x && e.y === y),
+    // Tall monsters overlap the tile above, so their heads count too.
+    const at = (row) =>
+        s.enemies.find(
+          (e) => e.x === x && e.y === row && s.visible[row * WIDTH + x],
+        ),
+      e = at(y) || at(y + 1),
       f = s.features.find((f) => f.x === x && f.y === y),
       text = e
         ? `${e.name} · ${e.hp}/${e.maxHp} HP · ${e.intent ? "attacks next turn" : e.kind}${e.exposed ? " · exposed" : ""}`
@@ -826,21 +891,34 @@ export function createRenderer(canvas, minimap) {
     if (!text) return;
     ctx.font = "600 7.5px system-ui, sans-serif";
     ctx.textAlign = "left";
-    const w = ctx.measureText(text).width + 14,
+    // The ability wraps below the name so it fits a phone.
+    const lines = [text],
+      trait = e && TRAITS[traitOf(e)],
+      limit = Math.min(190, view.w - 24);
+    for (const word of trait ? trait.split(" ") : []) {
+      const joined = `${lines.at(-1)} ${word}`;
+      if (lines.length > 1 && ctx.measureText(joined).width <= limit)
+        lines[lines.length - 1] = joined;
+      else lines.push(word);
+    }
+    const w = Math.max(...lines.map((t) => ctx.measureText(t).width)) + 14,
+      h = lines.length * 10 + 6,
       left = Math.max(
         camera.x + 3,
         Math.min(camera.x + view.w - w - 3, camera.x + pointer.x + 8),
       ),
-      top = Math.max(camera.y + 3, camera.y + pointer.y - 24);
+      top = Math.max(camera.y + 3, camera.y + pointer.y - h - 8);
     ctx.fillStyle = "#151022f2";
     ctx.strokeStyle = "#bfa56a";
     ctx.lineWidth = 0.8;
     ctx.beginPath();
-    ctx.roundRect(left, top, w, 16, 4);
+    ctx.roundRect(left, top, w, h, 4);
     ctx.fill();
     ctx.stroke();
-    ctx.fillStyle = "#f6e6bd";
-    ctx.fillText(text, left + 7, top + 10.6);
+    lines.forEach((t, i) => {
+      ctx.fillStyle = i ? "#d8cbe8" : "#f6e6bd";
+      ctx.fillText(t, left + 7, top + 10.6 + i * 10);
+    });
   }
   function draw(now) {
     requestAnimationFrame(draw);
@@ -897,6 +975,7 @@ export function createRenderer(canvas, minimap) {
     drawObjects(s, time);
     drawLight(s, biome, time);
     drawFog(s, dt);
+    drawHazards(s, time);
     drawThreats(s, time);
     if (marker) {
       ctx.strokeStyle = "#ffe08a";
@@ -935,9 +1014,15 @@ export function createRenderer(canvas, minimap) {
     };
   };
   canvas.addEventListener("pointermove", (e) => {
-    pointer = e.pointerType === "mouse" ? locate(e) : null;
+    if (e.pointerType === "mouse") pointer = locate(e);
   });
-  canvas.addEventListener("pointerleave", () => (pointer = null));
+  // Touch inspection stays until the next touch.
+  canvas.addEventListener("pointerdown", (e) => {
+    if (e.pointerType !== "mouse") pointer = null;
+  });
+  canvas.addEventListener("pointerleave", (e) => {
+    if (e.pointerType === "mouse") pointer = null;
+  });
   requestAnimationFrame(draw);
   return {
     ingest,
@@ -948,6 +1033,10 @@ export function createRenderer(canvas, minimap) {
         x: Math.floor((p.x + camera.x) / TILE),
         y: Math.floor((p.y + camera.y) / TILE),
       };
+    },
+    /** Show what stands on a tile that was pressed and held. */
+    inspect(e) {
+      pointer = locate(e);
     },
     /** Highlight the destination of a tapped walk. */
     mark(tile) {
