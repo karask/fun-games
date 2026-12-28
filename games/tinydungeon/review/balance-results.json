@@ -1,590 +1,1772 @@
 {
-  "Fighter": {
-    "wins": 20,
-    "stalled": 0,
-    "meanFloor": 10,
-    "results": [
-      {
-        "status": "won",
-        "floor": 10,
-        "hp": 124,
-        "turns": 995,
-        "cause": "Defeated Archlich"
-      },
-      {
-        "status": "won",
-        "floor": 10,
-        "hp": 84,
-        "turns": 1167,
-        "cause": "Defeated Ancient Dragon"
-      },
-      {
-        "status": "won",
-        "floor": 10,
-        "hp": 112,
-        "turns": 959,
-        "cause": "Defeated Archlich"
-      },
-      {
-        "status": "won",
-        "floor": 10,
-        "hp": 82,
-        "turns": 990,
-        "cause": "Defeated Demon King"
-      },
-      {
-        "status": "won",
-        "floor": 10,
-        "hp": 77,
-        "turns": 931,
-        "cause": "Defeated Ancient Dragon"
-      },
-      {
-        "status": "won",
-        "floor": 10,
-        "hp": 100,
-        "turns": 1005,
-        "cause": "Defeated Archlich"
-      },
-      {
-        "status": "won",
-        "floor": 10,
-        "hp": 80,
-        "turns": 958,
-        "cause": "Defeated Ancient Dragon"
-      },
-      {
-        "status": "won",
-        "floor": 10,
-        "hp": 78,
-        "turns": 939,
-        "cause": "Defeated Ancient Dragon"
-      },
-      {
-        "status": "won",
-        "floor": 10,
-        "hp": 104,
-        "turns": 1102,
-        "cause": "Defeated Ancient Dragon"
-      },
-      {
-        "status": "won",
-        "floor": 10,
-        "hp": 97,
-        "turns": 1222,
-        "cause": "Defeated Ancient Dragon"
-      },
-      {
-        "status": "won",
-        "floor": 10,
-        "hp": 89,
-        "turns": 936,
-        "cause": "Defeated Archlich"
-      },
-      {
-        "status": "won",
-        "floor": 10,
-        "hp": 108,
-        "turns": 1066,
-        "cause": "Defeated Demon King"
-      },
-      {
-        "status": "won",
-        "floor": 10,
-        "hp": 108,
-        "turns": 1081,
-        "cause": "Defeated Archlich"
-      },
-      {
-        "status": "won",
-        "floor": 10,
-        "hp": 81,
-        "turns": 996,
-        "cause": "Defeated Demon King"
-      },
-      {
-        "status": "won",
-        "floor": 10,
-        "hp": 76,
-        "turns": 958,
-        "cause": "Defeated Ancient Dragon"
-      },
-      {
-        "status": "won",
-        "floor": 10,
-        "hp": 116,
-        "turns": 1006,
-        "cause": "Defeated Archlich"
-      },
-      {
-        "status": "won",
-        "floor": 10,
-        "hp": 101,
-        "turns": 941,
-        "cause": "Defeated Archlich"
-      },
-      {
-        "status": "won",
-        "floor": 10,
-        "hp": 120,
-        "turns": 1067,
-        "cause": "Defeated Archlich"
-      },
-      {
-        "status": "won",
-        "floor": 10,
-        "hp": 120,
-        "turns": 954,
-        "cause": "Defeated Archlich"
-      },
-      {
-        "status": "won",
-        "floor": 10,
-        "hp": 98,
-        "turns": 1017,
-        "cause": "Defeated Ancient Dragon"
-      }
-    ]
+  "easy": {
+    "Fighter": {
+      "wins": 20,
+      "stalled": 0,
+      "meanFloor": 10,
+      "results": [
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 129,
+          "turns": 912,
+          "cause": "Defeated Archlich"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 116,
+          "turns": 1035,
+          "cause": "Defeated Archlich"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 115,
+          "turns": 1078,
+          "cause": "Defeated Demon King"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 77,
+          "turns": 998,
+          "cause": "Defeated Demon King"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 110,
+          "turns": 915,
+          "cause": "Defeated Archlich"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 92,
+          "turns": 1025,
+          "cause": "Defeated Archlich"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 118,
+          "turns": 995,
+          "cause": "Defeated Archlich"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 112,
+          "turns": 1046,
+          "cause": "Defeated Archlich"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 100,
+          "turns": 947,
+          "cause": "Defeated Demon King"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 98,
+          "turns": 1025,
+          "cause": "Defeated Archlich"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 100,
+          "turns": 1073,
+          "cause": "Defeated Demon King"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 108,
+          "turns": 936,
+          "cause": "Defeated Archlich"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 97,
+          "turns": 808,
+          "cause": "Defeated Ancient Dragon"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 100,
+          "turns": 996,
+          "cause": "Defeated Demon King"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 89,
+          "turns": 1026,
+          "cause": "Defeated Demon King"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 98,
+          "turns": 862,
+          "cause": "Defeated Ancient Dragon"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 100,
+          "turns": 993,
+          "cause": "Defeated Archlich"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 82,
+          "turns": 941,
+          "cause": "Defeated Demon King"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 105,
+          "turns": 997,
+          "cause": "Defeated Ancient Dragon"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 107,
+          "turns": 931,
+          "cause": "Defeated Demon King"
+        }
+      ]
+    },
+    "Mage": {
+      "wins": 20,
+      "stalled": 0,
+      "meanFloor": 10,
+      "results": [
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 114,
+          "turns": 915,
+          "cause": "Defeated Archlich"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 104,
+          "turns": 867,
+          "cause": "Defeated Ancient Dragon"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 78,
+          "turns": 878,
+          "cause": "Defeated Demon King"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 81,
+          "turns": 883,
+          "cause": "Defeated Ancient Dragon"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 114,
+          "turns": 859,
+          "cause": "Defeated Archlich"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 84,
+          "turns": 897,
+          "cause": "Defeated Demon King"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 106,
+          "turns": 956,
+          "cause": "Defeated Archlich"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 96,
+          "turns": 925,
+          "cause": "Defeated Demon King"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 98,
+          "turns": 850,
+          "cause": "Defeated Archlich"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 94,
+          "turns": 956,
+          "cause": "Defeated Ancient Dragon"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 80,
+          "turns": 927,
+          "cause": "Defeated Demon King"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 96,
+          "turns": 788,
+          "cause": "Defeated Demon King"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 93,
+          "turns": 985,
+          "cause": "Defeated Demon King"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 82,
+          "turns": 877,
+          "cause": "Defeated Archlich"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 97,
+          "turns": 886,
+          "cause": "Defeated Archlich"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 89,
+          "turns": 1089,
+          "cause": "Defeated Demon King"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 98,
+          "turns": 865,
+          "cause": "Defeated Archlich"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 98,
+          "turns": 930,
+          "cause": "Defeated Archlich"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 106,
+          "turns": 989,
+          "cause": "Defeated Demon King"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 87,
+          "turns": 877,
+          "cause": "Defeated Ancient Dragon"
+        }
+      ]
+    },
+    "Priest": {
+      "wins": 19,
+      "stalled": 1,
+      "meanFloor": 10,
+      "results": [
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 80,
+          "turns": 911,
+          "cause": "Defeated Demon King"
+        },
+        {
+          "status": "playing",
+          "floor": 10,
+          "hp": 104,
+          "turns": 4971,
+          "cause": ""
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 118,
+          "turns": 1108,
+          "cause": "Defeated Demon King"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 114,
+          "turns": 1015,
+          "cause": "Defeated Ancient Dragon"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 120,
+          "turns": 974,
+          "cause": "Defeated Ancient Dragon"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 104,
+          "turns": 1071,
+          "cause": "Defeated Archlich"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 86,
+          "turns": 966,
+          "cause": "Defeated Ancient Dragon"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 95,
+          "turns": 980,
+          "cause": "Defeated Demon King"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 96,
+          "turns": 955,
+          "cause": "Defeated Archlich"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 104,
+          "turns": 1030,
+          "cause": "Defeated Ancient Dragon"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 106,
+          "turns": 1168,
+          "cause": "Defeated Demon King"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 88,
+          "turns": 1049,
+          "cause": "Defeated Ancient Dragon"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 116,
+          "turns": 968,
+          "cause": "Defeated Ancient Dragon"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 104,
+          "turns": 1041,
+          "cause": "Defeated Archlich"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 96,
+          "turns": 987,
+          "cause": "Defeated Ancient Dragon"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 96,
+          "turns": 924,
+          "cause": "Defeated Archlich"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 96,
+          "turns": 940,
+          "cause": "Defeated Demon King"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 103,
+          "turns": 1027,
+          "cause": "Defeated Demon King"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 117,
+          "turns": 997,
+          "cause": "Defeated Demon King"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 103,
+          "turns": 961,
+          "cause": "Defeated Ancient Dragon"
+        }
+      ]
+    },
+    "Rogue": {
+      "wins": 20,
+      "stalled": 0,
+      "meanFloor": 10,
+      "results": [
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 65,
+          "turns": 903,
+          "cause": "Defeated Ancient Dragon"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 100,
+          "turns": 921,
+          "cause": "Defeated Archlich"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 107,
+          "turns": 1164,
+          "cause": "Defeated Demon King"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 80,
+          "turns": 952,
+          "cause": "Defeated Ancient Dragon"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 100,
+          "turns": 1045,
+          "cause": "Defeated Archlich"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 71,
+          "turns": 1010,
+          "cause": "Defeated Demon King"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 84,
+          "turns": 950,
+          "cause": "Defeated Archlich"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 79,
+          "turns": 1018,
+          "cause": "Defeated Archlich"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 112,
+          "turns": 916,
+          "cause": "Defeated Archlich"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 81,
+          "turns": 1045,
+          "cause": "Defeated Demon King"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 97,
+          "turns": 976,
+          "cause": "Defeated Archlich"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 80,
+          "turns": 1077,
+          "cause": "Defeated Archlich"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 92,
+          "turns": 933,
+          "cause": "Defeated Ancient Dragon"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 98,
+          "turns": 1055,
+          "cause": "Defeated Ancient Dragon"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 94,
+          "turns": 1111,
+          "cause": "Defeated Ancient Dragon"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 79,
+          "turns": 901,
+          "cause": "Defeated Demon King"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 62,
+          "turns": 912,
+          "cause": "Defeated Demon King"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 106,
+          "turns": 1102,
+          "cause": "Defeated Demon King"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 96,
+          "turns": 1057,
+          "cause": "Defeated Archlich"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 116,
+          "turns": 873,
+          "cause": "Defeated Demon King"
+        }
+      ]
+    }
   },
-  "Mage": {
-    "wins": 17,
-    "stalled": 3,
-    "meanFloor": 9.45,
-    "results": [
-      {
-        "status": "won",
-        "floor": 10,
-        "hp": 77,
-        "turns": 934,
-        "cause": "Defeated Ancient Dragon"
-      },
-      {
-        "status": "won",
-        "floor": 10,
-        "hp": 67,
-        "turns": 1014,
-        "cause": "Defeated Ancient Dragon"
-      },
-      {
-        "status": "won",
-        "floor": 10,
-        "hp": 110,
-        "turns": 1044,
-        "cause": "Defeated Archlich"
-      },
-      {
-        "status": "won",
-        "floor": 10,
-        "hp": 72,
-        "turns": 958,
-        "cause": "Defeated Demon King"
-      },
-      {
-        "status": "won",
-        "floor": 10,
-        "hp": 87,
-        "turns": 977,
-        "cause": "Defeated Ancient Dragon"
-      },
-      {
-        "status": "won",
-        "floor": 10,
-        "hp": 72,
-        "turns": 943,
-        "cause": "Defeated Demon King"
-      },
-      {
-        "status": "playing",
-        "floor": 5,
-        "hp": 78,
-        "turns": 4991,
-        "cause": ""
-      },
-      {
-        "status": "won",
-        "floor": 10,
-        "hp": 82,
-        "turns": 1022,
-        "cause": "Defeated Archlich"
-      },
-      {
-        "status": "won",
-        "floor": 10,
-        "hp": 89,
-        "turns": 1062,
-        "cause": "Defeated Ancient Dragon"
-      },
-      {
-        "status": "won",
-        "floor": 10,
-        "hp": 94,
-        "turns": 970,
-        "cause": "Defeated Archlich"
-      },
-      {
-        "status": "won",
-        "floor": 10,
-        "hp": 106,
-        "turns": 1151,
-        "cause": "Defeated Archlich"
-      },
-      {
-        "status": "playing",
-        "floor": 10,
-        "hp": 88,
-        "turns": 4987,
-        "cause": ""
-      },
-      {
-        "status": "playing",
-        "floor": 4,
-        "hp": 74,
-        "turns": 4993,
-        "cause": ""
-      },
-      {
-        "status": "won",
-        "floor": 10,
-        "hp": 106,
-        "turns": 1019,
-        "cause": "Defeated Archlich"
-      },
-      {
-        "status": "won",
-        "floor": 10,
-        "hp": 114,
-        "turns": 1085,
-        "cause": "Defeated Archlich"
-      },
-      {
-        "status": "won",
-        "floor": 10,
-        "hp": 88,
-        "turns": 964,
-        "cause": "Defeated Ancient Dragon"
-      },
-      {
-        "status": "won",
-        "floor": 10,
-        "hp": 83,
-        "turns": 989,
-        "cause": "Defeated Demon King"
-      },
-      {
-        "status": "won",
-        "floor": 10,
-        "hp": 79,
-        "turns": 1007,
-        "cause": "Defeated Ancient Dragon"
-      },
-      {
-        "status": "won",
-        "floor": 10,
-        "hp": 78,
-        "turns": 959,
-        "cause": "Defeated Ancient Dragon"
-      },
-      {
-        "status": "won",
-        "floor": 10,
-        "hp": 94,
-        "turns": 952,
-        "cause": "Defeated Archlich"
-      }
-    ]
+  "normal": {
+    "Fighter": {
+      "wins": 19,
+      "stalled": 0,
+      "meanFloor": 9.55,
+      "results": [
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 90,
+          "turns": 1099,
+          "cause": "Defeated Demon King"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 97,
+          "turns": 1039,
+          "cause": "Defeated Ancient Dragon"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 79,
+          "turns": 1202,
+          "cause": "Defeated Demon King"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 82,
+          "turns": 1070,
+          "cause": "Defeated Demon King"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 95,
+          "turns": 1052,
+          "cause": "Defeated Demon King"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 79,
+          "turns": 1017,
+          "cause": "Defeated Demon King"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 79,
+          "turns": 1116,
+          "cause": "Defeated Demon King"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 93,
+          "turns": 920,
+          "cause": "Defeated Demon King"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 79,
+          "turns": 955,
+          "cause": "Defeated Demon King"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 74,
+          "turns": 1055,
+          "cause": "Defeated Ancient Dragon"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 104,
+          "turns": 1117,
+          "cause": "Defeated Archlich"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 93,
+          "turns": 963,
+          "cause": "Defeated Demon King"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 78,
+          "turns": 890,
+          "cause": "Defeated Ancient Dragon"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 123,
+          "turns": 1092,
+          "cause": "Defeated Archlich"
+        },
+        {
+          "status": "dead",
+          "floor": 1,
+          "hp": 0,
+          "turns": 131,
+          "cause": "Elite Rat"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 100,
+          "turns": 971,
+          "cause": "Defeated Archlich"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 87,
+          "turns": 1005,
+          "cause": "Defeated Archlich"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 110,
+          "turns": 1025,
+          "cause": "Defeated Archlich"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 95,
+          "turns": 1045,
+          "cause": "Defeated Archlich"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 77,
+          "turns": 1055,
+          "cause": "Defeated Demon King"
+        }
+      ]
+    },
+    "Mage": {
+      "wins": 19,
+      "stalled": 1,
+      "meanFloor": 10,
+      "results": [
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 84,
+          "turns": 1016,
+          "cause": "Defeated Ancient Dragon"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 65,
+          "turns": 874,
+          "cause": "Defeated Ancient Dragon"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 86,
+          "turns": 959,
+          "cause": "Defeated Archlich"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 75,
+          "turns": 1016,
+          "cause": "Defeated Ancient Dragon"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 106,
+          "turns": 996,
+          "cause": "Defeated Archlich"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 58,
+          "turns": 960,
+          "cause": "Defeated Demon King"
+        },
+        {
+          "status": "playing",
+          "floor": 10,
+          "hp": 65,
+          "turns": 4966,
+          "cause": ""
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 95,
+          "turns": 1021,
+          "cause": "Defeated Demon King"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 94,
+          "turns": 1022,
+          "cause": "Defeated Archlich"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 114,
+          "turns": 898,
+          "cause": "Defeated Archlich"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 102,
+          "turns": 1106,
+          "cause": "Defeated Archlich"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 83,
+          "turns": 888,
+          "cause": "Defeated Demon King"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 102,
+          "turns": 888,
+          "cause": "Defeated Archlich"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 52,
+          "turns": 928,
+          "cause": "Defeated Ancient Dragon"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 69,
+          "turns": 960,
+          "cause": "Defeated Ancient Dragon"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 86,
+          "turns": 823,
+          "cause": "Defeated Demon King"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 106,
+          "turns": 1181,
+          "cause": "Defeated Archlich"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 84,
+          "turns": 985,
+          "cause": "Defeated Ancient Dragon"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 72,
+          "turns": 1033,
+          "cause": "Defeated Demon King"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 69,
+          "turns": 998,
+          "cause": "Defeated Demon King"
+        }
+      ]
+    },
+    "Priest": {
+      "wins": 20,
+      "stalled": 0,
+      "meanFloor": 10,
+      "results": [
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 120,
+          "turns": 1030,
+          "cause": "Defeated Archlich"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 108,
+          "turns": 1029,
+          "cause": "Defeated Archlich"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 104,
+          "turns": 1114,
+          "cause": "Defeated Ancient Dragon"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 112,
+          "turns": 1052,
+          "cause": "Defeated Archlich"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 110,
+          "turns": 1032,
+          "cause": "Defeated Ancient Dragon"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 112,
+          "turns": 907,
+          "cause": "Defeated Ancient Dragon"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 103,
+          "turns": 953,
+          "cause": "Defeated Demon King"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 97,
+          "turns": 1174,
+          "cause": "Defeated Ancient Dragon"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 81,
+          "turns": 1006,
+          "cause": "Defeated Ancient Dragon"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 96,
+          "turns": 984,
+          "cause": "Defeated Demon King"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 117,
+          "turns": 1038,
+          "cause": "Defeated Ancient Dragon"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 95,
+          "turns": 1009,
+          "cause": "Defeated Ancient Dragon"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 104,
+          "turns": 1047,
+          "cause": "Defeated Demon King"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 87,
+          "turns": 1010,
+          "cause": "Defeated Ancient Dragon"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 113,
+          "turns": 1157,
+          "cause": "Defeated Demon King"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 88,
+          "turns": 1040,
+          "cause": "Defeated Demon King"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 96,
+          "turns": 1094,
+          "cause": "Defeated Archlich"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 104,
+          "turns": 1098,
+          "cause": "Defeated Archlich"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 94,
+          "turns": 1006,
+          "cause": "Defeated Archlich"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 94,
+          "turns": 1129,
+          "cause": "Defeated Archlich"
+        }
+      ]
+    },
+    "Rogue": {
+      "wins": 18,
+      "stalled": 1,
+      "meanFloor": 9.55,
+      "results": [
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 89,
+          "turns": 1169,
+          "cause": "Defeated Demon King"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 77,
+          "turns": 1159,
+          "cause": "Defeated Ancient Dragon"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 57,
+          "turns": 1194,
+          "cause": "Defeated Ancient Dragon"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 63,
+          "turns": 958,
+          "cause": "Defeated Ancient Dragon"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 81,
+          "turns": 973,
+          "cause": "Defeated Ancient Dragon"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 100,
+          "turns": 1103,
+          "cause": "Defeated Archlich"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 51,
+          "turns": 1111,
+          "cause": "Defeated Demon King"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 84,
+          "turns": 1000,
+          "cause": "Defeated Ancient Dragon"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 59,
+          "turns": 1075,
+          "cause": "Defeated Archlich"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 84,
+          "turns": 1029,
+          "cause": "Defeated Demon King"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 46,
+          "turns": 972,
+          "cause": "Defeated Ancient Dragon"
+        },
+        {
+          "status": "playing",
+          "floor": 10,
+          "hp": 67,
+          "turns": 4974,
+          "cause": ""
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 70,
+          "turns": 1016,
+          "cause": "Defeated Demon King"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 56,
+          "turns": 994,
+          "cause": "Defeated Demon King"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 100,
+          "turns": 1166,
+          "cause": "Defeated Archlich"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 75,
+          "turns": 1086,
+          "cause": "Defeated Archlich"
+        },
+        {
+          "status": "dead",
+          "floor": 1,
+          "hp": 0,
+          "turns": 60,
+          "cause": "Rat"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 60,
+          "turns": 1245,
+          "cause": "Defeated Demon King"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 95,
+          "turns": 1093,
+          "cause": "Defeated Archlich"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 95,
+          "turns": 1053,
+          "cause": "Defeated Archlich"
+        }
+      ]
+    }
   },
-  "Priest": {
-    "wins": 19,
-    "stalled": 1,
-    "meanFloor": 9.95,
-    "results": [
-      {
-        "status": "won",
-        "floor": 10,
-        "hp": 91,
-        "turns": 940,
-        "cause": "Defeated Archlich"
-      },
-      {
-        "status": "won",
-        "floor": 10,
-        "hp": 119,
-        "turns": 1025,
-        "cause": "Defeated Demon King"
-      },
-      {
-        "status": "won",
-        "floor": 10,
-        "hp": 105,
-        "turns": 993,
-        "cause": "Defeated Demon King"
-      },
-      {
-        "status": "won",
-        "floor": 10,
-        "hp": 108,
-        "turns": 948,
-        "cause": "Defeated Demon King"
-      },
-      {
-        "status": "won",
-        "floor": 10,
-        "hp": 104,
-        "turns": 977,
-        "cause": "Defeated Demon King"
-      },
-      {
-        "status": "won",
-        "floor": 10,
-        "hp": 103,
-        "turns": 1018,
-        "cause": "Defeated Demon King"
-      },
-      {
-        "status": "won",
-        "floor": 10,
-        "hp": 112,
-        "turns": 947,
-        "cause": "Defeated Demon King"
-      },
-      {
-        "status": "won",
-        "floor": 10,
-        "hp": 82,
-        "turns": 965,
-        "cause": "Defeated Archlich"
-      },
-      {
-        "status": "won",
-        "floor": 10,
-        "hp": 124,
-        "turns": 1070,
-        "cause": "Defeated Archlich"
-      },
-      {
-        "status": "won",
-        "floor": 10,
-        "hp": 89,
-        "turns": 987,
-        "cause": "Defeated Archlich"
-      },
-      {
-        "status": "won",
-        "floor": 10,
-        "hp": 99,
-        "turns": 950,
-        "cause": "Defeated Ancient Dragon"
-      },
-      {
-        "status": "won",
-        "floor": 10,
-        "hp": 92,
-        "turns": 1031,
-        "cause": "Defeated Demon King"
-      },
-      {
-        "status": "won",
-        "floor": 10,
-        "hp": 112,
-        "turns": 1050,
-        "cause": "Defeated Archlich"
-      },
-      {
-        "status": "won",
-        "floor": 10,
-        "hp": 101,
-        "turns": 1021,
-        "cause": "Defeated Demon King"
-      },
-      {
-        "status": "won",
-        "floor": 10,
-        "hp": 91,
-        "turns": 1023,
-        "cause": "Defeated Ancient Dragon"
-      },
-      {
-        "status": "won",
-        "floor": 10,
-        "hp": 100,
-        "turns": 1032,
-        "cause": "Defeated Archlich"
-      },
-      {
-        "status": "won",
-        "floor": 10,
-        "hp": 100,
-        "turns": 984,
-        "cause": "Defeated Archlich"
-      },
-      {
-        "status": "won",
-        "floor": 10,
-        "hp": 107,
-        "turns": 1107,
-        "cause": "Defeated Ancient Dragon"
-      },
-      {
-        "status": "playing",
-        "floor": 9,
-        "hp": 95,
-        "turns": 4986,
-        "cause": ""
-      },
-      {
-        "status": "won",
-        "floor": 10,
-        "hp": 116,
-        "turns": 1025,
-        "cause": "Defeated Archlich"
-      }
-    ]
-  },
-  "Rogue": {
-    "wins": 16,
-    "stalled": 3,
-    "meanFloor": 9.55,
-    "results": [
-      {
-        "status": "playing",
-        "floor": 10,
-        "hp": 84,
-        "turns": 4986,
-        "cause": ""
-      },
-      {
-        "status": "won",
-        "floor": 10,
-        "hp": 81,
-        "turns": 993,
-        "cause": "Defeated Demon King"
-      },
-      {
-        "status": "won",
-        "floor": 10,
-        "hp": 82,
-        "turns": 1031,
-        "cause": "Defeated Ancient Dragon"
-      },
-      {
-        "status": "won",
-        "floor": 10,
-        "hp": 73,
-        "turns": 1044,
-        "cause": "Defeated Ancient Dragon"
-      },
-      {
-        "status": "won",
-        "floor": 10,
-        "hp": 66,
-        "turns": 965,
-        "cause": "Defeated Ancient Dragon"
-      },
-      {
-        "status": "won",
-        "floor": 10,
-        "hp": 61,
-        "turns": 965,
-        "cause": "Defeated Demon King"
-      },
-      {
-        "status": "won",
-        "floor": 10,
-        "hp": 69,
-        "turns": 1070,
-        "cause": "Defeated Ancient Dragon"
-      },
-      {
-        "status": "won",
-        "floor": 10,
-        "hp": 72,
-        "turns": 920,
-        "cause": "Defeated Ancient Dragon"
-      },
-      {
-        "status": "won",
-        "floor": 10,
-        "hp": 112,
-        "turns": 1087,
-        "cause": "Defeated Archlich"
-      },
-      {
-        "status": "won",
-        "floor": 10,
-        "hp": 74,
-        "turns": 1034,
-        "cause": "Defeated Ancient Dragon"
-      },
-      {
-        "status": "dead",
-        "floor": 2,
-        "hp": 0,
-        "turns": 234,
-        "cause": "Elite Rat"
-      },
-      {
-        "status": "won",
-        "floor": 10,
-        "hp": 68,
-        "turns": 882,
-        "cause": "Defeated Demon King"
-      },
-      {
-        "status": "won",
-        "floor": 10,
-        "hp": 72,
-        "turns": 1128,
-        "cause": "Defeated Ancient Dragon"
-      },
-      {
-        "status": "won",
-        "floor": 10,
-        "hp": 69,
-        "turns": 1054,
-        "cause": "Defeated Demon King"
-      },
-      {
-        "status": "won",
-        "floor": 10,
-        "hp": 77,
-        "turns": 1087,
-        "cause": "Defeated Archlich"
-      },
-      {
-        "status": "won",
-        "floor": 10,
-        "hp": 68,
-        "turns": 1017,
-        "cause": "Defeated Ancient Dragon"
-      },
-      {
-        "status": "playing",
-        "floor": 10,
-        "hp": 78,
-        "turns": 4984,
-        "cause": ""
-      },
-      {
-        "status": "playing",
-        "floor": 9,
-        "hp": 84,
-        "turns": 4987,
-        "cause": ""
-      },
-      {
-        "status": "won",
-        "floor": 10,
-        "hp": 71,
-        "turns": 1003,
-        "cause": "Defeated Demon King"
-      },
-      {
-        "status": "won",
-        "floor": 10,
-        "hp": 74,
-        "turns": 941,
-        "cause": "Defeated Ancient Dragon"
-      }
-    ]
+  "hard": {
+    "Fighter": {
+      "wins": 18,
+      "stalled": 1,
+      "meanFloor": 9.55,
+      "results": [
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 60,
+          "turns": 1442,
+          "cause": "Defeated Demon King"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 80,
+          "turns": 1268,
+          "cause": "Defeated Ancient Dragon"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 76,
+          "turns": 1187,
+          "cause": "Defeated Archlich"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 74,
+          "turns": 1486,
+          "cause": "Defeated Demon King"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 65,
+          "turns": 1216,
+          "cause": "Defeated Ancient Dragon"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 69,
+          "turns": 1310,
+          "cause": "Defeated Demon King"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 114,
+          "turns": 1147,
+          "cause": "Defeated Archlich"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 63,
+          "turns": 1274,
+          "cause": "Defeated Ancient Dragon"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 72,
+          "turns": 1265,
+          "cause": "Defeated Demon King"
+        },
+        {
+          "status": "playing",
+          "floor": 10,
+          "hp": 109,
+          "turns": 4975,
+          "cause": ""
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 73,
+          "turns": 1301,
+          "cause": "Defeated Ancient Dragon"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 60,
+          "turns": 1456,
+          "cause": "Defeated Demon King"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 63,
+          "turns": 1320,
+          "cause": "Defeated Archlich"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 60,
+          "turns": 1191,
+          "cause": "Defeated Demon King"
+        },
+        {
+          "status": "dead",
+          "floor": 1,
+          "hp": 0,
+          "turns": 82,
+          "cause": "Elite Rat"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 85,
+          "turns": 1117,
+          "cause": "Defeated Ancient Dragon"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 123,
+          "turns": 1248,
+          "cause": "Defeated Archlich"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 59,
+          "turns": 1350,
+          "cause": "Defeated Ancient Dragon"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 54,
+          "turns": 1288,
+          "cause": "Defeated Demon King"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 64,
+          "turns": 1496,
+          "cause": "Defeated Ancient Dragon"
+        }
+      ]
+    },
+    "Mage": {
+      "wins": 18,
+      "stalled": 1,
+      "meanFloor": 9.6,
+      "results": [
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 82,
+          "turns": 1131,
+          "cause": "Defeated Archlich"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 120,
+          "turns": 1222,
+          "cause": "Defeated Archlich"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 94,
+          "turns": 1446,
+          "cause": "Defeated Archlich"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 88,
+          "turns": 1244,
+          "cause": "Defeated Ancient Dragon"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 106,
+          "turns": 1233,
+          "cause": "Defeated Archlich"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 90,
+          "turns": 1042,
+          "cause": "Defeated Archlich"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 62,
+          "turns": 1205,
+          "cause": "Defeated Ancient Dragon"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 80,
+          "turns": 1142,
+          "cause": "Defeated Archlich"
+        },
+        {
+          "status": "dead",
+          "floor": 2,
+          "hp": 0,
+          "turns": 180,
+          "cause": "Rat"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 98,
+          "turns": 1252,
+          "cause": "Defeated Archlich"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 63,
+          "turns": 1117,
+          "cause": "Defeated Archlich"
+        },
+        {
+          "status": "playing",
+          "floor": 10,
+          "hp": 52,
+          "turns": 4982,
+          "cause": ""
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 68,
+          "turns": 1105,
+          "cause": "Defeated Ancient Dragon"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 98,
+          "turns": 987,
+          "cause": "Defeated Archlich"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 97,
+          "turns": 1156,
+          "cause": "Defeated Archlich"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 67,
+          "turns": 1221,
+          "cause": "Defeated Archlich"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 67,
+          "turns": 1225,
+          "cause": "Defeated Ancient Dragon"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 106,
+          "turns": 1155,
+          "cause": "Defeated Archlich"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 58,
+          "turns": 1062,
+          "cause": "Defeated Ancient Dragon"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 114,
+          "turns": 1268,
+          "cause": "Defeated Archlich"
+        }
+      ]
+    },
+    "Priest": {
+      "wins": 20,
+      "stalled": 0,
+      "meanFloor": 10,
+      "results": [
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 111,
+          "turns": 1164,
+          "cause": "Defeated Archlich"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 112,
+          "turns": 1311,
+          "cause": "Defeated Archlich"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 115,
+          "turns": 1264,
+          "cause": "Defeated Archlich"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 103,
+          "turns": 1393,
+          "cause": "Defeated Archlich"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 74,
+          "turns": 1314,
+          "cause": "Defeated Ancient Dragon"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 77,
+          "turns": 1134,
+          "cause": "Defeated Ancient Dragon"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 120,
+          "turns": 1296,
+          "cause": "Defeated Archlich"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 60,
+          "turns": 1174,
+          "cause": "Defeated Ancient Dragon"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 89,
+          "turns": 1102,
+          "cause": "Defeated Ancient Dragon"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 93,
+          "turns": 1299,
+          "cause": "Defeated Archlich"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 104,
+          "turns": 1406,
+          "cause": "Defeated Ancient Dragon"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 81,
+          "turns": 1438,
+          "cause": "Defeated Ancient Dragon"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 68,
+          "turns": 1221,
+          "cause": "Defeated Ancient Dragon"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 103,
+          "turns": 1490,
+          "cause": "Defeated Ancient Dragon"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 83,
+          "turns": 1201,
+          "cause": "Defeated Demon King"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 104,
+          "turns": 1123,
+          "cause": "Defeated Demon King"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 112,
+          "turns": 1324,
+          "cause": "Defeated Archlich"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 68,
+          "turns": 1320,
+          "cause": "Defeated Demon King"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 96,
+          "turns": 1150,
+          "cause": "Defeated Archlich"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 94,
+          "turns": 1176,
+          "cause": "Defeated Ancient Dragon"
+        }
+      ]
+    },
+    "Rogue": {
+      "wins": 14,
+      "stalled": 2,
+      "meanFloor": 8.2,
+      "results": [
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 61,
+          "turns": 1386,
+          "cause": "Defeated Ancient Dragon"
+        },
+        {
+          "status": "playing",
+          "floor": 10,
+          "hp": 76,
+          "turns": 4972,
+          "cause": ""
+        },
+        {
+          "status": "dead",
+          "floor": 1,
+          "hp": 0,
+          "turns": 189,
+          "cause": "Rat"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 64,
+          "turns": 1521,
+          "cause": "Defeated Archlich"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 73,
+          "turns": 1302,
+          "cause": "Defeated Ancient Dragon"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 80,
+          "turns": 1272,
+          "cause": "Defeated Archlich"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 75,
+          "turns": 1416,
+          "cause": "Defeated Demon King"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 67,
+          "turns": 1351,
+          "cause": "Defeated Ancient Dragon"
+        },
+        {
+          "status": "dead",
+          "floor": 1,
+          "hp": 0,
+          "turns": 157,
+          "cause": "Elite Rat"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 61,
+          "turns": 1254,
+          "cause": "Defeated Ancient Dragon"
+        },
+        {
+          "status": "dead",
+          "floor": 1,
+          "hp": 0,
+          "turns": 139,
+          "cause": "Rat"
+        },
+        {
+          "status": "playing",
+          "floor": 10,
+          "hp": 56,
+          "turns": 4973,
+          "cause": ""
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 57,
+          "turns": 1326,
+          "cause": "Defeated Demon King"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 85,
+          "turns": 1492,
+          "cause": "Defeated Demon King"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 71,
+          "turns": 1209,
+          "cause": "Defeated Archlich"
+        },
+        {
+          "status": "dead",
+          "floor": 1,
+          "hp": 0,
+          "turns": 74,
+          "cause": "Rat"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 93,
+          "turns": 1322,
+          "cause": "Defeated Archlich"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 60,
+          "turns": 1214,
+          "cause": "Defeated Ancient Dragon"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 54,
+          "turns": 1297,
+          "cause": "Defeated Demon King"
+        },
+        {
+          "status": "won",
+          "floor": 10,
+          "hp": 60,
+          "turns": 1454,
+          "cause": "Defeated Demon King"
+        }
+      ]
+    }
   }
 }

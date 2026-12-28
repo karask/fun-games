@@ -267,3 +267,119 @@ export function lootPool(floor) {
       ? ["axe", "plate", "focus", "blood", "mail"]
       : ["glaive", "runestaff", "mail", "life", "focus"];
 }
+export const LAYOUTS = {
+  halls: { name: "Old halls", text: "Broad rooms and straight corridors." },
+  caves: { name: "Winding caves", text: "Ragged walls and wide tunnels." },
+  gallery: {
+    name: "Pillared gallery",
+    text: "One great chamber runs through the middle.",
+  },
+  warrens: { name: "Warrens", text: "Cramped dens and crooked passages." },
+};
+/** Multipliers on monster health and attack, and on gold found. */
+export const DIFFICULTIES = {
+  easy: {
+    name: "Easy",
+    text: "Weaker monsters, more gold and two extra vials.",
+    hp: 0.8,
+    attack: 0.75,
+    gold: 1.5,
+    vials: 2,
+    crowd: 0,
+  },
+  normal: {
+    name: "Normal",
+    text: "The dungeon as intended.",
+    hp: 1,
+    attack: 1,
+    gold: 1,
+    vials: 0,
+    crowd: 0,
+  },
+  hard: {
+    name: "Hard",
+    text: "Tougher monsters, and more of them.",
+    hp: 1.25,
+    attack: 1.2,
+    gold: 1,
+    vials: 0,
+    crowd: 0.4,
+  },
+};
+export const TRAPS = {
+  spikes: { name: "spike trap", text: "Stabs whoever steps on it." },
+  gas: { name: "gas vent", text: "Poisons you, and chokes monsters." },
+  rune: { name: "fire rune", text: "Sets the ground around it on fire." },
+};
+export const PRICES = {
+  potion: 15,
+  greater: 30,
+  spear: 25,
+  leather: 30,
+  ember: 35,
+  blood: 35,
+  life: 45,
+  axe: 45,
+  plate: 55,
+  focus: 45,
+  mail: 55,
+  glaive: 60,
+  runestaff: 60,
+};
+export const SALE = 10;
+export const EVENTS = {
+  fountain: {
+    name: "Whispering fountain",
+    text: "The water glows, and something in it is humming.",
+    options: [
+      {
+        name: "Drink deeply",
+        description:
+          "Half the time: full health. Otherwise +4 maximum HP, or poison.",
+      },
+      { name: "Fill a vial", description: "Gain a Crimson vial." },
+    ],
+  },
+  altar: {
+    name: "Forgotten altar",
+    text: "The stone is warm. It is waiting for an offering.",
+    options: [
+      {
+        name: "Offer blood",
+        description: "Lose 10 HP. Gain +1 attack for good.",
+        hp: 10,
+      },
+      {
+        name: "Offer gold",
+        description: "Pay 40 gold. Gain +1 defense for good.",
+        gold: 40,
+      },
+    ],
+  },
+  captive: {
+    name: "Caged captive",
+    text: "“Please! The guards are close, but I hid something good.”",
+    options: [
+      {
+        name: "Break the lock",
+        description: "Choose one of three relics. Two guards come running.",
+      },
+      {
+        name: "Hand over a vial",
+        description: "Give one healing vial. They draw you a map of the floor.",
+        vial: true,
+      },
+    ],
+  },
+  tome: {
+    name: "Chained tome",
+    text: "The pages turn by themselves, one ahead of your eyes.",
+    options: [
+      {
+        name: "Read it aloud",
+        description: "Gain a level at once, but lose 8 maximum HP.",
+      },
+      { name: "Burn it", description: "Its heat restores 15 HP." },
+    ],
+  },
+};

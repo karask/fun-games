@@ -9,7 +9,17 @@ import {
   MONSTERS,
   TRAITS,
   lootPool,
+  DIFFICULTIES,
+  EVENTS,
+  LAYOUTS,
+  PRICES,
+  SALE,
+  TRAPS,
 } from "./data.mjs";
+import { carveFloor, hideVault, trapSpots } from "./floors.mjs";
+import { integer, pick, random } from "./rng.mjs";
+export { random };
+const FLIERS = /Bat|Ghost|Wraith|Lich|Vampire/;
 /** Signature ability name, or null for bosses, thralls and slimelings. */
 export const traitOf = (e) =>
   !e.boss && !e.summoned && !e.small && Object.hasOwn(TRAITS, e.sprite || "")
@@ -19,12 +29,6 @@ const key = (p) => p.y * WIDTH + p.x;
 const same = (a, b) => a.x === b.x && a.y === b.y;
 export const distance = (a, b) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
 export const walkable = (s, p) => s.map[p.y]?.[p.x] === 0;
-export function random(s) {
-  s.rng = (Math.imul(s.rng, 1664525) + 1013904223) >>> 0;
-  return s.rng / 4294967296;
-}
-const integer = (s, n) => Math.floor(random(s) * n);
-const pick = (s, list) => list[integer(s, list.length)];
 export function message(s, text, tone = "info") {
   s.messages.push({ text, tone });
   s.messages = s.messages.slice(-4);
@@ -79,8 +83,15 @@ export function capacity(s) {
     s.player.perks.filter((p) => p === "scholar").length * 2
   );
 }
-export function createRun(className, seed = String(Date.now()), unlocks = 0) {
+export function createRun(
+  className,
+  seed = String(Date.now()),
+  unlocks = 0,
+  difficulty = "normal",
+) {
   if (!Object.hasOwn(CLASSES, className)) throw new Error("Unknown adventurer");
+  if (!Object.hasOwn(DIFFICULTIES, difficulty))
+    throw new Error("Unknown difficulty");
   seed = String(seed).slice(0, 40);
   let rng = 2166136261;
   for (const c of seed) rng = Math.imul(rng ^ c.charCodeAt(0), 16777619) >>> 0;
@@ -90,6 +101,7 @@ export function createRun(className, seed = String(Date.now()), unlocks = 0) {
     seed,
     rng,
     unlocks,
+    difficulty,
     status: "playing",
     floor: 1,
     turn: 0,
@@ -104,6 +116,10 @@ export function createRun(className, seed = String(Date.now()), unlocks = 0) {
     cause: "",
     met: [],
     hazards: [],
+    traps: [],
+    secret: null,
+    layout: "",
+    told: [],
     player: {
       class: className,
       x: 0,
@@ -116,7 +132,8 @@ export function createRun(className, seed = String(Date.now()), unlocks = 0) {
       xp: 0,
       nextXp: 12,
       equipment: { weapon: c.weapon, armor: null, accessory: null },
-      inventory: ["potion"],
+      inventory: Array(1 + DIFFICULTIES[difficulty].vials).fill("potion"),
+      gold: 0,
       perks: [],
       charges: c.charges,
       cooldown: 0,
@@ -133,59 +150,57 @@ export function createRun(className, seed = String(Date.now()), unlocks = 0) {
   message(s, CLASSES[className].help);
   return s;
 }
+/** A regular monster suited to the current floor and difficulty. */
+function spawn(s, at, elite = false) {
+  const { hp: tough, attack: fierce } = DIFFICULTIES[s.difficulty],
+    tier = Math.min(19, Math.max(0, (s.floor - 1) * 2 + integer(s, 4) - 1)),
+    [name, kind, color, health, might] = MONSTERS[tier],
+    hp = Math.round(((8 + s.floor * 3) * health + (elite ? 12 : 0)) * tough);
+  return {
+    id: s.nextId++,
+    x: at.x,
+    y: at.y,
+    name: elite ? `Elite ${name}` : name,
+    sprite: name,
+    kind,
+    color,
+    hp,
+    maxHp: hp,
+    attack: Math.max(
+      1,
+      Math.round(
+        (3 + might + Math.floor(s.floor * 0.8) + (elite ? 2 : 0)) * fierce,
+      ),
+    ),
+    defense: Math.floor(s.floor / 3),
+    xp: 4 + s.floor * 2 + (elite ? 10 : 0),
+    elite,
+    intent: null,
+  };
+}
+function stockShop(s) {
+  const gear = lootPool(s.floor + 2),
+    stock = ["potion", s.floor > 3 ? "greater" : "potion"];
+  while (stock.length < 4) {
+    const id = pick(s, gear);
+    if (!stock.includes(id)) stock.push(id);
+  }
+  return stock;
+}
 export function generateFloor(s) {
-  s.map = Array.from({ length: HEIGHT }, () => Array(WIDTH).fill(1));
+  const boss = [4, 8, 10].includes(s.floor),
+    { hp: tough, attack: fierce, crowd } = DIFFICULTIES[s.difficulty];
+  carveFloor(s, boss);
   s.explored = Array(WIDTH * HEIGHT).fill(false);
   s.visible = Array(WIDTH * HEIGHT).fill(false);
-  s.rooms = [];
   s.enemies = [];
   s.items = [];
   s.features = [];
   s.hazards = [];
+  s.traps = [];
+  s.secret = null;
   s.choice = null;
   s.events = [];
-  // Partitioned rooms guarantee six non-overlapping rooms without retries or a failure case.
-  for (let row = 0; row < 2; row++)
-    for (let col = 0; col < 3; col++) {
-      const w = 6 + integer(s, 3),
-        h = 6 + integer(s, 2),
-        x = col * 10 + 1 + integer(s, 9 - w),
-        y = row * 10 + 1 + integer(s, 9 - h);
-      const r = {
-        x,
-        y,
-        w,
-        h,
-        cx: x + Math.floor(w / 2),
-        cy: y + Math.floor(h / 2),
-        type: ["camp", "shrine", "treasure", "elite", "armory", "gate"][
-          row * 3 + col
-        ],
-      };
-      s.rooms.push(r);
-      for (let yy = y; yy < y + h; yy++)
-        for (let xx = x; xx < x + w; xx++) s.map[yy][xx] = 0;
-    }
-  for (const [a, b] of [
-    [0, 1],
-    [1, 2],
-    [2, 5],
-    [0, 3],
-    [3, 4],
-    [4, 5],
-  ]) {
-    let { cx: x, cy: y } = s.rooms[a],
-      end = s.rooms[b];
-    while (x !== end.cx) {
-      s.map[y][x] = 0;
-      x += Math.sign(end.cx - x);
-    }
-    while (y !== end.cy) {
-      s.map[y][x] = 0;
-      y += Math.sign(end.cy - y);
-    }
-    s.map[y][x] = 0;
-  }
   const start = s.rooms[0],
     end = s.rooms[5];
   s.player.x = start.cx;
@@ -196,7 +211,8 @@ export function generateFloor(s) {
     const cells = [];
     for (let y = room.y; y < room.y + room.h; y++)
       for (let x = room.x; x < room.x + room.w; x++)
-        if (!occupied.has(key({ x, y }))) cells.push({ x, y });
+        if (walkable(s, { x, y }) && !occupied.has(key({ x, y })))
+          cells.push({ x, y });
     const p = pick(s, cells);
     if (!p) throw new Error("Room allocation exhausted");
     occupied.add(key(p));
@@ -211,33 +227,13 @@ export function generateFloor(s) {
     s.features.push({ ...free(s.rooms[index]), type, used: false });
   s.items.push({ ...free(start), item: "potion" });
   for (const roomIndex of [1, 2, 3, 4, 5]) {
-    const count = roomIndex === 3 ? 1 : 1 + (s.floor > 4 ? 1 : 0);
+    let count = roomIndex === 3 ? 1 : 1 + (s.floor > 4 ? 1 : 0);
+    if (roomIndex !== 3 && crowd && random(s) < crowd) count++;
     for (let n = 0; n < count; n++) {
-      const tier = Math.min(
-        19,
-        Math.max(0, (s.floor - 1) * 2 + integer(s, 4) - 1),
-      );
-      const [name, kind, color, health, might] = MONSTERS[tier];
-      const elite = roomIndex === 3,
-        hp = Math.round((8 + s.floor * 3) * health) + (elite ? 12 : 0);
-      s.enemies.push({
-        id: s.nextId++,
-        ...free(s.rooms[roomIndex]),
-        name: elite ? `Elite ${name}` : name,
-        sprite: name,
-        kind,
-        color,
-        hp,
-        maxHp: hp,
-        attack: 3 + might + Math.floor(s.floor * 0.8) + (elite ? 2 : 0),
-        defense: Math.floor(s.floor / 3),
-        xp: 4 + s.floor * 2 + (elite ? 10 : 0),
-        elite,
-        intent: null,
-      });
+      s.enemies.push(spawn(s, free(s.rooms[roomIndex]), roomIndex === 3));
     }
   }
-  if ([4, 8, 10].includes(s.floor)) {
+  if (boss) {
     const name =
       s.floor === 4
         ? "Orc Chieftain"
@@ -254,7 +250,9 @@ export function generateFloor(s) {
             : s.floor === 4
               ? "slam"
               : "drain";
-    const hp = s.floor === 10 ? 150 : s.floor === 8 ? 100 : 65;
+    const hp = Math.round(
+      (s.floor === 10 ? 150 : s.floor === 8 ? 100 : 65) * tough,
+    );
     s.enemies.push({
       id: s.nextId++,
       ...free(end),
@@ -264,13 +262,49 @@ export function generateFloor(s) {
       color: "#df9378",
       hp,
       maxHp: hp,
-      attack: 5 + s.floor,
+      attack: Math.round((5 + s.floor) * fierce),
       defense: Math.floor(s.floor / 3),
       xp: s.floor === 10 ? 180 : s.floor * 15,
       boss: true,
       phase: 1,
       intent: null,
     });
+  }
+  if (s.floor % 3 === 0)
+    s.features.push({
+      ...free(s.rooms[pick(s, [1, 4])]),
+      type: "merchant",
+      used: false,
+      stock: stockShop(s),
+    });
+  else if (s.floor > 1 && random(s) < 0.75) {
+    const fresh = Object.keys(EVENTS).filter((id) => !s.told.includes(id));
+    if (fresh.length) {
+      const type = pick(s, fresh);
+      s.told.push(type);
+      s.features.push({
+        ...free(s.rooms[pick(s, [1, 3, 4])]),
+        type,
+        used: false,
+      });
+    }
+  }
+  if (s.floor > 1) {
+    let spots = trapSpots(s).filter((p) => !occupied.has(key(p)));
+    for (let n = 2 + Math.floor(s.floor / 3); n && spots.length; n--) {
+      const spot = pick(s, spots);
+      // Keep traps apart so that two of them never close off a passage.
+      spots = spots.filter(
+        (p) => Math.max(Math.abs(p.x - spot.x), Math.abs(p.y - spot.y)) > 2,
+      );
+      s.traps.push({
+        ...spot,
+        type: pick(s, Object.keys(TRAPS)),
+        known: false,
+        sprung: false,
+      });
+    }
+    if (random(s) < 0.7) s.secret = hideVault(s);
   }
   s.player.guard = false;
   s.player.evade = false;
@@ -280,7 +314,7 @@ export function generateFloor(s) {
   s.player.charges = capacity(s);
   message(
     s,
-    `Floor ${s.floor}: upper route has a shrine; lower route holds an optional elite.`,
+    `Floor ${s.floor}, ${LAYOUTS[s.layout].name.toLowerCase()}. ${LAYOUTS[s.layout].text}`,
   );
   updateVisibility(s);
 }
@@ -320,6 +354,29 @@ export function updateVisibility(s) {
         s.visible[y * WIDTH + x] = true;
         s.explored[y * WIDTH + x] = true;
       }
+  // Traps show themselves a few steps away, never underfoot by surprise.
+  for (const trap of s.traps)
+    if (!trap.known && distance(trap, p) <= 4 && s.visible[key(trap)]) {
+      trap.known = true;
+      message(
+        s,
+        `You spot a ${TRAPS[trap.type].name}. ${TRAPS[trap.type].text}`,
+      );
+    }
+  const { secret } = s;
+  if (
+    secret &&
+    !secret.hinted &&
+    distance(secret, p) <= 3 &&
+    s.visible[key(secret)]
+  ) {
+    secret.hinted = true;
+    message(
+      s,
+      "A cold draught seeps from a cracked wall. Walk into it.",
+      "good",
+    );
+  }
 }
 export function grantXP(s, xp) {
   const p = s.player;
@@ -367,6 +424,8 @@ export function choose(s, index) {
   )
     return false;
   const id = s.choice.options[index];
+  if (s.choice.type === "shop") return buy(s, index);
+  if (s.choice.type === "event") return resolveEvent(s, index);
   if (s.choice.type === "perk") {
     s.player.perks.push(id);
     if (id === "vigor") s.player.hp += 8;
@@ -386,6 +445,194 @@ export function choose(s, index) {
   s.choice = null;
   return true;
 }
+/** Closes a merchant or an event without taking anything. */
+export function leave(s) {
+  if (!["shop", "event"].includes(s.choice?.type)) return false;
+  s.choice = null;
+  return true;
+}
+function buy(s, index) {
+  const p = s.player,
+    id = s.choice.options[index],
+    shop = s.features.find((f) => f.type === "merchant");
+  if (!shop || p.gold < PRICES[id] || p.inventory.length >= 20) return false;
+  p.gold -= PRICES[id];
+  p.inventory.push(id);
+  shop.stock.splice(index, 1);
+  s.choice.options = [...shop.stock];
+  message(s, `Bought ${ITEMS[id].name}.`, "good");
+  event(s, "coin", p);
+  return true;
+}
+/** Sells one unworn piece of gear while the merchant's stall is open. */
+export function sell(s, index) {
+  const p = s.player,
+    item = ITEMS[p.inventory[index]];
+  if (s.choice?.type !== "shop" || !item || item.heal) return false;
+  p.inventory.splice(index, 1);
+  p.gold += SALE;
+  message(s, `Sold ${item.name} for ${SALE} gold.`, "good");
+  event(s, "coin", p);
+  return true;
+}
+/** Whether the hero can pay what an event option asks. */
+export function affordable(s, option) {
+  const p = s.player;
+  return (
+    p.gold >= (option.gold || 0) &&
+    (!option.hp || p.hp > option.hp) &&
+    (!option.vial || p.inventory.some((id) => ITEMS[id].heal))
+  );
+}
+function relics(s, pool) {
+  const options = [];
+  while (options.length < 3) {
+    const id = pick(s, pool);
+    if (!options.includes(id)) options.push(id);
+  }
+  s.choice = { type: "loot", options };
+}
+function resolveEvent(s, index) {
+  const p = s.player,
+    type = s.choice.event,
+    place = s.features.find((f) => f.type === type && !f.used);
+  if (!place || !affordable(s, EVENTS[type].options[index])) return false;
+  const full = p.inventory.length >= 20;
+  if (full && ["fountain1", "captive0"].includes(type + index)) {
+    message(s, "Make room in your backpack first.");
+    return false;
+  }
+  s.choice = null;
+  place.used = true;
+  const deed = {
+    fountain0() {
+      const luck = random(s);
+      if (luck < 0.5) {
+        p.hp = stats(s).maxHp;
+        p.poison = p.weak = 0;
+        event(s, "heal", p, "RESTORED");
+        message(s, "Warmth floods through you. Full health!", "good");
+      } else if (luck < 0.8) {
+        p.maxHp += 4;
+        p.hp += 4;
+        event(s, "level", p);
+        message(s, "You feel sturdier: +4 maximum HP.", "good");
+      } else {
+        p.poison = 5;
+        message(s, "Foul water! You are poisoned.", "bad");
+      }
+    },
+    fountain1() {
+      p.inventory.push("potion");
+      event(s, "loot", p);
+      message(s, "You fill a Crimson vial.", "good");
+    },
+    altar0() {
+      p.hp -= 10;
+      p.attack++;
+      event(s, "hurt", p, "10");
+      message(s, "The altar drinks. +1 attack.", "good");
+    },
+    altar1() {
+      p.gold -= 40;
+      p.defense++;
+      event(s, "level", p);
+      message(s, "The gold melts away. +1 defense.", "good");
+    },
+    captive0() {
+      relics(s, lootPool(s.floor + 1));
+      const spots = [];
+      for (let y = p.y - 5; y <= p.y + 5; y++)
+        for (let x = p.x - 5; x <= p.x + 5; x++) {
+          const spot = { x, y };
+          if (
+            distance(spot, p) > 2 &&
+            vacant(s, spot) &&
+            !inCamp(s, spot) &&
+            nextStep(s, p, spot)
+          )
+            spots.push(spot);
+        }
+      for (let n = 0; n < 2 && spots.length; n++)
+        s.enemies.push(spawn(s, spots.splice(integer(s, spots.length), 1)[0]));
+      event(s, "danger", p);
+      message(s, "The captive is free, and the guards heard it!", "bad");
+    },
+    captive1() {
+      p.inventory.splice(
+        p.inventory.findIndex((id) => ITEMS[id].heal),
+        1,
+      );
+      for (let y = 0; y < HEIGHT; y++)
+        for (let x = 0; x < WIDTH; x++)
+          if (
+            walkable(s, { x, y }) ||
+            DIRS.some(([dx, dy]) => walkable(s, { x: x + dx, y: y + dy }))
+          )
+            s.explored[y * WIDTH + x] = true;
+      for (const trap of s.traps) trap.known = true;
+      event(s, "loot", p);
+      message(s, "They sketch the whole floor, traps and all.", "good");
+    },
+    tome0() {
+      p.maxHp -= 8;
+      grantXP(s, p.nextXp - p.xp);
+      p.hp = Math.min(p.hp, stats(s).maxHp);
+      message(s, "Knowledge has its price: -8 maximum HP.", "bad");
+    },
+    tome1() {
+      p.hp = Math.min(stats(s).maxHp, p.hp + 15);
+      event(s, "heal", p, "+15");
+      message(s, "It burns for a long time.", "good");
+    },
+  };
+  deed[type + index]();
+  return true;
+}
+/** Breaks the cracked wall and opens the vault behind it. */
+function openVault(s) {
+  const { secret } = s,
+    { x, y, w, h } = secret.room;
+  secret.found = true;
+  s.map[secret.y][secret.x] = 0;
+  for (let yy = y; yy < y + h; yy++)
+    for (let xx = x; xx < x + w; xx++) s.map[yy][xx] = 0;
+  s.features.push({
+    x: x + Math.floor(w / 2),
+    y,
+    type: "hoard",
+    used: false,
+  });
+  event(s, "impact", secret);
+  message(s, "The wall crumbles. A hidden vault!", "good");
+}
+/** Fires an armed trap under the hero or a monster. */
+function spring(s, trap, foe) {
+  const p = s.player;
+  trap.sprung = trap.known = true;
+  event(s, "trap", trap, "");
+  if (trap.type === "rune")
+    ignite(
+      s,
+      [[0, 0], ...DIRS]
+        .map(([dx, dy]) => ({ x: trap.x + dx, y: trap.y + dy }))
+        .filter((t) => walkable(s, t)),
+    );
+  if (foe) {
+    message(s, `${foe.name} blunders into a ${TRAPS[trap.type].name}!`, "good");
+    damageEnemy(s, foe, 8 + s.floor * 2 + foe.defense, true);
+    return;
+  }
+  message(s, `You set off a ${TRAPS[trap.type].name}!`, "bad");
+  if (trap.type === "spikes")
+    hurtPlayer(
+      s,
+      stats(s).defense + 3 + Math.ceil(s.floor / 2),
+      "a spike trap",
+    );
+  if (trap.type === "gas") p.poison = Math.max(p.poison, 4);
+}
+const armed = (s, at) => s.traps.find((t) => !t.sprung && same(t, at));
 const inCamp = (s, p) => {
   const camp = s.rooms[0];
   return (
@@ -505,6 +752,14 @@ function damageEnemy(s, e, amount, bolt = false) {
     message(s, `Your ${ITEMS[e.loot].name} lies where the thief fell.`, "good");
   }
   if (trait === "Slime") split(s, e);
+  if (!e.small && !e.summoned) {
+    const gold = Math.round(
+      (1 + Math.ceil(s.floor / 3) + (e.boss ? 25 : e.elite ? 10 : 0)) *
+        DIFFICULTIES[s.difficulty].gold,
+    );
+    s.player.gold += gold;
+    event(s, "coin", e, `+${gold}`);
+  }
   grantXP(s, e.xp);
   s.player.hp = Math.min(stats(s).maxHp, s.player.hp + stats(s).leech);
   if (s.player.class === "Mage" && s.kills % 3 === 0)
@@ -928,9 +1183,11 @@ export function act(s, action) {
   if (type === "move") {
     if (!dx && !dy) return false;
     const dest = { x: p.x + dx, y: p.y + dy };
-    if (!walkable(s, dest)) return false;
+    const crack = s.secret && !s.secret.found && same(dest, s.secret);
+    if (!walkable(s, dest) && !crack) return false;
     const enemy = s.enemies.find((e) => same(e, dest));
     if (enemy) melee(s, enemy);
+    else if (crack) openVault(s);
     else if (p.web) {
       p.web = 0;
       message(s, "You tear free of the web.");
@@ -1071,7 +1328,8 @@ export function act(s, action) {
       event(s, "stairs", p);
       return true;
     }
-    const f = s.features.find((f) => distance(f, p) <= 1 && !f.used);
+    const close = s.features.filter((f) => distance(f, p) <= 1 && !f.used),
+      f = close.find((f) => same(f, action)) || close[0];
     if (f) {
       if (f.type === "camp" || f.type === "shrine") {
         p.hp = Math.min(stats(s).maxHp, p.hp + (f.type === "camp" ? 12 : 20));
@@ -1083,6 +1341,14 @@ export function act(s, action) {
           `${f.type === "camp" ? "Camp" : "Shrine"} restored health and ability charges. One use per floor.`,
           "good",
         );
+      } else if (f.type === "merchant") {
+        s.choice = { type: "shop", options: [...f.stock] };
+      } else if (Object.hasOwn(EVENTS, f.type)) {
+        s.choice = {
+          type: "event",
+          event: f.type,
+          options: EVENTS[f.type].options.map((o) => o.name),
+        };
       } else {
         if (p.inventory.length >= 20) {
           message(s, "Make room in your backpack before claiming a reward.");
@@ -1096,15 +1362,18 @@ export function act(s, action) {
           p.hp -= 6;
           message(s, "Paid 6 HP to open the blood chest.");
         }
-        const pool = lootPool(s.floor),
-          options = [];
-        while (options.length < 3) {
-          const id = pick(s, pool);
-          if (!options.includes(id)) options.push(id);
+        if (f.type === "hoard") {
+          const gold = Math.round(
+            (12 + s.floor * 3) * DIFFICULTIES[s.difficulty].gold,
+          );
+          p.gold += gold;
+          event(s, "coin", p, `+${gold}`);
+          message(s, `The vault holds ${gold} gold and a relic.`, "good");
         }
-        s.choice = { type: "loot", options };
+        relics(s, lootPool(s.floor + (f.type === "hoard" ? 3 : 0)));
       }
-      f.used = true;
+      // Merchants stay, and an event can be declined and revisited.
+      if (!s.choice || s.choice.type === "loot") f.used = true;
       spent = true;
     } else if (s.items.some((i) => same(i, p))) {
       pickup(s);
@@ -1120,8 +1389,28 @@ export function act(s, action) {
   if (spent) {
     s.turn++;
     if (p.cooldown > 0) p.cooldown--;
-    tickAilments(s);
-    if (s.status === "playing") enemyTurn(s);
+    const underfoot = armed(s, p);
+    if (underfoot) spring(s, underfoot);
+    if (s.status === "playing") tickAilments(s);
+    if (s.status === "playing") {
+      const before = new Map(s.enemies.map((e) => [e, key(e)])),
+        from = key(p);
+      enemyTurn(s);
+      // Knockback can throw the hero onto a trap, and careless monsters walk in.
+      const thrown = key(p) !== from && armed(s, p);
+      if (thrown && s.status === "playing") spring(s, thrown);
+      for (const [e, was] of before)
+        if (
+          s.status === "playing" &&
+          s.enemies.includes(e) &&
+          key(e) !== was &&
+          !e.boss &&
+          !FLIERS.test(e.sprite || "")
+        ) {
+          const trap = armed(s, e);
+          if (trap) spring(s, trap, e);
+        }
+    }
     updateVisibility(s);
     introduce(s);
   }
@@ -1139,7 +1428,13 @@ export function restore(text) {
     // Runs saved before monsters had abilities lack these fields.
     s.met ??= [];
     s.hazards ??= [];
-    if (p) for (const name of ["poison", "web", "weak"]) p[name] ??= 0;
+    if (p) for (const name of ["poison", "web", "weak", "gold"]) p[name] ??= 0;
+    // Nor did runs from before floor layouts, traps and difficulty levels.
+    s.traps ??= [];
+    s.secret ??= null;
+    s.layout ??= "halls";
+    s.told ??= [];
+    s.difficulty ??= "normal";
     if (
       s.version !== SAVE_VERSION ||
       s.status !== "playing" ||
@@ -1173,6 +1468,30 @@ export function restore(text) {
       !Array.isArray(s.enemies) ||
       !Array.isArray(s.items) ||
       !Array.isArray(s.features)
+    )
+      return null;
+    const vault = s.secret?.room;
+    if (
+      !Object.hasOwn(DIFFICULTIES, s.difficulty) ||
+      !Object.hasOwn(LAYOUTS, s.layout) ||
+      !Number.isInteger(p.gold) ||
+      p.gold < 0 ||
+      p.gold > 1e6 ||
+      !Array.isArray(s.told) ||
+      s.told.some((id) => !Object.hasOwn(EVENTS, id)) ||
+      !Array.isArray(s.traps) ||
+      s.traps.some((t) => !point(t) || !Object.hasOwn(TRAPS, t.type)) ||
+      (s.secret &&
+        (![s.secret.x, s.secret.y].every(Number.isInteger) ||
+          s.map[s.secret.y]?.[s.secret.x] !== (s.secret.found ? 0 : 1) ||
+          !vault ||
+          ![vault.x, vault.y, vault.w, vault.h].every(Number.isInteger) ||
+          vault.x < 1 ||
+          vault.y < 1 ||
+          vault.w < 1 ||
+          vault.h < 1 ||
+          vault.x + vault.w >= WIDTH ||
+          vault.y + vault.h >= HEIGHT))
     )
       return null;
     if (
@@ -1241,7 +1560,19 @@ export function restore(text) {
       s.features.some(
         (f) =>
           !point(f) ||
-          !["camp", "shrine", "treasure", "armory"].includes(f.type),
+          !(
+            [
+              "camp",
+              "shrine",
+              "treasure",
+              "armory",
+              "hoard",
+              "merchant",
+            ].includes(f.type) || Object.hasOwn(EVENTS, f.type)
+          ) ||
+          (f.type === "merchant" &&
+            (!Array.isArray(f.stock) ||
+              f.stock.some((id) => !Object.hasOwn(PRICES, id)))),
       )
     )
       return null;
@@ -1323,16 +1654,24 @@ export function restore(text) {
       s.explored.some((v) => typeof v !== "boolean")
     )
       return null;
-    if (
-      s.choice &&
-      (!["perk", "loot"].includes(s.choice.type) ||
-        !Array.isArray(s.choice.options) ||
-        s.choice.options.length !== 3 ||
-        s.choice.options.some(
-          (id) => !Object.hasOwn(s.choice.type === "perk" ? PERKS : ITEMS, id),
-        ))
-    )
-      return null;
+    if (s.choice) {
+      const { type, options, event: id } = s.choice;
+      if (!Array.isArray(options)) return null;
+      const valid = {
+        perk: () =>
+          options.length === 3 && options.every((o) => Object.hasOwn(PERKS, o)),
+        loot: () =>
+          options.length === 3 && options.every((o) => Object.hasOwn(ITEMS, o)),
+        shop: () =>
+          s.features.some(
+            (f) => f.type === "merchant" && String(f.stock) === String(options),
+          ),
+        event: () =>
+          Object.hasOwn(EVENTS, id) &&
+          options.length === EVENTS[id].options.length,
+      };
+      if (!Object.hasOwn(valid, type) || !valid[type]()) return null;
+    }
     s.visible = Array(WIDTH * HEIGHT).fill(false);
     s.events = [];
     updateVisibility(s);

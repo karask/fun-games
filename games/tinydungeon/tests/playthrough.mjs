@@ -9,8 +9,17 @@ import {
   distance,
   walkable,
   visibleFrom,
+  leave,
+  affordable,
 } from "../engine.mjs";
-import { ITEMS, DIRS, CLASSES } from "../data.mjs";
+import {
+  ITEMS,
+  DIRS,
+  CLASSES,
+  DIFFICULTIES,
+  EVENTS,
+  PRICES,
+} from "../data.mjs";
 import { pathToFileURL } from "node:url";
 let cachedState, cachedTurn, routes;
 function path(s, target) {
@@ -20,13 +29,21 @@ function path(s, target) {
     routes = new Map();
     const p = s.player,
       q = [{ x: p.x, y: p.y, length: 0, first: null }],
-      occupied = new Set(s.enemies.map((e) => `${e.x},${e.y}`));
+      occupied = new Set(s.enemies.map((e) => `${e.x},${e.y}`)),
+      traps = new Set(
+        s.traps.filter((t) => !t.sprung).map((t) => `${t.x},${t.y}`),
+      );
     routes.set(`${p.x},${p.y}`, { dx: 0, dy: 0, length: 0 });
     for (let i = 0; i < q.length; i++)
       for (const [dx, dy] of DIRS) {
         const n = { x: q[i].x + dx, y: q[i].y + dy },
           k = `${n.x},${n.y}`;
-        if (!walkable(s, n) || routes.has(k)) continue;
+        if (
+          !walkable(s, n) ||
+          routes.has(k) ||
+          (traps.has(k) && !occupied.has(k))
+        )
+          continue;
         const first = q[i].first || { dx, dy },
           length = q[i].length + 1;
         routes.set(k, { ...first, length });
@@ -46,12 +63,57 @@ const value = (id, c) => {
     (i.reach || 0)
   );
 };
-export function botAction(s, execute = act, select = choose) {
+// The cautious bot can back away from one foe forever. After this many turns
+// without anyone losing health it stops dodging and fights.
+const PATIENCE = 60,
+  visits = new Map(),
+  standoffs = new Map(),
+  runOf = (s) => `${s.seed}:${s.player.class}:${s.difficulty}`;
+function impatient(s) {
+  const sign = `${s.floor}:${s.enemies.reduce((n, e) => n + e.hp, 0)}`,
+    old = standoffs.get(runOf(s));
+  if (old?.sign !== sign) standoffs.set(runOf(s), { sign, turn: s.turn });
+  const now = standoffs.get(runOf(s));
+  if (s.turn - now.turn <= PATIENCE) return null;
+  // Commit to one foe, or two equally near ones can pull the bot back and forth.
+  now.foe ??= [...s.enemies].sort(
+    (a, b) => distance(a, s.player) - distance(b, s.player),
+  )[0]?.id;
+  return now;
+}
+export function botAction(s, execute = act, select = choose, close = leave) {
   const p = s.player,
     st = stats(s);
   if (s.choice || s.pendingPerks) {
     if (!s.choice) perkOptions(s);
     const options = s.choice.options;
+    if (s.choice.type === "shop") {
+      const vials = p.inventory.filter((id) => ITEMS[id].heal).length,
+        wanted = options.findIndex((id) =>
+          ITEMS[id].heal
+            ? vials < 4
+            : value(id, p.class) >
+              value(p.equipment[ITEMS[id].type] || "potion", p.class) + 2,
+        );
+      if (
+        wanted < 0 ||
+        PRICES[options[wanted]] > p.gold ||
+        p.inventory.length > 17
+      )
+        close(s);
+      else select(s, wanted);
+      return;
+    }
+    if (s.choice.type === "event") {
+      const [first, second] = EVENTS[s.choice.event].options.map((o) =>
+          affordable(s, o),
+        ),
+        bold = p.hp > st.maxHp * 0.7 && s.choice.event !== "fountain";
+      if (first && bold) select(s, 0);
+      else if (second) select(s, 1);
+      else close(s);
+      return;
+    }
     select(
       s,
       options.indexOf(
@@ -73,8 +135,9 @@ export function botAction(s, execute = act, select = choose) {
     execute(s, { type: "ability" });
     return;
   }
-  const threats = s.enemies.flatMap((e) => e.intent?.tiles || []),
-    danger = threats.some((t) => distance(t, p) === 0);
+  const weary = impatient(s),
+    threats = s.enemies.flatMap((e) => e.intent?.tiles || []),
+    danger = !weary && threats.some((t) => distance(t, p) === 0);
   const enemies = [...s.enemies].sort(
     (a, b) => (path(s, a)?.length ?? 999) - (path(s, b)?.length ?? 999),
   );
@@ -119,10 +182,11 @@ export function botAction(s, execute = act, select = choose) {
       return;
     }
   }
-  const e = enemies[0];
+  const e = enemies.find((e) => e.id === weary?.foe) || enemies[0];
   if (e && distance(e, p) === 1) {
     if (
       p.class === "Fighter" &&
+      !weary &&
       !p.empowered &&
       e.kind === "melee" &&
       e.hp > st.attack &&
@@ -168,13 +232,24 @@ export function botAction(s, execute = act, select = choose) {
         (["Mage", "Priest"].includes(p.class) && p.charges === 0)),
   );
   const loot = s.features.filter(
-    (f) => !f.used && f.type === "armory" && p.inventory.length < 18,
+    (f) =>
+      !f.used &&
+      p.inventory.length < 18 &&
+      (["armory", "hoard"].includes(f.type) ||
+        (Object.hasOwn(EVENTS, f.type) &&
+          p.hp > st.maxHp * 0.7 &&
+          EVENTS[f.type].options.some((o) => affordable(s, o))) ||
+        (f.type === "merchant" &&
+          visits.get(runOf(s) + s.floor) !== p.gold &&
+          f.stock.some((id) => PRICES[id] <= p.gold))),
   );
   const targets = [...recovery, ...loot].sort(
     (a, b) => (path(s, a)?.length ?? 999) - (path(s, b)?.length ?? 999),
   );
-  if (targets[0]) {
+  if (targets[0] && !weary) {
     if (distance(targets[0], p) <= 1) {
+      if (targets[0].type === "merchant")
+        visits.set(runOf(s) + s.floor, p.gold);
       execute(s, { type: "interact" });
       return;
     }
@@ -192,32 +267,35 @@ export function botAction(s, execute = act, select = choose) {
   const step = path(s, target);
   execute(s, step ? { type: "move", ...step } : { type: "wait" });
 }
-export function play(className, seed, limit = 5000) {
-  const s = createRun(className, seed);
+export function play(className, seed, difficulty = "normal", limit = 5000) {
+  const s = createRun(className, seed, 0, difficulty);
   let actions = 0;
   while (s.status === "playing" && actions++ < limit) botAction(s);
   return s;
 }
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const report = {};
-  for (const c of Object.keys(CLASSES)) {
-    const results = [];
-    for (let i = 1; i <= 20; i++) {
-      const s = play(c, `balance-${i}`);
-      results.push({
-        status: s.status,
-        floor: s.floor,
-        hp: s.player.hp,
-        turns: s.turn,
-        cause: s.cause,
-      });
+  for (const difficulty of Object.keys(DIFFICULTIES)) {
+    report[difficulty] = {};
+    for (const c of Object.keys(CLASSES)) {
+      const results = [];
+      for (let i = 1; i <= 20; i++) {
+        const s = play(c, `balance-${i}`, difficulty);
+        results.push({
+          status: s.status,
+          floor: s.floor,
+          hp: s.player.hp,
+          turns: s.turn,
+          cause: s.cause,
+        });
+      }
+      report[difficulty][c] = {
+        wins: results.filter((r) => r.status === "won").length,
+        stalled: results.filter((r) => r.status === "playing").length,
+        meanFloor: results.reduce((n, r) => n + r.floor, 0) / results.length,
+        results,
+      };
     }
-    report[c] = {
-      wins: results.filter((r) => r.status === "won").length,
-      stalled: results.filter((r) => r.status === "playing").length,
-      meanFloor: results.reduce((n, r) => n + r.floor, 0) / results.length,
-      results,
-    };
   }
   console.log(JSON.stringify(report, null, 2));
 }

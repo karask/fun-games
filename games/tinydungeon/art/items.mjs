@@ -1,5 +1,6 @@
 import { E, blob, createKit, curve, dark, lit, poly } from "./kit.mjs";
 import { HEROES } from "./heroes.mjs";
+import { PLACES } from "./places.mjs";
 
 const GOLD = "#e8b54a",
   STEEL = "#c3d0dc",
@@ -101,6 +102,7 @@ function ring(k, color, gem) {
 }
 const RUNE = "#76e6ff";
 export const ITEM_ART = {
+  ...PLACES,
   potion: (k) => flask(k, "#e33a58"),
   greater: (k) => flask(k, "#b349ea", true),
   sword: (k) =>

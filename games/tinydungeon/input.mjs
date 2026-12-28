@@ -19,18 +19,22 @@ export function stepToward(s, target) {
     target.x >= WIDTH ||
     target.y >= HEIGHT ||
     !s.explored[target.y * WIDTH + target.x] ||
-    !walkable(s, target)
+    !(walkable(s, target) || (s.secret && same(s.secret, target)))
   )
     return null;
   const seen = (p) => s.visible[p.y * WIDTH + p.x],
     foes = s.enemies.filter(seen),
     beside =
       foes.some((e) => same(e, target)) ||
-      s.features.some((f) => !f.used && same(f, target)),
+      s.features.some((f) => !f.used && same(f, target)) ||
+      !walkable(s, target),
     arrived = (p) => (beside ? distance(p, target) === 1 : same(p, target));
   if (arrived(s.player)) return null;
-  // Walk around burning ground, unless the fire itself was tapped.
-  const fire = s.hazards.filter((h) => seen(h) && !same(h, target)),
+  // Walk around fire and known traps, unless that very tile was tapped.
+  const fire = [
+      ...s.hazards.filter(seen),
+      ...s.traps.filter((t) => t.known && !t.sprung),
+    ].filter((h) => !same(h, target)),
     blocked = new Set([...foes, ...fire].map((e) => e.y * WIDTH + e.x)),
     visited = new Set([s.player.y * WIDTH + s.player.x]),
     queue = [{ x: s.player.x, y: s.player.y, first: null }];

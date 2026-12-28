@@ -14,6 +14,8 @@ const CUES = {
   danger: [190, 150, 0.18, "sine", 0.08],
   blink: [900, 240, 0.2, "sine", 0.08],
   rise: [70, 230, 0.35, "sawtooth", 0.07],
+  coin: [980, 1480, 0.14, "triangle", 0.12],
+  trap: [420, 60, 0.22, "sawtooth", 0.1],
   impact: [90, 32, 0.25, "triangle", 0.16],
   level: [440, 1320, 0.45, "triangle", 0.14],
   strike: [120, 50, 0.16, "triangle", 0.12],
