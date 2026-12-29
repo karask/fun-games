@@ -12,13 +12,16 @@ import {
   DIFFICULTIES,
   EVENTS,
   LAYOUTS,
-  PRICES,
-  SALE,
+  POWER_LEVEL,
+  RARES,
+  priceOf,
+  saleOf,
   TRAPS,
 } from "./data.mjs";
 import { carveFloor, hideVault, trapSpots } from "./floors.mjs";
 import { integer, pick, random } from "./rng.mjs";
 export { random };
+const UNDEAD = /Skeleton|Zombie|Ghost|Vampire|Wraith|Lich|Archlich/;
 const FLIERS = /Bat|Ghost|Wraith|Lich|Vampire/;
 /** Signature ability name, or null for bosses, thralls and slimelings. */
 export const traitOf = (e) =>
@@ -42,6 +45,41 @@ function event(s, type, p, text = "") {
     ...(p.dx !== undefined ? { dx: p.dx, dy: p.dy } : {}),
   });
 }
+/** Whether an equipped relic grants the named effect. */
+export const worn = (s, effect) =>
+  Object.values(s.player.equipment).some((id) => ITEMS[id]?.effect === effect);
+const knows = (s, perk) => s.player.perks.includes(perk);
+/** Turns until an ability is ready again; the turn being spent counts as one. */
+const recharge = (s, turns, haste) =>
+  Math.max(
+    2,
+    turns - (knows(s, "swift") ? haste : 0) - (worn(s, "time") ? 2 : 0),
+  );
+function earn(s, amount, at) {
+  const gold = Math.round(
+    amount *
+      DIFFICULTIES[s.difficulty].gold *
+      (1 + (knows(s, "fortune") ? 0.5 : 0) + (worn(s, "greed") ? 0.5 : 0)),
+  );
+  s.player.gold += gold;
+  event(s, "coin", at, `+${gold}`);
+  return gold;
+}
+/** A rare relic the hero does not have yet, or ordinary loot if none is left. */
+function rareFind(s) {
+  const p = s.player,
+    had = [
+      ...p.inventory,
+      ...Object.values(p.equipment),
+      ...s.items.map((i) => i.item),
+    ],
+    pool = RARES.filter(
+      (id) =>
+        !had.includes(id) &&
+        (p.class === "Mage" || ITEMS[id].effect !== "storm"),
+    );
+  return pick(s, pool.length ? pool : lootPool(s.floor));
+}
 export function stats(s) {
   const p = s.player,
     result = {
@@ -52,6 +90,7 @@ export function stats(s) {
       leech: 0,
       reach: 1,
       opportunity: 0,
+      thorns: 0,
       heavy: false,
     };
   for (const id of Object.values(p.equipment))
@@ -64,6 +103,7 @@ export function stats(s) {
         "bolt",
         "leech",
         "opportunity",
+        "thorns",
       ])
         result[name] += item[name] || 0;
       result.reach = Math.max(result.reach, item.reach || 1);
@@ -71,16 +111,18 @@ export function stats(s) {
     }
   for (const id of p.perks) {
     const perk = PERKS[id];
-    for (const name of ["attack", "defense", "maxHp", "leech"])
+    for (const name of ["attack", "defense", "maxHp", "leech", "thorns"])
       result[name] += perk[name] || 0;
   }
+  if (worn(s, "greed")) result.attack += Math.min(5, Math.floor(p.gold / 50));
   if (p.weak) result.attack = Math.max(1, result.attack - 3);
   return result;
 }
 export function capacity(s) {
   return (
     CLASSES[s.player.class].charges +
-    s.player.perks.filter((p) => p === "scholar").length * 2
+    s.player.perks.filter((p) => p === "scholar").length * 2 +
+    (CLASSES[s.player.class].charges && worn(s, "time") ? 2 : 0)
   );
 }
 export function createRun(
@@ -137,6 +179,9 @@ export function createRun(
       perks: [],
       charges: c.charges,
       cooldown: 0,
+      cooldown2: 0,
+      hidden: 0,
+      mist: false,
       guard: false,
       evade: false,
       empowered: false,
@@ -150,9 +195,15 @@ export function createRun(
   message(s, CLASSES[className].help);
   return s;
 }
+/** Monster strength for the current difficulty and depth. */
+function menace(s) {
+  const { hp, attack, depth, crowd } = DIFFICULTIES[s.difficulty],
+    deeper = depth * (s.floor - 1);
+  return { tough: hp + deeper, fierce: attack + deeper, crowd };
+}
 /** A regular monster suited to the current floor and difficulty. */
 function spawn(s, at, elite = false) {
-  const { hp: tough, attack: fierce } = DIFFICULTIES[s.difficulty],
+  const { tough, fierce } = menace(s),
     tier = Math.min(19, Math.max(0, (s.floor - 1) * 2 + integer(s, 4) - 1)),
     [name, kind, color, health, might] = MONSTERS[tier],
     hp = Math.round(((8 + s.floor * 3) * health + (elite ? 12 : 0)) * tough);
@@ -185,11 +236,15 @@ function stockShop(s) {
     const id = pick(s, gear);
     if (!stock.includes(id)) stock.push(id);
   }
+  if (s.floor > 5) {
+    const id = rareFind(s);
+    if (!stock.includes(id)) stock[3] = id;
+  }
   return stock;
 }
 export function generateFloor(s) {
   const boss = [4, 8, 10].includes(s.floor),
-    { hp: tough, attack: fierce, crowd } = DIFFICULTIES[s.difficulty];
+    { tough, fierce, crowd } = menace(s);
   carveFloor(s, boss);
   s.explored = Array(WIDTH * HEIGHT).fill(false);
   s.visible = Array(WIDTH * HEIGHT).fill(false);
@@ -310,6 +365,9 @@ export function generateFloor(s) {
   s.player.evade = false;
   s.player.poison = s.player.web = s.player.weak = 0;
   s.player.cooldown = 0;
+  s.player.cooldown2 = 0;
+  s.player.hidden = 0;
+  s.player.mist = worn(s, "mist");
   s.player.secondWind = false;
   s.player.charges = capacity(s);
   message(
@@ -391,6 +449,10 @@ export function grantXP(s, xp) {
     if (p.level % 3 === 0) p.defense++;
     p.hp = Math.min(stats(s).maxHp, p.hp + 8);
     if (p.level % 2 === 0) s.pendingPerks++;
+    if (p.level === POWER_LEVEL) {
+      const { name, help } = CLASSES[p.class].power;
+      message(s, `New ability: ${name}. ${help}`, "good");
+    }
     message(s, `Level ${p.level}! +4 maximum HP, +1 attack.`, "good");
     event(s, "level", p);
   }
@@ -400,18 +462,17 @@ export function perkOptions(s) {
   const pool = Object.keys(PERKS).filter(
       (id) =>
         (!PERKS[id].unlock || s.unlocks >= PERKS[id].unlock) &&
-        (!["veteran", "execution"].includes(id) ||
-          !s.player.perks.includes(id)),
+        !(PERKS[id].once && s.player.perks.includes(id)),
     ),
-    options = [];
-  // Always offer offense, survival and a build option; seeded third slot includes unlocked alternatives.
-  options.push("might", "vigor");
-  options.push(
-    pick(
-      s,
-      pool.filter((id) => !options.includes(id)),
-    ),
-  );
+    // One dependable stat, then two chances to build something.
+    options = [pick(s, ["might", "vigor"])];
+  while (options.length < 3)
+    options.push(
+      pick(
+        s,
+        pool.filter((id) => !options.includes(id)),
+      ),
+    );
   s.choice = { type: "perk", options };
   return options;
 }
@@ -455,8 +516,8 @@ function buy(s, index) {
   const p = s.player,
     id = s.choice.options[index],
     shop = s.features.find((f) => f.type === "merchant");
-  if (!shop || p.gold < PRICES[id] || p.inventory.length >= 20) return false;
-  p.gold -= PRICES[id];
+  if (!shop || p.gold < priceOf(id) || p.inventory.length >= 20) return false;
+  p.gold -= priceOf(id);
   p.inventory.push(id);
   shop.stock.splice(index, 1);
   s.choice.options = [...shop.stock];
@@ -467,11 +528,13 @@ function buy(s, index) {
 /** Sells one unworn piece of gear while the merchant's stall is open. */
 export function sell(s, index) {
   const p = s.player,
-    item = ITEMS[p.inventory[index]];
+    id = p.inventory[index],
+    item = ITEMS[id],
+    value = item && saleOf(id);
   if (s.choice?.type !== "shop" || !item || item.heal) return false;
   p.inventory.splice(index, 1);
-  p.gold += SALE;
-  message(s, `Sold ${item.name} for ${SALE} gold.`, "good");
+  p.gold += value;
+  message(s, `Sold ${item.name} for ${value} gold.`, "good");
   event(s, "coin", p);
   return true;
 }
@@ -484,8 +547,8 @@ export function affordable(s, option) {
     (!option.vial || p.inventory.some((id) => ITEMS[id].heal))
   );
 }
-function relics(s, pool) {
-  const options = [];
+function relics(s, pool, rare = false) {
+  const options = rare ? [rareFind(s)] : [];
   while (options.length < 3) {
     const id = pick(s, pool);
     if (!options.includes(id)) options.push(id);
@@ -620,7 +683,12 @@ function spring(s, trap, foe) {
     );
   if (foe) {
     message(s, `${foe.name} blunders into a ${TRAPS[trap.type].name}!`, "good");
-    damageEnemy(s, foe, 8 + s.floor * 2 + foe.defense, true);
+    damageEnemy(
+      s,
+      foe,
+      (8 + s.floor * 2) * (knows(s, "trapper") ? 2 : 1) + foe.defense,
+      true,
+    );
     return;
   }
   message(s, `You set off a ${TRAPS[trap.type].name}!`, "bad");
@@ -630,8 +698,11 @@ function spring(s, trap, foe) {
       stats(s).defense + 3 + Math.ceil(s.floor / 2),
       "a spike trap",
     );
-  if (trap.type === "gas") p.poison = Math.max(p.poison, 4);
+  if (trap.type === "gas")
+    p.poison = Math.max(p.poison, knows(s, "ironwill") ? 2 : 4);
 }
+/** The live trap the hero stands on, unless they know better. */
+const underfoot = (s) => (knows(s, "trapper") ? undefined : armed(s, s.player));
 const armed = (s, at) => s.traps.find((t) => !t.sprung && same(t, at));
 const inCamp = (s, p) => {
   const camp = s.rooms[0];
@@ -716,12 +787,14 @@ function damageEnemy(s, e, amount, bolt = false) {
     return;
   }
   if (s.player.perks.includes("execution") && e.hp < e.maxHp / 2) amount += 4;
+  if (knows(s, "opening") && e.hp === e.maxHp) amount += 5;
   if (e.kind === "summoner" && e.exposed) amount += 4;
   let damage = Math.max(
     1,
     Math.round(amount * (0.9 + random(s) * 0.2)) - e.defense,
   );
-  if (trait === "Golem" && !e.recovery) damage = Math.ceil(damage / 2);
+  if (trait === "Golem" && !e.recovery && !e.stun)
+    damage = Math.ceil(damage / 2);
   e.hurtTurn = s.turn;
   e.hp = Math.max(0, e.hp - damage);
   event(s, "hit", e, String(damage));
@@ -753,19 +826,15 @@ function damageEnemy(s, e, amount, bolt = false) {
   }
   if (trait === "Slime") split(s, e);
   if (!e.small && !e.summoned) {
-    const gold = Math.round(
-      (1 + Math.ceil(s.floor / 3) + (e.boss ? 25 : e.elite ? 10 : 0)) *
-        DIFFICULTIES[s.difficulty].gold,
-    );
-    s.player.gold += gold;
-    event(s, "coin", e, `+${gold}`);
+    earn(s, 1 + Math.ceil(s.floor / 3) + (e.boss ? 25 : e.elite ? 10 : 0), e);
   }
   grantXP(s, e.xp);
   s.player.hp = Math.min(stats(s).maxHp, s.player.hp + stats(s).leech);
   if (s.player.class === "Mage" && s.kills % 3 === 0)
     s.player.charges = Math.min(capacity(s), s.player.charges + 1);
   if (e.elite || e.boss) {
-    const item = pick(s, lootPool(s.floor));
+    const item =
+      e.boss || random(s) < 0.35 ? rareFind(s) : pick(s, lootPool(s.floor));
     s.items.push({ x: e.x, y: e.y, item });
     message(s, `${e.name} defeated. A relic remains.`, "good");
   } else if (!e.summoned && !e.small && random(s) < 0.15)
@@ -785,6 +854,12 @@ function damageEnemy(s, e, amount, bolt = false) {
 function hurtPlayer(s, amount, source) {
   const p = s.player;
   if (s.status !== "playing") return false;
+  if (p.mist) {
+    p.mist = false;
+    event(s, "block", p, "MIST");
+    message(s, "The blow passes through your cloak of mist.", "good");
+    return false;
+  }
   if (p.evade) {
     p.evade = false;
     p.empowered = true;
@@ -800,6 +875,12 @@ function hurtPlayer(s, amount, source) {
   }
   p.hp = Math.max(0, p.hp - damage);
   event(s, "hurt", p, String(damage));
+  if (!p.hp && worn(s, "phoenix")) {
+    p.equipment.accessory = null;
+    p.hp = Math.ceil(stats(s).maxHp / 2);
+    event(s, "phoenix", p);
+    message(s, "The phoenix plume burns, and you rise from its ashes!", "good");
+  }
   if (!p.hp && p.perks.includes("veteran") && !p.secondWind) {
     p.hp = 1;
     p.secondWind = true;
@@ -817,16 +898,17 @@ function hurtPlayer(s, amount, source) {
 /** Side effects of a monster's unblocked hit. */
 function afflict(s, e) {
   const p = s.player,
-    trait = traitOf(e);
+    trait = traitOf(e),
+    tough = knows(s, "ironwill");
   if (trait === "Zombie") {
-    p.poison = 3;
+    p.poison = Math.max(p.poison, tough ? 1 : 3);
     message(s, "Poisoned! Potions, camps and shrines cure it.", "bad");
   }
-  if (trait === "Spider") {
+  if (trait === "Spider" && !tough) {
     p.web = 1;
     message(s, "Webbed! Your next move only tears you free.", "bad");
   }
-  if (trait === "Wraith") {
+  if (trait === "Wraith" && !tough) {
     p.weak = 3;
     message(s, "Weakened: -3 attack for three turns.", "bad");
   }
@@ -858,6 +940,19 @@ function afflict(s, e) {
     }
     if (s.status === "playing") pickup(s);
   }
+}
+/** A monster's attack lands: harm, side effects, then thorns. */
+function assault(s, e, amount) {
+  const close = distance(e, s.player) === 1;
+  if (hurtPlayer(s, amount, e.name)) afflict(s, e);
+  const { thorns } = stats(s);
+  if (close && thorns) damageEnemy(s, e, thorns + e.defense, true);
+}
+/** Freezes or stuns a monster and breaks its wind-up. Guardians shrug it off. */
+function stun(s, e, turns) {
+  if (e.boss || !s.enemies.includes(e)) return;
+  e.stun = Math.max(e.stun || 0, turns);
+  e.intent = null;
 }
 /** Step to the neighbouring tile farthest from the player. */
 function retreat(s, e) {
@@ -991,12 +1086,22 @@ function enemyTurn(s) {
     }
     const trait = traitOf(e);
     if (e.cool) e.cool--;
+    if (e.burn && !e.bones) {
+      e.burn--;
+      damageEnemy(s, e, 3 + e.defense, true);
+      if (s.status !== "playing") break;
+      if (!s.enemies.includes(e)) continue;
+    }
     if (e.bones) {
       if (--e.bones === 0) {
         e.hp = Math.ceil(e.maxHp / 2);
         event(s, "rise", e);
         message(s, `${e.name} pulls itself back together!`, "bad");
       }
+      continue;
+    }
+    if (e.stun) {
+      e.stun--;
       continue;
     }
     if (trait === "Troll" && e.hp < e.maxHp && e.hurtTurn !== s.turn - 1) {
@@ -1054,8 +1159,7 @@ function enemyTurn(s) {
         if (trait === "Demon" || trait === "Dragon Whelp")
           ignite(s, intent.tiles);
         if (intent.tiles.some((t) => same(t, s.player))) {
-          if (hurtPlayer(s, e.attack + (e.phase === 2 ? 2 : 0), e.name))
-            afflict(s, e);
+          assault(s, e, e.attack + (e.phase === 2 ? 2 : 0));
           if (e.kind === "drain") e.hp = Math.min(e.maxHp, e.hp + 6);
         }
         if (
@@ -1089,6 +1193,7 @@ function enemyTurn(s) {
     }
     // The arrival chamber is a true sanctuary; enemies never pursue inside it.
     if (inCamp(s, s.player)) continue;
+    if (s.player.hidden && !e.boss) continue;
     if (e.flee) {
       e.flee--;
       if (retreat(s, e) || distance(e, s.player) > 1) continue;
@@ -1133,7 +1238,7 @@ function enemyTurn(s) {
       continue;
     }
     if (d === 1) {
-      if (hurtPlayer(s, e.attack, e.name)) afflict(s, e);
+      assault(s, e, e.attack);
       continue;
     }
     const next = nextStep(s, e, s.player);
@@ -1144,6 +1249,7 @@ function enemyTurn(s) {
   }
   s.player.guard = false;
   s.player.evade = false;
+  if (s.player.hidden) s.player.hidden--;
 }
 function melee(s, e) {
   const p = s.player,
@@ -1154,10 +1260,103 @@ function melee(s, e) {
     ? 4 + st.opportunity + p.perks.filter((id) => id === "scholar").length * 3
     : 0;
   event(s, "lunge", { ...p, dx: e.x - p.x, dy: e.y - p.y });
+  p.hidden = 0;
   damageEnemy(s, e, st.attack + bonus);
+  if (s.enemies.includes(e)) {
+    if (worn(s, "burn")) e.burn = 3;
+    if (worn(s, "frost") && !e.frosted) {
+      e.frosted = true;
+      stun(s, e, 1);
+    }
+  } else if (worn(s, "oath")) p.empowered = true;
   if (empowered && p.class === "Fighter")
     for (const other of [...s.enemies])
       if (distance(p, other) === 1) damageEnemy(s, other, st.attack);
+}
+/** Second class ability. Returns false, for free, when it would do nothing. */
+function usePower(s, dx, dy) {
+  const p = s.player,
+    st = stats(s),
+    { name, cooldown } = CLASSES[p.class].power,
+    inSight = (range) =>
+      s.enemies.filter((e) => distance(e, p) <= range && s.visible[key(e)]);
+  if (p.level < POWER_LEVEL) {
+    message(s, `${name} opens at level ${POWER_LEVEL}.`);
+    return false;
+  }
+  if (p.cooldown2) {
+    message(s, `${name} ready in ${p.cooldown2} turns.`);
+    return false;
+  }
+  if (p.class === "Fighter") {
+    if (!dx && !dy) return false;
+    let moved = 0,
+      foe;
+    while (moved < 4) {
+      const tile = { x: p.x + dx, y: p.y + dy };
+      foe = s.enemies.find((e) => same(e, tile));
+      if (foe || !walkable(s, tile)) break;
+      p.x = tile.x;
+      p.y = tile.y;
+      moved++;
+      event(s, "step", p);
+    }
+    foe ??= s.enemies.find((e) => same(e, { x: p.x + dx, y: p.y + dy }));
+    if (!moved && !foe) return false;
+    p.web = 0;
+    if (foe) {
+      event(s, "lunge", { ...p, dx, dy });
+      event(s, "bash", foe);
+      damageEnemy(s, foe, st.attack + 4);
+      const back = { x: foe.x + dx, y: foe.y + dy };
+      if (
+        s.enemies.includes(foe) &&
+        !foe.boss &&
+        vacant(s, back) &&
+        !inCamp(s, back)
+      ) {
+        foe.x = back.x;
+        foe.y = back.y;
+        const trap = armed(s, back);
+        if (trap && !FLIERS.test(foe.sprite || "")) spring(s, trap, foe);
+      }
+      stun(s, foe, 2);
+    }
+    pickup(s);
+  } else if (p.class === "Rogue") {
+    p.hidden = 3;
+    p.empowered = true;
+    for (const e of s.enemies) if (!e.boss) e.intent = null;
+    event(s, "smoke", p);
+    message(s, "You vanish in a cloud of smoke.", "good");
+  } else {
+    const frost = p.class === "Mage",
+      struck = inSight(frost ? 3 : 4);
+    if (!struck.length) {
+      message(s, "No monster is close enough.");
+      return false;
+    }
+    event(s, frost ? "nova" : "sunburst", p);
+    for (const e of struck) {
+      const holy = !frost && UNDEAD.test(e.sprite || "");
+      damageEnemy(
+        s,
+        e,
+        frost
+          ? st.attack + Math.floor(st.bolt / 2)
+          : (st.attack + 3) * (holy ? 1.5 : 1),
+        true,
+      );
+      if (frost) stun(s, e, 2);
+    }
+    if (!frost && s.status === "playing") {
+      const healed = Math.min(struck.length * 2, stats(s).maxHp - p.hp);
+      p.hp += healed;
+      if (healed) event(s, "heal", p, `+${healed}`);
+    }
+  }
+  p.cooldown2 = recharge(s, cooldown + 1, 3);
+  return true;
 }
 /** Explains a monster's ability the first time it is seen in a run. */
 function introduce(s) {
@@ -1175,7 +1374,7 @@ export function act(s, action) {
   let spent = false;
   const { type, dx = 0, dy = 0 } = action;
   if (
-    ["move", "ability", "reach"].includes(type) &&
+    ["move", "ability", "reach", "power"].includes(type) &&
     (dx || dy) &&
     !DIRS.some((d) => d[0] === dx && d[1] === dy)
   )
@@ -1246,7 +1445,21 @@ export function act(s, action) {
         event(s, "bolt", tile);
         const e = s.enemies.find((e) => same(e, tile));
         if (e) {
-          damageEnemy(s, e, stats(s).attack + stats(s).bolt + 4, true);
+          const force = stats(s).attack + stats(s).bolt + 4;
+          p.hidden = 0;
+          damageEnemy(s, e, force, true);
+          const next =
+            worn(s, "storm") &&
+            s.enemies
+              .filter(
+                (o) =>
+                  o !== e && distance(o, tile) < 4 && visibleFrom(s, tile, o),
+              )
+              .sort((a, b) => distance(a, tile) - distance(b, tile))[0];
+          if (next) {
+            event(s, "bolt", next);
+            damageEnemy(s, next, Math.ceil(force / 2), true);
+          }
           break;
         }
       }
@@ -1273,11 +1486,14 @@ export function act(s, action) {
         p.evade = true;
         p.web = 0;
         if (threatened) p.empowered = true;
-        p.cooldown = stats(s).heavy ? 5 : 4;
+        p.cooldown = recharge(s, stats(s).heavy ? 5 : 4, 1);
         pickup(s);
         event(s, "dodge", p);
       }
     }
+  } else if (type === "power") {
+    if (!usePower(s, dx, dy)) return false;
+    spent = true;
   } else if (type === "potion" || type === "use") {
     const index =
         type === "potion"
@@ -1290,7 +1506,10 @@ export function act(s, action) {
         message(s, "Already at full health.");
         return false;
       }
-      const healing = item.heal + (p.class === "Priest" ? 4 : 0);
+      const healing =
+        item.heal +
+        (p.class === "Priest" ? 4 : 0) +
+        (knows(s, "alchemist") ? 8 : 0);
       p.hp = Math.min(stats(s).maxHp, p.hp + healing);
       p.inventory.splice(index, 1);
       p.poison = 0;
@@ -1363,14 +1582,14 @@ export function act(s, action) {
           message(s, "Paid 6 HP to open the blood chest.");
         }
         if (f.type === "hoard") {
-          const gold = Math.round(
-            (12 + s.floor * 3) * DIFFICULTIES[s.difficulty].gold,
-          );
-          p.gold += gold;
-          event(s, "coin", p, `+${gold}`);
+          const gold = earn(s, 12 + s.floor * 3, p);
           message(s, `The vault holds ${gold} gold and a relic.`, "good");
         }
-        relics(s, lootPool(s.floor + (f.type === "hoard" ? 3 : 0)));
+        relics(
+          s,
+          lootPool(s.floor + (f.type === "hoard" ? 3 : 0)),
+          f.type === "hoard",
+        );
       }
       // Merchants stay, and an event can be declined and revisited.
       if (!s.choice || s.choice.type === "loot") f.used = true;
@@ -1389,15 +1608,16 @@ export function act(s, action) {
   if (spent) {
     s.turn++;
     if (p.cooldown > 0) p.cooldown--;
-    const underfoot = armed(s, p);
-    if (underfoot) spring(s, underfoot);
+    if (p.cooldown2 > 0) p.cooldown2--;
+    const snare = underfoot(s);
+    if (snare) spring(s, snare);
     if (s.status === "playing") tickAilments(s);
     if (s.status === "playing") {
       const before = new Map(s.enemies.map((e) => [e, key(e)])),
         from = key(p);
       enemyTurn(s);
       // Knockback can throw the hero onto a trap, and careless monsters walk in.
-      const thrown = key(p) !== from && armed(s, p);
+      const thrown = key(p) !== from && underfoot(s);
       if (thrown && s.status === "playing") spring(s, thrown);
       for (const [e, was] of before)
         if (
@@ -1428,7 +1648,18 @@ export function restore(text) {
     // Runs saved before monsters had abilities lack these fields.
     s.met ??= [];
     s.hazards ??= [];
-    if (p) for (const name of ["poison", "web", "weak", "gold"]) p[name] ??= 0;
+    if (p) {
+      for (const name of [
+        "poison",
+        "web",
+        "weak",
+        "gold",
+        "cooldown2",
+        "hidden",
+      ])
+        p[name] ??= 0;
+      p.mist ??= false;
+    }
     // Nor did runs from before floor layouts, traps and difficulty levels.
     s.traps ??= [];
     s.secret ??= null;
@@ -1502,7 +1733,11 @@ export function restore(text) {
       ["poison", "web", "weak"].some(
         (name) => !Number.isInteger(p[name]) || p[name] < 0 || p[name] > 9,
       ) ||
-      s.enemies.some((e) => e?.loot && !ITEMS[e.loot]?.heal)
+      s.enemies.some(
+        (e) =>
+          (e?.loot && !ITEMS[e.loot]?.heal) ||
+          [e?.burn, e?.stun].some((n) => n && !(n > 0 && n < 10)),
+      )
     )
       return null;
     if (
@@ -1572,7 +1807,7 @@ export function restore(text) {
           ) ||
           (f.type === "merchant" &&
             (!Array.isArray(f.stock) ||
-              f.stock.some((id) => !Object.hasOwn(PRICES, id)))),
+              f.stock.some((id) => !Object.hasOwn(ITEMS, id) || !priceOf(id)))),
       )
     )
       return null;
@@ -1607,6 +1842,8 @@ export function restore(text) {
         "defense",
         "charges",
         "cooldown",
+        "cooldown2",
+        "hidden",
       ].some((k) => !finite(p[k])) ||
       p.level < 1 ||
       p.hp > stats(s).maxHp

@@ -6,8 +6,9 @@ import {
   DIFFICULTIES,
   EVENTS,
   LAYOUTS,
-  PRICES,
-  SALE,
+  POWER_LEVEL,
+  priceOf,
+  saleOf,
 } from "./data.mjs";
 import {
   createRun,
@@ -342,7 +343,7 @@ function showChoice() {
       shop: [
         "THE WANDERING MERCHANT",
         options.length ? "“Mind the prices, not the dark.”" : "“Sold out!”",
-        `You have ${gold} gold. Spare gear sells for ${SALE} gold.`,
+        `You have ${gold} gold. Spare gear sells for ${saleOf("spear")} gold, rare relics for ${saleOf("phoenix")}.`,
       ],
       event: ["A STRANGE ENCOUNTER", place?.name, place?.text],
     }[type];
@@ -364,6 +365,7 @@ function showChoice() {
     desc.textContent = text;
     b.append(desc);
     if (art) b.prepend(picture(art));
+    if (ITEMS[art]?.rare) b.className = "rare";
     b.disabled = !enabled;
     list.append(b);
   };
@@ -381,10 +383,10 @@ function showChoice() {
       add(n + ITEMS[id].name, ITEMS[id].description, id, true, pickIt);
     if (type === "shop")
       add(
-        `${n}${ITEMS[id].name} · ${PRICES[id]} gold`,
+        `${n}${ITEMS[id].name} · ${priceOf(id)} gold`,
         ITEMS[id].description,
         id,
-        gold >= PRICES[id] && pack.length < 20,
+        gold >= priceOf(id) && pack.length < 20,
         pickIt,
       );
     if (type === "event") {
@@ -402,7 +404,7 @@ function showChoice() {
     pack.forEach((id, i) => {
       if (!ITEMS[id].heal)
         add(
-          `Sell ${ITEMS[id].name} · +${SALE} gold`,
+          `Sell ${ITEMS[id].name} · +${saleOf(id)} gold`,
           ITEMS[id].description,
           id,
           true,
@@ -482,6 +484,17 @@ function update() {
   face("inventory-btn", "pack", "Pack", p.inventory.length || "");
   face("reach-btn", p.equipment.weapon || "sword", "Aim");
   face("wait-btn", "wait", "Wait");
+  const { power } = CLASSES[p.class],
+    learned = p.level >= POWER_LEVEL;
+  face(
+    "power-btn",
+    power.art,
+    learned ? power.label : `Level ${POWER_LEVEL}`,
+    p.cooldown2 || "",
+  );
+  $("power-btn").classList.toggle("spent", !learned || !!p.cooldown2);
+  $("power-btn").setAttribute("aria-pressed", String(aim === "power"));
+  $("power-btn").title = `${power.name}: ${power.help}`;
   const near = run.features.find((f) => !f.used && distance(f, p) <= 1),
     stairs = distance(run.stairs, p) === 0;
   const use = {
@@ -508,7 +521,7 @@ function update() {
     (e) => e.intent?.tiles.length && run.visible[e.y * 30 + e.x],
   );
   $("action-hint").textContent = aim
-    ? `${aim === "ability" ? CLASSES[p.class].ability : "Weapon attack"}: tap a direction, or the button again to cancel.`
+    ? `${{ ability: CLASSES[p.class].ability, power: power.name }[aim] || "Weapon attack"}: tap a direction, or the button again to cancel.`
     : threats.length
       ? "Marked tiles are struck next turn. Move to safety."
       : stairs
@@ -528,6 +541,7 @@ function update() {
     p.poison && ["poison", `Poison ${p.poison}`],
     p.web && ["web", "Webbed"],
     p.weak && ["weak", `Weak ${p.weak}`],
+    p.hidden && ["hidden", `Hidden ${p.hidden}`],
   ].filter(Boolean);
   $("ailments").replaceChildren(
     ...ailments.map(([kind, text]) => {
@@ -662,6 +676,16 @@ function ability() {
     update();
   } else action({ type: "ability" });
 }
+function power() {
+  if (!run) return;
+  stopWalk();
+  const p = run.player;
+  // Aiming only starts once the ability is ready; otherwise the log says why.
+  if (CLASSES[p.class].power.aim && p.level >= POWER_LEVEL && !p.cooldown2) {
+    aim = aim === "power" ? null : "power";
+    update();
+  } else action({ type: "power" });
+}
 function inventory() {
   if (!run || run.status !== "playing" || $("choice-screen").open) return;
   if ($("inventory-screen").open) {
@@ -680,6 +704,7 @@ function inventory() {
     label.textContent = slot;
     el.append(label, document.createTextNode(id ? ITEMS[id].name : "None"));
     if (id) el.prepend(picture(id));
+    if (ITEMS[id]?.rare) el.className = "rare";
     $("equipment-list").append(el);
   }
   $("inv-stats-panel").textContent =
@@ -711,6 +736,7 @@ function inventory() {
     desc.textContent = `${item.description}${item.heal && p.class === "Priest" ? " Priest blessing: +4 HP." : ""}${comparison ? " Compared with equipped: " + comparison : ""}`;
     useButton.append(desc);
     useButton.prepend(picture(id));
+    if (item.rare) useButton.className = "rare";
     row.append(
       useButton,
       button("Drop", () => inventoryAction({ type: "drop", index })),
@@ -729,6 +755,7 @@ window.toggleInventory = inventory;
 $("inventory-btn").addEventListener("click", inventory);
 $("close-inventory").addEventListener("click", inventory);
 $("ability-btn").addEventListener("click", ability);
+$("power-btn").addEventListener("click", power);
 $("reach-btn").addEventListener("click", () => {
   aim = aim === "reach" ? null : "reach";
   update();
@@ -790,6 +817,7 @@ document.addEventListener("keydown", (e) => {
   }
   const commands = {
     q: ability,
+    r: power,
     f: () => {
       aim = aim === "reach" ? null : "reach";
       update();

@@ -63,7 +63,7 @@
           <canvas
             id="gameCanvas"
             tabindex="0"
-            aria-label="Dungeon map. Tap a tile to walk there or swipe to step. Arrow keys or WASD move and attack; Q ability, F aimed attack, E interact, H potion, I inventory, Space wait."
+            aria-label="Dungeon map. Tap a tile to walk there or swipe to step. Arrow keys or WASD move and attack; Q ability, R second ability, F aimed attack, E interact, H potion, I inventory, Space wait."
           ></canvas>
           <div id="boss-bar" hidden></div>
           <div id="ailments" role="status"></div>
@@ -84,9 +84,10 @@
               ><button id="potion-btn" data-key="H"></button
               ><button id="inventory-btn" data-key="I"></button
               ><button id="reach-btn" data-key="F"></button
-              ><button id="wait-btn" data-key="Space"></button>
+              ><button id="power-btn" data-key="R"></button>
             </div>
             <div class="touch-pad" role="group" aria-label="Movement">
+              <button id="wait-btn" data-key="Space"></button>
               <button data-dir="0,-1" aria-label="Move up"></button
               ><button data-dir="-1,0" aria-label="Move left"></button
               ><button data-dir="0,1" aria-label="Move down"></button
@@ -241,8 +242,8 @@
                 Weapon equipped. A potion packed. Your story begins.<br /><kbd
                   >Q</kbd
                 >
-                Class ability · <kbd>H</kbd> Quick potion ·
-                <kbd>E</kbd> Interact
+                Class ability · <kbd>R</kbd> Second ability from level 3 ·
+                <kbd>H</kbd> Quick potion · <kbd>E</kbd> Interact
               </p>
             </div>
             <div class="controls-info">

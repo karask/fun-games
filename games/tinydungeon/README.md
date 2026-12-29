@@ -9,6 +9,7 @@ A ten-floor, turn-based dungeon crawler. Open `index.html` through the repositor
 | Move / bump attack | WASD or arrows | Swipe, tap a neighbouring tile, or direction pad |
 | Walk to a place | Click an explored tile | Tap an explored tile |
 | Class ability | Q; Mage/Rogue then choose direction | Ability, then direction |
+| Second ability (level 3) | R; Fighter then chooses direction | Second ability button |
 | Aim weapon (including spear reach) | F, then direction | Aim, then direction |
 | Interact / collect / descend | E | Use, or tap the feature or your own tile |
 | Quick potion | H | Potion |
@@ -29,6 +30,15 @@ Marked tiles resolve on the next enemy turn. Committed attacks have a recovery t
 - **Priest:** three charges of healing plus a one-turn ward; shrines and entering a floor refill charges. Potions restore an extra 4 HP. Waiting never heals.
 - **Rogue:** two-tile Shadowstep, a three-turn cooldown, and one-attack evasion. A successful dodge empowers the next hit. Heavy plate shortens the step and increases the cooldown.
 
+At level 3 each class gains a second ability with its own recovery time:
+
+- **Shield rush (Fighter):** charge up to four tiles, strike, push back and stun.
+- **Frost nova (Mage):** hit and freeze every monster in sight within three tiles.
+- **Sunburst (Priest):** burn every monster in sight within four tiles, the undead worst, and heal for each.
+- **Smoke bomb (Rogue):** vanish for three turns; the next hit is empowered. Guardians see through it.
+
+Nine rare relics each bend a rule, from a sword that sets monsters alight to a plume that saves you once. Guardians and hidden vaults always offer one, elites sometimes drop one, and the merchant sells one from floor 6. Each perk choice offers one steady stat and two of the other perks.
+
 Starting weapons are equipped. Even levels offer three perk choices. Reaching floor 4 unlocks Second wind for future runs; defeating a guardian unlocks Finisher. All classes remain available. Unlocks add build options, not permanent stat bonuses.
 
 ## Exploration
@@ -44,13 +54,13 @@ From floor 2 there is more to find:
 
 ## Difficulty
 
-Easy, Normal and Hard are chosen on the title screen and remembered. They scale monster health and attack; Easy adds two vials and more gold, Hard adds more monsters. Values are in `DIFFICULTIES` in `data.mjs`.
+Easy, Normal and Hard are chosen on the title screen and remembered. They scale monster health and attack, and Normal and Hard grow a little steeper on every floor; Easy adds two vials and more gold, Hard adds more monsters. Values are in `DIFFICULTIES` in `data.mjs`.
 
 ## Saves and replay
 
 Actions automatically save to this browser. **Save & menu** suspends the adventure; **Continue** restores it after reload. Starting another class replaces the suspended run. A completed run clears its snapshot and shows class, floor, level, turns, kills, XP, equipment, perks, seed and outcome. Initials are optional.
 
-Custom seeds reproduce the same run when class, difficulty, unlocks and decisions match. Daily seed uses the UTC date. Saves contain the RNG state, current threats, exploration and pending choices. Snapshot version 1 is validated before use, and runs saved before monster abilities, floor layouts or difficulty levels existed still load; incompatible or malformed saves are ignored. Storage denial leaves gameplay available but prevents persistence. Sound is synthesized only after a gesture; its toggle is saved separately.
+Custom seeds reproduce the same run when class, difficulty, unlocks and decisions match. Daily seed uses the UTC date. Saves contain the RNG state, current threats, exploration and pending choices. Snapshot version 1 is validated before use, and runs saved by earlier versions still load; incompatible or malformed saves are ignored. Storage denial leaves gameplay available but prevents persistence. Sound is synthesized only after a gesture; its toggle is saved separately.
 
 ## Implementation decisions
 
@@ -62,6 +72,7 @@ All artwork is original vector painting in `art/`, drawn in code at the exact re
 
 - `kit.mjs`: shapes plus one shared lighting recipe (tinted outline, cel shadow, warm top-left rim).
 - `heroes.mjs`, `monsters.mjs`, `bosses.mjs`: 4 heroes, 20 monsters and 5 bosses. Each painter takes a loop position and a wind-up flag for its attack pose.
+- `relics.mjs`, `shapes.mjs`: rare relics, second-ability icons and the building blocks shared with everyday gear.
 - `places.mjs`: the merchant, encounters, traps and cracked walls.
 - `items.mjs`, `tiles.mjs`, `splash.mjs`: gear, room features, action icons, four themed tile sets and the title scene.
 - `sprites.mjs`: paints animation frames on demand, at most a few per display frame, and caches them per floor.
@@ -76,6 +87,7 @@ The dungeon fills the height left by the panels, so the game never scrolls. The 
 node games/tinydungeon/tests/engine.test.mjs
 node games/tinydungeon/tests/traits.test.mjs
 node games/tinydungeon/tests/floors.test.mjs
+node games/tinydungeon/tests/relics.test.mjs
 node games/tinydungeon/tests/input.test.mjs
 node games/tinydungeon/tests/audio.test.mjs
 node games/tinydungeon/review/audit.mjs

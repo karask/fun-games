@@ -18,7 +18,8 @@ import {
   CLASSES,
   DIFFICULTIES,
   EVENTS,
-  PRICES,
+  POWER_LEVEL,
+  priceOf,
 } from "../data.mjs";
 import { pathToFileURL } from "node:url";
 let cachedState, cachedTurn, routes;
@@ -52,6 +53,17 @@ function path(s, target) {
   }
   return routes.get(`${target.x},${target.y}`) || null;
 }
+const FAVOURITES = [
+    "resolve",
+    "vigor",
+    "might",
+    "hunter",
+    "bramble",
+    "opening",
+    "swift",
+    "alchemist",
+  ],
+  rank = (id) => (FAVOURITES.indexOf(id) + 99) % 99;
 const value = (id, c) => {
   const i = ITEMS[id];
   return (
@@ -60,7 +72,8 @@ const value = (id, c) => {
     (i.maxHp || 0) * 0.4 +
     (i.leech || 0) * 3 +
     (c === "Mage" ? (i.bolt || 0) * 1.5 : 0) +
-    (i.reach || 0)
+    (i.reach || 0) +
+    (i.effect || i.thorns ? 5 : 0)
   );
 };
 // The cautious bot can back away from one foe forever. After this many turns
@@ -97,7 +110,7 @@ export function botAction(s, execute = act, select = choose, close = leave) {
         );
       if (
         wanted < 0 ||
-        PRICES[options[wanted]] > p.gold ||
+        priceOf(options[wanted]) > p.gold ||
         p.inventory.length > 17
       )
         close(s);
@@ -120,8 +133,7 @@ export function botAction(s, execute = act, select = choose, close = leave) {
         [...options].sort((a, b) =>
           s.choice.type === "loot"
             ? value(b, p.class) - value(a, p.class)
-            : ["vigor", "might", "resolve", "hunter"].indexOf(a) -
-              ["vigor", "might", "resolve", "hunter"].indexOf(b),
+            : rank(a) - rank(b),
         )[0],
       ),
     );
@@ -141,6 +153,34 @@ export function botAction(s, execute = act, select = choose, close = leave) {
   const enemies = [...s.enemies].sort(
     (a, b) => (path(s, a)?.length ?? 999) - (path(s, b)?.length ?? 999),
   );
+  if (p.level >= POWER_LEVEL && !p.cooldown2) {
+    const close = s.enemies.filter(
+      (e) => distance(e, p) <= 3 && s.visible[e.y * 30 + e.x],
+    );
+    if (p.class === "Fighter") {
+      const e = close.find(
+        (e) =>
+          (e.x === p.x || e.y === p.y) &&
+          distance(e, p) > 1 &&
+          visibleFrom(s, p, e) &&
+          !s.traps.some((t) => !t.sprung && distance(t, p) < 4),
+      );
+      if (e) {
+        execute(s, {
+          type: "power",
+          dx: Math.sign(e.x - p.x),
+          dy: Math.sign(e.y - p.y),
+        });
+        return;
+      }
+    } else if (
+      close.length > 1 ||
+      (close.length && (close[0].boss || p.hp < st.maxHp * 0.6))
+    ) {
+      execute(s, { type: "power" });
+      return;
+    }
+  }
   const lethal = enemies.find(
     (e) =>
       distance(e, p) === 1 &&
@@ -241,7 +281,7 @@ export function botAction(s, execute = act, select = choose, close = leave) {
           EVENTS[f.type].options.some((o) => affordable(s, o))) ||
         (f.type === "merchant" &&
           visits.get(runOf(s) + s.floor) !== p.gold &&
-          f.stock.some((id) => PRICES[id] <= p.gold))),
+          f.stock.some((id) => priceOf(id) <= p.gold))),
   );
   const targets = [...recovery, ...loot].sort(
     (a, b) => (path(s, a)?.length ?? 999) - (path(s, b)?.length ?? 999),

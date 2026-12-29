@@ -1,4 +1,4 @@
-import { WIDTH, HEIGHT, EVENTS, TRAITS, TRAPS } from "./data.mjs";
+import { WIDTH, HEIGHT, EVENTS, ITEMS, TRAITS, TRAPS } from "./data.mjs";
 import { traitOf } from "./engine.mjs";
 import { alpha } from "./art/kit.mjs";
 import { PAINTERS, createSpriteCache, isBoss } from "./art/sprites.mjs";
@@ -238,6 +238,25 @@ export function createRenderer(canvas, minimap) {
         });
       if (e.type === "impact")
         burst(c, 9, "#b8b2ac", { speed: 70, lift: 25, size: 3.4, life: 0.5 });
+      const blast = {
+        nova: ["#bdf2ff", 110],
+        sunburst: ["#ffdf7a", 130],
+        smoke: ["#a7adc8", 45],
+        bash: ["#ffe9b8", 90],
+        phoenix: ["#ff9a3a", 80],
+      }[e.type];
+      if (blast) {
+        burst({ x: c.x, y: c.y - 6 }, e.type === "bash" ? 18 : 46, blast[0], {
+          speed: blast[1],
+          lift: e.type === "phoenix" ? 60 : 0,
+          gravity: e.type === "smoke" ? -12 : 20,
+          size: e.type === "smoke" ? 7 : 3.2,
+          area: 16,
+          life: e.type === "smoke" ? 1.2 : 0.75,
+          glow: e.type !== "smoke",
+        });
+        if (e.type === "bash" && !motion.matches) shake = 5;
+      }
       if (e.type === "coin")
         burst({ x: c.x, y: c.y - 6 }, 10, "#ffd45a", {
           speed: 30,
@@ -567,6 +586,19 @@ export function createRenderer(canvas, minimap) {
       ctx.beginPath();
       ctx.ellipse(c.x, c.y + 11, 8 - lift * 0.5, 3, 0, 0, 7);
       ctx.fill();
+      if (ITEMS[i.item].rare) {
+        // Rare relics stand in a column of golden light.
+        const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 15);
+        g.addColorStop(0, "rgba(255,214,110,.75)");
+        g.addColorStop(1, "rgba(255,200,80,0)");
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+        ctx.translate(c.x, c.y - 8);
+        ctx.scale(1, 2.3);
+        ctx.fillStyle = g;
+        ctx.fillRect(-15, -15, 30, 30);
+        ctx.restore();
+      }
       ctx.drawImage(item(i.item, 32), c.x - 16, c.y - 19 + lift, 32, 32);
     }
   }
@@ -656,7 +688,7 @@ export function createRenderer(canvas, minimap) {
     actor.y += (goal.y - actor.y) * t;
     Object.assign(actor, { name, unit, seen, color: e.color || "#ffffff" });
     if (!seen) return;
-    const phase = time / 1.5 + (player ? 0 : (e.id * 0.37) % 1),
+    const phase = (e.stun ? 0 : time / 1.5) + (player ? 0 : (e.id * 0.37) % 1),
       sprite = sprites.get(name, unit, motion.matches ? 0 : phase, !!e.intent),
       at = (type) =>
         effects.find(
@@ -707,6 +739,7 @@ export function createRenderer(canvas, minimap) {
         sy -= jolt * 0.1;
       }
       if (e.intent) dx += Math.sin(time * 38) * 0.5;
+      if (e.stun) dx += Math.sin(time * 21) * 0.4;
     }
     if (e.bones) {
       const rattle = e.bones === 1 && !motion.matches ? Math.sin(time * 40) : 0;
@@ -721,6 +754,26 @@ export function createRenderer(canvas, minimap) {
       return;
     }
     if (e.rage) halo(actor, time, "#ff4a34");
+    if (e.stun) halo(actor, time, "#7fdcff");
+    if (e.burn && !motion.matches && Math.random() < dt * 14)
+      burst({ x: actor.x, y: actor.y }, 1, "#ff8a3a", {
+        speed: 8,
+        lift: 34,
+        gravity: -20,
+        area: 20,
+        size: 3,
+        life: 0.6,
+        glow: true,
+      });
+    if (player && e.hidden && !motion.matches && Math.random() < dt * 12)
+      burst({ x: actor.x, y: actor.y + 6 }, 1, "#8d93b0", {
+        speed: 8,
+        lift: 8,
+        gravity: -10,
+        area: 24,
+        size: 5,
+        life: 0.9,
+      });
     if (player && e.weak) halo(actor, time, "#9a5bff");
     if (player && e.poison && !motion.matches && Math.random() < dt * 9)
       burst({ x: actor.x, y: actor.y - 6 }, 1, "#9be04a", {
@@ -735,6 +788,7 @@ export function createRenderer(canvas, minimap) {
     ctx.save();
     ctx.translate(actor.x + dx, actor.y + 13 + dy);
     ctx.scale(actor.face * sx, sy);
+    if (player && e.hidden) ctx.globalAlpha = 0.45;
     blit(
       sprite,
       hit && hit.age < 0.1
@@ -744,6 +798,8 @@ export function createRenderer(canvas, minimap) {
         : null,
     );
     ctx.restore();
+    if (e.stun)
+      ctx.drawImage(item("nova", 20), actor.x - 10, actor.y - 2, 20, 20);
     if (player && e.web)
       ctx.drawImage(item("web", 42), actor.x - 21, actor.y - 24, 42, 42);
     actor.top =
@@ -801,6 +857,7 @@ export function createRenderer(canvas, minimap) {
     };
     if (e.bones) tag(`RISES ${e.bones}`, "#ffb454", "#2c1608");
     else if (e.intent) tag("!", "#ff5347", "#fff4d8");
+    else if (e.stun) tag(`STUN ${e.stun}`, "#9be6ff", "#0f2a44");
     else if (e.exposed || e.recovery) tag("OPEN", "#8fe6b0", "#10301f");
   }
   function drawCorpses(dt) {
@@ -859,6 +916,26 @@ export function createRenderer(canvas, minimap) {
         );
         ctx.fill();
         ctx.restore();
+      }
+      if (["nova", "sunburst", "phoenix"].includes(e.type) && e.age < 0.5) {
+        const f = e.age / 0.5,
+          color = e.type === "nova" ? "#9fe9ff" : "#ffd86a",
+          radius = (e.type === "nova" ? 112 : 144) * (1 - (1 - f) ** 3);
+        ctx.globalCompositeOperation = "lighter";
+        const g = ctx.createRadialGradient(
+          c.x,
+          c.y,
+          radius * 0.4,
+          c.x,
+          c.y,
+          radius + 1,
+        );
+        g.addColorStop(0, alpha(color, 0));
+        g.addColorStop(0.85, alpha(color, 0.55 * (1 - f)));
+        g.addColorStop(1, alpha(color, 0));
+        ctx.fillStyle = g;
+        ctx.fillRect(c.x - radius, c.y - radius, radius * 2, radius * 2);
+        ctx.globalCompositeOperation = "source-over";
       }
       if (e.type === "strike" && e.age < 0.35) {
         ctx.globalAlpha = 1 - e.age / 0.35;
