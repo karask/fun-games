@@ -86,6 +86,12 @@ function init() {
     renderGameList();
     setupLeaderboardUI();
 
+    // Phones show either the list or the game; leaving a game also stops it.
+    document.getElementById('back-btn').addEventListener('click', () => {
+        document.body.classList.remove('playing');
+        gameFrame.src = 'about:blank';
+    });
+
     // Handle iframe load event for smooth appearance
     gameFrame.addEventListener('load', () => {
         if (gameFrame.src && gameFrame.src !== window.location.href && gameFrame.src !== 'about:blank') {
@@ -126,6 +132,8 @@ function selectGame(game) {
             el.classList.add('active');
         }
     });
+
+    document.body.classList.add('playing');
 
     // Update UI headers
     currentGameTitle.textContent = game.title;

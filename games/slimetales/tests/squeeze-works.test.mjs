@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { levels, TILE } from '../levels.js';
 import { createHarness } from './harness.mjs';
-import { createLevel2Route } from './level-2-route.mjs';
+import { createSqueezeWorksRoute } from './squeeze-works-route.mjs';
 
-const level = levels[1];
+const level = levels.find(candidate => candidate.name === 'The Squeeze Works');
 
 function at(col, row = level.spawnP1.row) {
     return createHarness({ map: level.map, x: col * 32, y: row * 32 - 38 });
@@ -49,9 +49,9 @@ for (const playerNum of [1, 2]) {
         test(`player ${playerNum} can complete the route with takeoffs shifted by ${offset}px`, () => {
             const spawn = playerNum === 1 ? level.spawnP1 : level.spawnP2;
             const game = at(spawn.col, spawn.row);
-            game.run(`levelData = ${JSON.stringify(level)}; currentLevelIndex = 1;
+            game.run(`levelData = ${JSON.stringify(level)}; currentLevelIndex = 3;
                 players = [new Slime(${spawn.col * 32}, ${spawn.row * 32 - 38}, ${playerNum})];`);
-            const route = createLevel2Route(offset), usedMoves = new Set();
+            const route = createSqueezeWorksRoute(offset), usedMoves = new Set();
             const controls = game.player.controls;
             for (let tick = 0; tick < 1500 && game.run('state') === 'PLAYING'; tick++) {
                 const input = route(game.player, tick);

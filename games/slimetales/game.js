@@ -2,20 +2,26 @@
 // SLIME TALES — Main Game Engine
 // ══════════════════════════════════════════════════════════════
 
-import { levels, TILE } from './levels.js?v=squeeze-works-1';
+import { levels, worlds, TILE } from './levels.js';
 import { FixedStepClock } from './physics-clock.mjs';
 import { SlimeBody } from './slime-body.mjs';
+import { fitView, clampAxis } from './viewport.mjs';
+import { TouchControls } from './touch.mjs';
+import { MovingPlatform, CrumbleTiles } from './moving-parts.mjs';
 
 // ═══════════════════════════════════════════════════════════════
 // CONSTANTS
 // ═══════════════════════════════════════════════════════════════
 
-const CANVAS_W = 800;
-const CANVAS_H = 560;
+// Visible world size. resize() changes it to suit the screen.
+let CANVAS_W = 800;
+let CANVAS_H = 560;
+let uiScale = 1;
 const TILE_SIZE = 32;
 
 const GRAVITY = 0.55;
 const JUMP_FORCE = -10.5;
+const BOUNCE_FORCE = -15.8;
 const MOVE_ACCEL = 0.9;
 const FRICTION = 0.78;
 const AIR_FRICTION = 0.84;
@@ -36,36 +42,46 @@ const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
 const canvas = document.getElementById('gameCanvas');
 const ctx = canvas.getContext('2d');
-canvas.width = CANVAS_W;
-canvas.height = CANVAS_H;
 canvas.setAttribute('tabindex', '0');
 
 // Overlay elements
 const menuOverlay = document.getElementById('menu-overlay');
 const levelSelectOverlay = document.getElementById('level-select-overlay');
-const gameOverOverlay = document.getElementById('game-over-overlay');
 const levelCompleteOverlay = document.getElementById('level-complete-overlay');
 const levelGrid = document.getElementById('level-grid');
 const pauseHint = document.getElementById('pause-hint');
+const pauseOverlay = document.getElementById('pause-overlay');
+const pauseButton = document.getElementById('pause-button');
+const touchPads = document.getElementById('touch-pads');
 
 // ═══════════════════════════════════════════════════════════════
 // GAME STATE
 // ═══════════════════════════════════════════════════════════════
 
-let state = 'MENU'; // MENU | LEVEL_SELECT | PLAYING | GAME_OVER | LEVEL_COMPLETE
+let state = 'MENU'; // MENU | LEVEL_SELECT | PLAYING | PAUSED | LEVEL_COMPLETE
 let playerCount = 1;
 let currentLevelIndex = -1;
-let unlockedLevel = parseInt(localStorage.getItem('slimetales_unlocked') || '1');
+let unlockedLevel = 1;
+// Storage can be blocked, e.g. in a private window; play on without it.
+try { unlockedLevel = parseInt(localStorage.getItem('slimetales_unlocked')) || 1; } catch { /* not saved */ }
+unlockedLevel = Math.max(1, Math.min(unlockedLevel, levels.length || 1));
 let players = [];
+let theme = worlds[0].theme;
 let camera = { x: 0, y: 0 };
+let touchControls = null;
 let tileMap = null;
 let levelData = null;
 let particles = [];
 let frameCount = 0;
 let screenShake = 0;
 let shakeX = 0, shakeY = 0;
-let gameOverTimer = 0;
-let levelCompleteTimer = 0;
+let retryTimer = 0;
+let movers = [];
+let crumbles = new CrumbleTiles();
+let checkpoint = -1; // index into levelData.revivalFlags, or -1 for the start
+let levelTime = 0;
+let deaths = 0;
+let toast = { text: '', time: 0 };
 
 // ═══════════════════════════════════════════════════════════════
 // INPUT
@@ -75,6 +91,7 @@ const keys = {};
 const physicsClock = new FixedStepClock();
 
 function clearInput() {
+    touchControls?.clear();
     for (const code of Object.keys(keys)) keys[code] = false;
     for (const player of players) {
         player.jumpHeld = false;
@@ -84,23 +101,37 @@ function clearInput() {
     physicsClock.reset();
 }
 window.addEventListener('blur', clearInput);
-document.addEventListener('visibilitychange', clearInput);
+document.addEventListener('visibilitychange', () => {
+    clearInput();
+    if (document.hidden && state === 'PLAYING') setState('PAUSED');
+});
+
+function pressKey(code) {
+    if (!keys[code]) {
+        for (const player of players) {
+            if (code === player.controls.up) player.jumpPressed = true;
+        }
+    }
+    keys[code] = true;
+}
+
+function releaseKey(code) {
+    keys[code] = false;
+}
 
 window.addEventListener('keydown', (e) => {
     if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {
         e.preventDefault();
     }
-    if (!e.repeat && !keys[e.code]) {
-        for (const player of players) {
-            if (e.code === player.controls.up) player.jumpPressed = true;
-        }
+    if (!e.repeat && (e.code === 'Escape' || e.code === 'KeyP')) {
+        window.togglePause();
+        return;
     }
-    keys[e.code] = true;
+    if (e.repeat) keys[e.code] = true;
+    else pressKey(e.code);
 });
 
-window.addEventListener('keyup', (e) => {
-    keys[e.code] = false;
-});
+window.addEventListener('keyup', (e) => releaseKey(e.code));
 
 canvas.addEventListener('click', () => canvas.focus());
 
@@ -116,7 +147,8 @@ function getTile(col, row) {
 }
 
 function isSolid(col, row) {
-    return getTile(col, row) === TILE.SOLID;
+    const tile = getTile(col, row);
+    return tile === TILE.SOLID || tile === TILE.BOUNCE;
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -144,6 +176,8 @@ class Slime {
         this.wallSide = 0;
         this.wallJumpTime = 0;
         this.gripping = false;
+        this.bouncing = false; // letting go of jump must not cut a mushroom's launch short
+        this.ride = null;      // the moving platform underfoot
         this.body = new SlimeBody(this.width, this.height);
 
         // Face animation
@@ -176,6 +210,7 @@ class Slime {
     update() {
         if (!this.alive) return;
 
+        this.followRide();
         this.handleInput();
         this.applyPhysics();
         this.resolveCollisions();
@@ -207,7 +242,8 @@ class Slime {
         else this.coyoteTime = Math.max(0, this.coyoteTime - 1);
         this.jumpBuffer = this.jumpPressed || (wantUp && !this.jumpHeld) ? 7 : Math.max(0, this.jumpBuffer - 1);
         this.jumpPressed = false;
-        if (!wantUp && this.jumpHeld && this.vy < -4) this.vy *= 0.5;
+        if (this.vy >= 0) this.bouncing = false;
+        if (!wantUp && this.jumpHeld && this.vy < -4 && !this.bouncing) this.vy *= 0.5;
         this.jumpHeld = Boolean(wantUp);
 
         if (this.jumpBuffer > 0 && (this.coyoteTime > 0 || (this.gripping && !wantDown))) {
@@ -220,6 +256,7 @@ class Slime {
             this.gripping = false;
             this.vy = wantUp ? JUMP_FORCE : JUMP_FORCE * 0.65;
             this.grounded = false;
+            this.ride = null;
             this.coyoteTime = 0;
             this.jumpBuffer = 0;
 
@@ -260,6 +297,33 @@ class Slime {
         if (this.shapeFits(this.width, height)) { this.height = height; this.y = bottom - height; }
         if (this.shapeFits(width, this.height)) { this.width = width; this.x = center - width / 2; }
         this.shrunk = squeeze || this.height < SLIME_H - 0.1 || this.width < SLIME_W - 0.1;
+    }
+
+    // Travel with the platform before moving, so standing still stays put.
+    followRide() {
+        const m = this.ride;
+        this.ride = null;
+        if (!m) return;
+        const x = this.x;
+        this.x += m.dx;
+        this.y = m.y - this.height;
+        if (!this.shapeFits(this.width, this.height)) this.x = x;
+    }
+
+    landOnMovers() {
+        if (this.vy < 0) return;
+        for (const m of movers) {
+            if (this.x + this.width <= m.x || this.x >= m.x + m.width) continue;
+            const bottom = this.y + this.height;
+            // Compare with where both were a moment ago: only the top is firm.
+            if (bottom < m.y || bottom - this.vy > m.y - m.dy + 2) continue;
+            if (this.vy > 3) this.body.impact(this.vy);
+            this.y = m.y - this.height;
+            this.vy = 0;
+            this.grounded = true;
+            this.ride = m;
+            return;
+        }
     }
 
     applyPhysics() {
@@ -309,6 +373,7 @@ class Slime {
         // Move Y then resolve
         this.y += this.vy;
         this._resolveY();
+        this.landOnMovers();
 
         // Level bounds
         if (this.x < 0) { this.x = 0; this.vx = 0; }
@@ -352,11 +417,18 @@ class Slime {
         const r1 = Math.floor(this.y / TILE_SIZE);
         const r2 = Math.floor((this.y + this.height - 0.01) / TILE_SIZE);
 
+        // Mushrooms first, so rock beside one cannot swallow the launch.
+        if (this.vy > 0 && !keys[this.controls.down] && this.y - this.vy + this.height <= r2 * TILE_SIZE + 2) {
+            for (let c = c1; c <= c2; c++) {
+                if (getTile(c, r2) === TILE.BOUNCE && this.standsMostlyOn(r2)) { this.bounce(r2); return; }
+            }
+        }
+
         for (let r = r1; r <= r2; r++) {
             for (let c = c1; c <= c2; c++) {
                 const tile = getTile(c, r);
 
-                if (tile === TILE.SOLID) {
+                if (tile === TILE.SOLID || tile === TILE.BOUNCE) {
                     if (this.vy > 0) {
                         // Landing: squash effect
                         if (this.vy > 3) {
@@ -371,7 +443,7 @@ class Slime {
                         this.y = (r + 1) * TILE_SIZE;
                         this.vy = 0;
                     }
-                } else if (tile === TILE.PLATFORM) {
+                } else if (tile === TILE.PLATFORM || (tile === TILE.CRUMBLE && !crumbles.isGone(c, r))) {
                     if (this.vy > 0) {
                         const prevBottom = (this.y - this.vy) + this.height;
                         const tileTop = r * TILE_SIZE;
@@ -380,11 +452,27 @@ class Slime {
                             this.y = tileTop - this.height;
                             this.vy = 0;
                             this.grounded = true;
+                            crumbles.stepOn(c, r, c1, c2, getTile);
                         }
                     }
                 }
             }
         }
+    }
+
+    // A slime half on a mushroom and half on rock follows its middle.
+    standsMostlyOn(row) {
+        return getTile(Math.floor(this.centerX / TILE_SIZE), row) === TILE.BOUNCE ||
+            !isSolid(Math.floor(this.centerX / TILE_SIZE), row);
+    }
+
+    bounce(row) {
+        this.y = row * TILE_SIZE - this.height;
+        this.vy = BOUNCE_FORCE;
+        this.bouncing = true;
+        this.coyoteTime = this.jumpBuffer = 0;
+        this.body.impact(12);
+        spawnLandParticles(this.centerX, this.bottom, '#ffd36b');
     }
 
     // ── Hazard Check ─────────────────────────────────────────
@@ -413,6 +501,7 @@ class Slime {
     pop() {
         if (!this.alive) return;
         this.alive = false;
+        deaths++;
         spawnDeathParticles(this.centerX, this.centerY, this.colorBase);
         screenShake = 18;
     }
@@ -430,7 +519,8 @@ class Slime {
         this.jumpHeld = Boolean(keys[this.controls.up]);
         this.jumpPressed = false;
         this.jumpBuffer = this.coyoteTime = this.wallJumpTime = this.wallSide = 0;
-        this.gripping = false;
+        this.gripping = this.bouncing = false;
+        this.ride = null;
         this.body = new SlimeBody(this.width, this.height);
         spawnReviveParticles(this.centerX, this.centerY);
     }
@@ -620,7 +710,7 @@ function spawnLandParticles(x, y, color) {
     }
 }
 
-function spawnReviveParticles(x, y) {
+function spawnReviveParticles(x, y, color = '#ff4444') {
     for (let i = 0; i < 22; i++) {
         const angle = Math.random() * Math.PI * 2;
         const speed = 1 + Math.random() * 4;
@@ -629,7 +719,7 @@ function spawnReviveParticles(x, y) {
             Math.cos(angle) * speed,
             Math.sin(angle) * speed - 2,
             2 + Math.random() * 3.5,
-            '#ff4444', 1,
+            color, 1,
             0.012, 0.06
         );
     }
@@ -667,17 +757,17 @@ function drawParticles() {
 function drawBackground() {
     // Sky gradient
     const grad = ctx.createLinearGradient(0, 0, 0, CANVAS_H);
-    grad.addColorStop(0, '#080818');
-    grad.addColorStop(0.4, '#0c0c24');
-    grad.addColorStop(1, '#140a28');
+    grad.addColorStop(0, theme.sky[0]);
+    grad.addColorStop(0.4, theme.sky[1]);
+    grad.addColorStop(1, theme.sky[2]);
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
 
     // Distant stars / particles
     ctx.fillStyle = 'rgba(255, 255, 255, 0.06)';
     for (let i = 0; i < 35; i++) {
-        const sx = ((i * 97 + 13) % CANVAS_W);
-        const sy = ((i * 61 + 7) % (CANVAS_H * 0.7));
+        const sx = ((i * 97 + 13) % 800) / 800 * CANVAS_W;
+        const sy = ((i * 61 + 7) % 392) / 560 * CANVAS_H;
         const pulse = Math.sin(frameCount * 0.015 + i * 0.8) * 0.4 + 0.6;
         ctx.globalAlpha = 0.02 + pulse * 0.06;
         ctx.beginPath();
@@ -687,17 +777,18 @@ function drawBackground() {
     ctx.globalAlpha = 1;
 
     // Parallax cave layer 1 (distant)
-    drawParallaxLayer(0.06, 'rgba(18, 14, 38, 0.8)', 10, 180, 90);
+    // Faint, so distant rock is never mistaken for thorns.
+    drawParallaxLayer(0.06, 'rgba(0, 0, 0, 0.13)', 180, 90);
 
     // Parallax cave layer 2 (mid)
-    drawParallaxLayer(0.15, 'rgba(22, 16, 42, 0.5)', 7, 260, 55);
+    drawParallaxLayer(0.15, 'rgba(0, 0, 0, 0.09)', 260, 55);
 }
 
-function drawParallaxLayer(factor, color, count, spacing, baseH) {
+function drawParallaxLayer(factor, color, spacing, baseH) {
     const offset = camera.x * factor;
     ctx.fillStyle = color;
 
-    for (let i = -1; i < count + 2; i++) {
+    for (let i = -1; i * spacing < CANVAS_W + spacing; i++) {
         const bx = i * spacing - (offset % spacing);
         const h = baseH + Math.sin(i * 2.1 + 0.7) * baseH * 0.5;
 
@@ -725,18 +816,25 @@ function drawParallaxLayer(factor, color, count, spacing, baseH) {
 // ═══════════════════════════════════════════════════════════════
 
 function drawTiles() {
-    const startCol = Math.max(0, Math.floor(camera.x / TILE_SIZE) - 1);
-    const endCol = Math.min(tileMap[0].length - 1, Math.ceil((camera.x + CANVAS_W) / TILE_SIZE) + 1);
-    const startRow = Math.max(0, Math.floor(camera.y / TILE_SIZE) - 1);
+    const startCol = Math.floor(camera.x / TILE_SIZE) - 1;
+    const endCol = Math.ceil((camera.x + CANVAS_W) / TILE_SIZE) + 1;
+    // Past the map's top and sides, solid rock continues; everything else is sky.
+    const startRow = Math.floor(camera.y / TILE_SIZE) - 1;
     const endRow = Math.min(tileMap.length - 1, Math.ceil((camera.y + CANVAS_H) / TILE_SIZE) + 1);
 
     for (let r = startRow; r <= endRow; r++) {
         for (let c = startCol; c <= endCol; c++) {
-            const tile = tileMap[r][c];
+            const tile = tileForDrawing(c, r);
             if (tile === TILE.AIR) continue;
             drawTile(c, r, tile);
         }
     }
+}
+
+function tileForDrawing(c, r) {
+    const col = Math.max(0, Math.min(c, tileMap[0].length - 1));
+    if (r >= 0 && col === c) return getTile(c, r);
+    return isSolid(col, Math.max(0, r)) ? TILE.SOLID : TILE.AIR;
 }
 
 function drawTile(c, r, type) {
@@ -745,28 +843,29 @@ function drawTile(c, r, type) {
 
     switch (type) {
         case TILE.SOLID: {
-            const isTop = getTile(c, r - 1) !== TILE.SOLID;
-            const isLeft = getTile(c - 1, r) !== TILE.SOLID;
-            const isRight = getTile(c + 1, r) !== TILE.SOLID;
+            const isTop = tileForDrawing(c, r - 1) !== TILE.SOLID;
+            const isLeft = tileForDrawing(c - 1, r) !== TILE.SOLID;
+            const isRight = tileForDrawing(c + 1, r) !== TILE.SOLID;
 
             // Base
-            ctx.fillStyle = isTop ? '#353550' : '#282840';
-            ctx.fillRect(x, y, TILE_SIZE, TILE_SIZE);
+            // A slight overlap hides hairline seams when the view is scaled.
+            ctx.fillStyle = isTop ? theme.rockTop : theme.rock;
+            ctx.fillRect(x, y, TILE_SIZE + (isRight ? 0 : 0.6), TILE_SIZE);
 
             // Edges
-            ctx.fillStyle = isTop ? '#454568' : '#323250';
+            ctx.fillStyle = isTop ? theme.edgeTop : theme.edge;
             ctx.fillRect(x, y, TILE_SIZE, 2);
             if (isLeft) ctx.fillRect(x, y, 2, TILE_SIZE);
 
-            ctx.fillStyle = '#1a1a30';
+            ctx.fillStyle = theme.seam;
             ctx.fillRect(x, y + TILE_SIZE - 1, TILE_SIZE, 1);
             if (isRight) ctx.fillRect(x + TILE_SIZE - 1, y, 1, TILE_SIZE);
 
             // Surface moss / grass
             if (isTop) {
-                ctx.fillStyle = '#2a7a2a';
+                ctx.fillStyle = theme.moss;
                 ctx.fillRect(x, y, TILE_SIZE, 3);
-                ctx.fillStyle = '#3a9a3a';
+                ctx.fillStyle = theme.mossLight;
                 const seed = c * 7 + r * 13;
                 if (seed % 5 < 2) ctx.fillRect(x + (seed % 7) * 4, y, 6, 2);
                 if (seed % 3 < 1) ctx.fillRect(x + ((seed + 3) % 8) * 4, y + 1, 4, 2);
@@ -853,6 +952,56 @@ function drawTile(c, r, type) {
             break;
         }
 
+        case TILE.BOUNCE: {
+            // A springy mushroom cap, continuous across neighbouring tiles.
+            const first = getTile(c - 1, r) !== TILE.BOUNCE, last = getTile(c + 1, r) !== TILE.BOUNCE;
+            ctx.fillStyle = '#d8c7a6';
+            ctx.fillRect(x + (first ? 9 : 0), y + 12, TILE_SIZE - (first ? 9 : 0) - (last ? 9 : 0), TILE_SIZE - 12);
+            const dip = Math.sin(frameCount * 0.06 + c) * 0.8;
+            ctx.fillStyle = '#e8503f';
+            ctx.beginPath();
+            ctx.moveTo(x, y + 16);
+            if (first) ctx.quadraticCurveTo(x, y + dip, x + 14, y + dip); else ctx.lineTo(x, y + dip);
+            ctx.lineTo(x + (last ? TILE_SIZE - 14 : TILE_SIZE), y + dip);
+            if (last) ctx.quadraticCurveTo(x + TILE_SIZE, y + dip, x + TILE_SIZE, y + 16); else ctx.lineTo(x + TILE_SIZE, y + 16);
+            ctx.closePath();
+            ctx.fill();
+            ctx.fillStyle = '#ffe9c9';
+            ctx.beginPath();
+            ctx.ellipse(x + 11, y + 6, 4, 3, 0, 0, Math.PI * 2);
+            ctx.ellipse(x + 23, y + 10, 3, 2.2, 0, 0, Math.PI * 2);
+            ctx.fill();
+            break;
+        }
+
+        case TILE.CRUMBLE: {
+            const { gone, shake } = crumbles.look(c, r);
+            if (gone) {
+                // A faint outline shows where it will grow back.
+                ctx.strokeStyle = 'rgba(150, 230, 255, 0.2)';
+                ctx.lineWidth = 1;
+                ctx.strokeRect(x + 2, y + 1, TILE_SIZE - 4, 10);
+                break;
+            }
+            const jx = shake ? Math.sin(frameCount * 1.7 + c) * 1.8 : 0;
+            ctx.fillStyle = shake ? '#e6fbff' : '#8fdcf2';
+            ctx.beginPath();
+            ctx.moveTo(x + jx, y);
+            ctx.lineTo(x + TILE_SIZE + jx, y);
+            ctx.lineTo(x + 25 + jx, y + 11);
+            ctx.lineTo(x + 17 + jx, y + 8);
+            ctx.lineTo(x + 9 + jx, y + 14);
+            ctx.closePath();
+            ctx.fill();
+            ctx.strokeStyle = '#2f7f9c';
+            ctx.lineWidth = 1.3;
+            ctx.beginPath();
+            ctx.moveTo(x + 8 + jx, y); ctx.lineTo(x + 13 + jx, y + 5); ctx.lineTo(x + 10 + jx, y + 11);
+            ctx.moveTo(x + 24 + jx, y); ctx.lineTo(x + 20 + jx, y + 6);
+            ctx.stroke();
+            break;
+        }
+
         case TILE.PLATFORM: {
             // Semi-transparent platform
             ctx.fillStyle = 'rgba(120, 140, 200, 0.55)';
@@ -879,16 +1028,42 @@ function drawTile(c, r, type) {
 }
 
 // ═══════════════════════════════════════════════════════════════
-// RENDERING — FLAGS
+// RENDERING — MOVING PLATFORMS AND FLAGS
 // ═══════════════════════════════════════════════════════════════
+
+function drawMovers() {
+    for (const m of movers) {
+        const x = m.x - camera.x, y = m.y - camera.y;
+        if (x > CANVAS_W + 20 || x + m.width < -20) continue;
+        // The dotted track shows where it goes.
+        ctx.strokeStyle = 'rgba(255, 220, 130, 0.28)';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([2, 8]);
+        ctx.beginPath();
+        ctx.moveTo(m.baseX + m.width / 2 - camera.x, m.baseY + 7 - camera.y);
+        ctx.lineTo(m.baseX + m.rangeX + m.width / 2 - camera.x, m.baseY + m.rangeY + 7 - camera.y);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = '#6b5a35';
+        roundRect(ctx, x, y, m.width, 14, 5);
+        ctx.fill();
+        ctx.fillStyle = '#e9b949';
+        roundRect(ctx, x, y, m.width, 7, 3);
+        ctx.fill();
+        ctx.fillStyle = '#3d3220';
+        for (const bx of [8, m.width - 8]) {
+            ctx.beginPath(); ctx.arc(x + bx, y + 9, 2, 0, Math.PI * 2); ctx.fill();
+        }
+    }
+}
 
 function drawFlags() {
     if (!levelData) return;
 
-    // Revival flags (red)
-    for (const rf of levelData.revivalFlags) {
-        drawFlag(rf.col * TILE_SIZE, rf.row * TILE_SIZE, '#ee3333', false);
-    }
+    // Checkpoints: red until touched, then gold
+    levelData.revivalFlags.forEach((rf, i) => {
+        drawFlag(rf.col * TILE_SIZE, rf.row * TILE_SIZE, i <= checkpoint ? '#ffb52e' : '#c23a4a', false);
+    });
 
     // End flag (green)
     drawFlag(levelData.endFlag.col * TILE_SIZE, levelData.endFlag.row * TILE_SIZE, '#33cc33', true);
@@ -962,7 +1137,7 @@ function drawHints() {
     if (!levelData || !levelData.hints) return;
 
     for (const hint of levelData.hints) {
-        const text = hint.text.replace(/Shrink/gi, 'Squeeze');
+        const text = hint.text;
         const hintPixelX = hint.col * TILE_SIZE + TILE_SIZE / 2;
         const hintPixelY = (hint.row ?? 11) * TILE_SIZE;
 
@@ -978,7 +1153,13 @@ function drawHints() {
         if (nearestDist > maxDist) continue;
 
         const alpha = Math.pow(1 - nearestDist / maxDist, 1.5);
-        const sx = hintPixelX - camera.x;
+        ctx.save();
+        ctx.font = `${12 * uiScale}px Orbitron, sans-serif`;
+        const tw = ctx.measureText(text).width + 20 * uiScale;
+        const half = tw / 2 + 6;
+        // Keep the whole hint on screen when the view is narrow.
+        const sx = Math.max(half, Math.min(hintPixelX - camera.x, CANVAS_W - half));
+        const boxH = 26 * uiScale;
         let sy = hintPixelY - camera.y;
         for (const player of players) {
             if (player.alive && Math.abs(player.centerX - hintPixelX) < 110 &&
@@ -988,20 +1169,15 @@ function drawHints() {
         }
         const bob = Math.sin(frameCount * 0.04 + hint.col) * 4;
 
-        ctx.save();
         ctx.globalAlpha = alpha * 0.9;
-
-        // Measure text
-        ctx.font = '12px Orbitron, sans-serif';
-        const tw = ctx.measureText(text).width + 20;
 
         // Background pill
         ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
-        roundRect(ctx, sx - tw / 2, sy - 14 + bob, tw, 26, 8);
+        roundRect(ctx, sx - tw / 2, sy - boxH / 2 + bob, tw, boxH, 8);
         ctx.fill();
         ctx.strokeStyle = 'rgba(255, 0, 255, 0.25)';
         ctx.lineWidth = 1;
-        roundRect(ctx, sx - tw / 2, sy - 14 + bob, tw, 26, 8);
+        roundRect(ctx, sx - tw / 2, sy - boxH / 2 + bob, tw, boxH, 8);
         ctx.stroke();
 
         // Text
@@ -1034,6 +1210,7 @@ function roundRect(ctx, x, y, w, h, r) {
 
 function drawHUD() {
     ctx.save();
+    ctx.scale(uiScale, uiScale);
 
     // Level name
     ctx.font = '13px Orbitron, sans-serif';
@@ -1042,11 +1219,26 @@ function drawHUD() {
     ctx.textBaseline = 'top';
     ctx.fillText(`Level ${levelData.id}: ${levelData.name}`, 12, 10);
 
+    if (deaths > 0) {
+        ctx.font = '11px Orbitron, sans-serif';
+        ctx.fillStyle = 'rgba(255,255,255,0.45)';
+        ctx.fillText(`Pops: ${deaths}`, 12, 29);
+    }
+    if (toast.time > 0) {
+        ctx.font = '16px Orbitron, sans-serif';
+        ctx.globalAlpha = Math.min(1, toast.time / 25);
+        ctx.fillStyle = '#ffd77a';
+        ctx.textAlign = 'center';
+        ctx.fillText(toast.text, CANVAS_W / uiScale / 2, 62);
+        ctx.globalAlpha = 1;
+    }
+
     // Player indicators
-    const indicatorStartX = CANVAS_W - 30 - (playerCount - 1) * 55;
+    // Leave the corner free for the pause button.
+    const indicatorStartX = CANVAS_W / uiScale - 78 - (playerCount - 1) * 40;
     for (let i = 0; i < playerCount; i++) {
         const p = players[i];
-        const ix = indicatorStartX + i * 55;
+        const ix = indicatorStartX + i * 40;
         const iy = 16;
 
         // Mini slime blob
@@ -1105,29 +1297,31 @@ function spawnToxicBubbles() {
 // CAMERA
 // ═══════════════════════════════════════════════════════════════
 
+function cameraTarget(centerX, centerY) {
+    return {
+        x: clampAxis(centerX - CANVAS_W / 2, levelData.width * TILE_SIZE, CANVAS_W),
+        y: clampAxis(centerY - CANVAS_H / 2, levelData.height * TILE_SIZE, CANVAS_H, true)
+    };
+}
+
+function snapCamera() {
+    const alive = players.find(p => p.alive) || players[0];
+    if (levelData && alive) camera = cameraTarget(alive.centerX, alive.centerY);
+}
+
 function updateCamera() {
     const alivePlayers = players.filter(p => p.alive);
     if (alivePlayers.length === 0) return;
 
-    let targetX, targetY;
-    if (alivePlayers.length === 1) {
-        targetX = alivePlayers[0].centerX - CANVAS_W / 2;
-        targetY = alivePlayers[0].centerY - CANVAS_H / 2;
-    } else {
-        const midX = (alivePlayers[0].centerX + alivePlayers[1].centerX) / 2;
-        const midY = (alivePlayers[0].centerY + alivePlayers[1].centerY) / 2;
-        targetX = midX - CANVAS_W / 2;
-        targetY = midY - CANVAS_H / 2;
-    }
+    const first = alivePlayers[0], last = alivePlayers[alivePlayers.length - 1];
+    // A narrow screen looks ahead of a lone slime so hazards appear in time.
+    const lookAhead = alivePlayers.length === 1 && CANVAS_W < 600 ? first.facing * 70 : 0;
+    // On a sideways phone the buttons cover the bottom corners, so aim lower.
+    const lookDown = CANVAS_H < 500 ? 56 : 0;
+    const target = cameraTarget((first.centerX + last.centerX) / 2 + lookAhead, (first.centerY + last.centerY) / 2 + lookDown);
 
-    // Clamp to level bounds
-    const maxX = levelData.width * TILE_SIZE - CANVAS_W;
-    const maxY = levelData.height * TILE_SIZE - CANVAS_H;
-    targetX = Math.max(0, Math.min(targetX, maxX));
-    targetY = Math.max(0, Math.min(targetY, maxY));
-
-    camera.x += (targetX - camera.x) * 0.08;
-    camera.y += (targetY - camera.y) * 0.08;
+    camera.x += (target.x - camera.x) * 0.08;
+    camera.y += (target.y - camera.y) * 0.08;
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -1150,41 +1344,49 @@ function checkWinCondition() {
     }
 }
 
+// Touching a flag saves it as the place to return to. With two players it
+// also brings back a popped partner.
 function checkRevivalFlags() {
-    if (playerCount < 2 || !levelData) return;
-
-    const deadPlayer = players.find(p => !p.alive);
-    const alivePlayer = players.find(p => p.alive);
-    if (!deadPlayer || !alivePlayer) return;
-
-    for (const rf of levelData.revivalFlags) {
-        const rfx = rf.col * TILE_SIZE;
-        const rfy = rf.row * TILE_SIZE;
-        const dx = Math.abs(alivePlayer.centerX - rfx - 16);
-        const dy = Math.abs(alivePlayer.bottom - rfy);
-
-        if (dx < 28 && dy < 36) {
-            deadPlayer.respawn(rfx, rfy - SLIME_H);
-            break;
+    if (!levelData) return;
+    levelData.revivalFlags.forEach((rf, i) => {
+        const flagX = rf.col * TILE_SIZE, flagY = rf.row * TILE_SIZE;
+        const touching = players.find(p => p.alive &&
+            Math.abs(p.centerX - flagX - 16) < 28 && Math.abs(p.bottom - flagY) < 36);
+        if (!touching) return;
+        if (i > checkpoint) {
+            checkpoint = i;
+            toast = { text: 'Checkpoint!', time: 80 };
+            spawnReviveParticles(flagX + 16, flagY - 30, '#ffd36b');
         }
-    }
+        const popped = players.find(p => !p.alive);
+        if (popped && playerCount > 1) popped.respawn(flagX, flagY - SLIME_H);
+    });
 }
 
-function checkGameOver() {
-    const anyAlive = players.some(p => p.alive);
-    if (!anyAlive) {
-        gameOverTimer++;
-        if (gameOverTimer > 50) {
-            setState('GAME_OVER');
-        }
-    }
+// When nobody is left, return to the last flag straight away.
+function checkRetry() {
+    if (players.some(p => p.alive)) { retryTimer = 0; return; }
+    if (++retryTimer < 34) return;
+    retryTimer = 0;
+    placePlayers();
+}
+
+function placePlayers() {
+    const flag = levelData.revivalFlags[checkpoint];
+    crumbles.reset();
+    players.forEach((player, i) => {
+        const spot = flag || (i === 0 ? levelData.spawnP1 : levelData.spawnP2);
+        player.respawn(spot.col * TILE_SIZE - 2, spot.row * TILE_SIZE - SLIME_H);
+        player.facing = 1;
+    });
+    snapCamera();
 }
 
 function levelComplete() {
-    const nextLevel = currentLevelIndex + 2;
+    const nextLevel = Math.min(currentLevelIndex + 2, levels.length);
     if (nextLevel > unlockedLevel) {
         unlockedLevel = nextLevel;
-        localStorage.setItem('slimetales_unlocked', String(unlockedLevel));
+        try { localStorage.setItem('slimetales_unlocked', String(unlockedLevel)); } catch { /* not saved */ }
     }
     setState('LEVEL_COMPLETE');
 }
@@ -1206,7 +1408,11 @@ function update() {
         shakeY = 0;
     }
 
-    // Update players
+    // The world moves first, then the players react to it.
+    levelTime++;
+    if (toast.time > 0) toast.time--;
+    for (const m of movers) m.step(levelTime);
+    crumbles.step();
     for (const p of players) p.update();
 
     // Particles
@@ -1219,7 +1425,7 @@ function update() {
     // Game checks
     checkWinCondition();
     checkRevivalFlags();
-    checkGameOver();
+    checkRetry();
 }
 
 function render() {
@@ -1230,6 +1436,7 @@ function render() {
 
     drawBackground();
     drawTiles();
+    drawMovers();
     drawFlags();
     drawParticles();
     for (const p of players) p.draw();
@@ -1244,7 +1451,7 @@ function gameLoop(timestamp) {
         if (state === 'PLAYING') update();
         else frameCount++;
     });
-    if (state === 'PLAYING') {
+    if (state === 'PLAYING' || state === 'PAUSED') {
         render();
     } else {
         // Animate background behind overlays
@@ -1319,8 +1526,9 @@ function setState(newState) {
     // Hide all overlays
     menuOverlay.classList.add('hidden');
     levelSelectOverlay.classList.add('hidden');
-    gameOverOverlay.classList.add('hidden');
     levelCompleteOverlay.classList.add('hidden');
+    pauseOverlay.classList.add('hidden');
+    pauseButton.classList.add('hidden');
     if (pauseHint) pauseHint.classList.add('hidden');
 
     switch (newState) {
@@ -1335,14 +1543,18 @@ function setState(newState) {
 
         case 'PLAYING':
             if (pauseHint) pauseHint.classList.remove('hidden');
+            pauseButton.classList.remove('hidden');
             canvas.focus();
             break;
 
-        case 'GAME_OVER':
-            gameOverOverlay.classList.remove('hidden');
+        case 'PAUSED':
+            pauseOverlay.classList.remove('hidden');
             break;
 
         case 'LEVEL_COMPLETE':
+            document.getElementById('complete-subtitle').textContent = currentLevelIndex === levels.length - 1
+                ? 'You finished every level. You are the Slime Master!'
+                : deaths === 0 ? 'Not a single pop. Perfect!' : `Popped ${deaths} time${deaths === 1 ? '' : 's'}`;
             levelCompleteOverlay.classList.remove('hidden');
             break;
     }
@@ -1351,26 +1563,29 @@ function setState(newState) {
 function buildLevelSelect() {
     levelGrid.innerHTML = '';
 
-    for (let i = 0; i < 30; i++) {
-        const btn = document.createElement('button');
-        btn.className = 'level-btn';
-
-        if (i < unlockedLevel) {
-            btn.classList.add('unlocked');
-            btn.textContent = i + 1;
-            const idx = i;
-            btn.onclick = () => window.selectLevel(idx);
-
-            if (i === unlockedLevel - 1) {
-                btn.classList.add('latest');
-            }
-        } else {
-            btn.classList.add('locked');
-            btn.innerHTML = `<span class="level-num">${i + 1}</span><span class="lock-icon">🔒</span>`;
-        }
-
-        levelGrid.appendChild(btn);
-    }
+    worlds.forEach((world, w) => {
+        const section = document.createElement('div');
+        section.className = 'world';
+        section.style.setProperty('--world', world.color);
+        const title = document.createElement('h3');
+        title.textContent = world.name;
+        const row = document.createElement('div');
+        row.className = 'world-levels';
+        levels.forEach((level, i) => {
+            if (level.world !== w) return;
+            const open = i < unlockedLevel;
+            const btn = document.createElement('button');
+            btn.className = `level-btn ${open ? 'unlocked' : 'locked'}`;
+            btn.textContent = open ? i + 1 : '🔒';
+            btn.setAttribute('aria-label', `Level ${i + 1}: ${open ? level.name : 'locked'}`);
+            btn.disabled = !open;
+            if (open) btn.onclick = () => window.selectLevel(i);
+            if (i === unlockedLevel - 1) btn.classList.add('latest');
+            row.appendChild(btn);
+        });
+        section.append(title, row);
+        levelGrid.appendChild(section);
+    });
 }
 
 function startLevel(index) {
@@ -1378,16 +1593,16 @@ function startLevel(index) {
     levelData = levels[index];
     tileMap = levelData.map;
 
-    if (!tileMap) {
-        alert('This level is not available yet!');
-        setState('LEVEL_SELECT');
-        return;
-    }
-
     particles = [];
     screenShake = 0;
-    gameOverTimer = 0;
-    levelCompleteTimer = 0;
+    retryTimer = 0;
+    checkpoint = -1;
+    levelTime = 0;
+    deaths = 0;
+    toast = { text: '', time: 0 };
+    movers = (levelData.movers || []).map(m => new MovingPlatform(m, TILE_SIZE));
+    crumbles.reset();
+    theme = worlds[levelData.world].theme;
 
     // Create players
     players = [];
@@ -1402,8 +1617,8 @@ function startLevel(index) {
     }
 
     // Initial camera position
-    camera.x = Math.max(0, Math.min(players[0].centerX - CANVAS_W / 2, levelData.width * TILE_SIZE - CANVAS_W));
-    camera.y = Math.max(0, Math.min(players[0].centerY - CANVAS_H / 2, levelData.height * TILE_SIZE - CANVAS_H));
+    resize();
+    snapCamera();
 
     setState('PLAYING');
 }
@@ -1414,6 +1629,7 @@ function startLevel(index) {
 
 window.selectPlayers = (count) => {
     playerCount = count;
+    document.body.classList.toggle('two-players', count > 1);
     setState('LEVEL_SELECT');
 };
 
@@ -1427,11 +1643,16 @@ window.restartLevel = () => {
 
 window.nextLevel = () => {
     const next = currentLevelIndex + 1;
-    if (next < 30 && levels[next].map) {
+    if (next < levels.length) {
         startLevel(next);
     } else {
         setState('LEVEL_SELECT');
     }
+};
+
+window.togglePause = () => {
+    if (state === 'PLAYING') setState('PAUSED');
+    else if (state === 'PAUSED') setState('PLAYING');
 };
 
 window.goToMenu = () => {
@@ -1446,7 +1667,33 @@ window.goToLevelSelect = () => {
 // INITIALIZATION
 // ═══════════════════════════════════════════════════════════════
 
+// Match the drawing surface to its size on screen, at the device's sharpness.
+function resize() {
+    const width = canvas.clientWidth || 800, height = canvas.clientHeight || 560;
+    const ratio = Math.min(2, window.devicePixelRatio || 1);
+    const view = fitView(width, height, playerCount);
+    canvas.width = Math.round(width * ratio);
+    canvas.height = Math.round(height * ratio);
+    ctx.setTransform(view.scale * ratio, 0, 0, view.scale * ratio, 0, 0);
+    if (view.width === CANVAS_W && view.height === CANVAS_H) return;
+    CANVAS_W = view.width;
+    CANVAS_H = view.height;
+    uiScale = view.ui;
+    snapCamera();
+}
+
+function setTouchMode(on) {
+    document.body.classList.toggle('touch', on);
+}
+
 function init() {
+    touchControls = new TouchControls(touchPads, { press: pressKey, release: releaseKey });
+    setTouchMode(window.matchMedia('(pointer: coarse)').matches);
+    // Follow whichever input is actually being used, e.g. a tablet keyboard.
+    window.addEventListener('pointerdown', e => { if (e.pointerType === 'touch') setTouchMode(true); }, true);
+    window.addEventListener('keydown', e => { if (/^(Arrow|Key[WASD]$)/.test(e.code)) setTouchMode(false); });
+    new ResizeObserver(resize).observe(canvas);
+    resize();
     setState('MENU');
     requestAnimationFrame(gameLoop);
 }

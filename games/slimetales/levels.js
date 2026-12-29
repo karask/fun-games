@@ -1,91 +1,37 @@
 // ══════════════════════════════════════════════════════════════
-// SLIME TALES — Level Data
+// SLIME TALES — Level Data: five worlds of four levels
 // ══════════════════════════════════════════════════════════════
+//
+// Each world introduces one idea somewhere safe, then builds on it. See
+// LEVELS.md for the intent of every level and tests/levels.test.mjs for the
+// checks that each one can be finished with room for error.
 
 import { TILE } from './tiles.js';
+import { mossyHollow } from './levels/1-mossy-hollow.mjs';
+import { mushroomCaves } from './levels/2-mushroom-caves.mjs';
+import { toxicWorks } from './levels/3-toxic-works.mjs';
+import { crystalCavern } from './levels/4-crystal-cavern.mjs';
+import { shadowKeep } from './levels/5-shadow-keep.mjs';
 
-// Re-export TILE so game.js can still import from levels.js
 export { TILE };
 
-// ── Helpers ──────────────────────────────────────────────────
-
-function createMap(w, h) {
-    return Array.from({ length: h }, () => new Array(w).fill(TILE.AIR));
-}
-
-function fill(map, x1, y1, x2, y2, tile) {
-    for (let y = y1; y <= y2; y++)
-        for (let x = x1; x <= x2; x++)
-            if (y >= 0 && y < map.length && x >= 0 && x < map[0].length)
-                map[y][x] = tile;
-}
-
-function set(map, x, y, tile) {
-    if (y >= 0 && y < map.length && x >= 0 && x < map[0].length)
-        map[y][x] = tile;
-}
-
-// ── Level 1: "First Steps" ──────────────────────────────────
-
-function buildLevel1() {
-    const W = 100, H = 18;
-    const m = createMap(W, H);
-
-    fill(m, 0, 14, W - 1, 17, TILE.SOLID);
-    fill(m, 15, 14, 17, 15, TILE.AIR);
-    fill(m, 23, 11, 26, 11, TILE.PLATFORM);
-    set(m, 32, 13, TILE.SPIKE_UP);
-    set(m, 35, 13, TILE.SPIKE_UP);
-    set(m, 37, 13, TILE.SPIKE_UP);
-    fill(m, 31, 10, 36, 10, TILE.PLATFORM);
-    fill(m, 41, 14, 45, 15, TILE.AIR);
-    fill(m, 41, 16, 45, 16, TILE.TOXIC);
-    fill(m, 55, 11, 58, 11, TILE.PLATFORM);
-    fill(m, 64, 3, 70, 12, TILE.SOLID);
-    fill(m, 75, 14, 76, 15, TILE.AIR);
-    set(m, 79, 13, TILE.SPIKE_UP);
-    fill(m, 82, 14, 83, 15, TILE.AIR);
-    fill(m, 82, 16, 83, 16, TILE.TOXIC);
-    fill(m, 88, 11, 90, 11, TILE.PLATFORM);
-
-    return m;
-}
-
-// ── Import all level packs ──────────────────────────────────
-
-import { earlyLevels } from './levels_2_8.js?v=squeeze-works-1';
-import { midLevels } from './levels_9_16.js';
-import { lateLevels } from './levels_17_23.js';
-import { finalLevels } from './levels_24_30.js';
-
-// ── Combined Level Registry ─────────────────────────────────
-
-export const levels = [
-    {
-        id: 1,
-        name: "First Steps",
-        width: 100,
-        height: 18,
-        spawnP1: { col: 3, row: 14 },
-        spawnP2: { col: 5, row: 14 },
-        endFlag: { col: 93, row: 14 },
-        revivalFlags: [
-            { col: 25, row: 14 },
-            { col: 48, row: 14 },
-            { col: 73, row: 14 }
-        ],
-        hints: [
-            { col: 3,  text: "← → to Move" },
-            { col: 12, text: "↑ to Jump!" },
-            { col: 30, text: "Watch the Spikes!" },
-            { col: 39, text: "Don't Fall In!" },
-            { col: 62, text: "Hold ↓ to Shrink!" },
-            { col: 90, text: "Reach the Flag!" }
-        ],
-        map: buildLevel1()
-    },
-    ...earlyLevels,
-    ...midLevels,
-    ...lateLevels,
-    ...finalLevels
+export const worlds = [
+    { name: 'Mossy Hollow', color: '#7ddc7a', levels: mossyHollow, theme: {
+        sky: ['#07131a', '#0b2024', '#12302a'], rock: '#27383a', rockTop: '#33494a', edge: '#324649', edgeTop: '#46605f',
+        seam: '#172426', moss: '#3f9a3a', mossLight: '#6cc858' } },
+    { name: 'Mushroom Caves', color: '#ff9f7a', levels: mushroomCaves, theme: {
+        sky: ['#170c1f', '#24122e', '#3a1c36'], rock: '#40293f', rockTop: '#553651', edge: '#50344e', edgeTop: '#6d4a67',
+        seam: '#291a2b', moss: '#b0603f', mossLight: '#e58c5c' } },
+    { name: 'Toxic Works', color: '#c4e34f', levels: toxicWorks, theme: {
+        sky: ['#0d130b', '#182011', '#263316'], rock: '#3a3d30', rockTop: '#4d5140', edge: '#484c3c', edgeTop: '#666b52',
+        seam: '#23251c', moss: '#a08a2c', mossLight: '#d3b944' } },
+    { name: 'Crystal Cavern', color: '#7fdcff', levels: crystalCavern, theme: {
+        sky: ['#071226', '#0d2140', '#173a5c'], rock: '#27405e', rockTop: '#34557a', edge: '#32506f', edgeTop: '#4f7ba3',
+        seam: '#18293f', moss: '#6fc3e0', mossLight: '#c8f4ff' } },
+    { name: 'Shadow Keep', color: '#d79bff', levels: shadowKeep, theme: {
+        sky: ['#0b0714', '#170d26', '#2b1238'], rock: '#322b45', rockTop: '#443a5c', edge: '#3f3656', edgeTop: '#5d5078',
+        seam: '#1d182b', moss: '#8a3fae', mossLight: '#c274e6' } },
 ];
+
+export const levels = worlds.flatMap((world, w) => world.levels.map(level => ({ ...level, world: w })))
+    .map((level, i) => ({ ...level, id: i + 1 }));

@@ -1,0 +1,148 @@
+// Phone checks with real touch input. Needs Playwright with Chromium:
+//   node games/slimetales/tests/touch.browser.mjs [screenshot folder]
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { readFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const { chromium } = createRequire(import.meta.url)('playwright');
+const root = fileURLToPath(new URL('../../../', import.meta.url));
+const types = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.mjs': 'text/javascript', '.png': 'image/png' };
+const server = createServer(async (req, res) => {
+    let file = path.join(root, path.normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname)));
+    if (file.endsWith(path.sep)) file += 'index.html';
+    try {
+        let body = await readFile(file);
+        // Let the checks read the game's private state.
+        if (file.endsWith(path.join('slimetales', 'game.js'))) body += '\nwindow.__test = { player: i => players[i], state: () => state, view: () => [CANVAS_W, CANVAS_H], camera: () => camera, put(x, y) { players[0].x = x; players[0].y = y; } };';
+        res.writeHead(200, { 'content-type': types[path.extname(file)] || 'application/octet-stream' }).end(body);
+    } catch { res.writeHead(404).end(); }
+});
+await new Promise(done => server.listen(0, '127.0.0.1', done));
+const base = `http://127.0.0.1:${server.address().port}`;
+const shots = process.argv[2];
+const browser = await chromium.launch();
+
+async function open(width, height, url, touch = true) {
+    const context = await browser.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch, deviceScaleFactor: touch ? 2 : 1 });
+    await context.route(/googleapis|gstatic/, route => route.abort());
+    await context.addInitScript(() => localStorage.setItem('slimetales_unlocked', '20'));
+    const page = await context.newPage();
+    page.errors = [];
+    page.on('pageerror', error => page.errors.push(error.message));
+    await page.goto(base + url);
+    await page.waitForTimeout(400);
+    page.cdp = touch && await context.newCDPSession(page);
+    page.shot = name => shots && page.screenshot({ path: path.join(shots, name + '.png') });
+    return page;
+}
+const fingers = (page, ...points) => page.cdp.send('Input.dispatchTouchEvent', {
+    type: points.length ? 'touchMove' : 'touchEnd', touchPoints: points });
+async function down(page, ...points) {
+    await page.cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: points });
+}
+async function center(page, code, id) {
+    const box = await page.locator(`[data-code=${code}]`).boundingBox();
+    assert(box, `${code} is visible`);
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2, id };
+}
+const player = (page, i = 0) => page.evaluate(i => { const p = __test.player(i); return { x: p.x, y: p.y, h: p.height, vx: p.vx, alive: p.alive }; }, i);
+
+try {
+    for (const [name, w, h] of [['portrait', 412, 860], ['landscape', 860, 400], ['small', 360, 640]]) {
+        const page = await open(w, h, '/games/slimetales/');
+        await page.shot(`${name}-menu`);
+        await page.tap('#btn-1p');
+        await page.waitForTimeout(100);
+        await page.shot(`${name}-levels`);
+        const levelButton = await page.locator('.level-btn').nth(19).boundingBox();
+        assert(levelButton.x >= 0 && levelButton.x + levelButton.width <= w, 'level buttons fit');
+        await page.locator('.level-btn').first().tap();
+        await page.waitForTimeout(300);
+        await page.shot(`${name}-play`);
+
+        const canvas = await page.locator('#gameCanvas').boundingBox();
+        const view = await page.evaluate(() => __test.view());
+        assert(Math.abs(canvas.width / canvas.height - view[0] / view[1]) < 0.01, 'picture is not stretched');
+
+        const left = await center(page, 'ArrowLeft', 1), right = await center(page, 'ArrowRight', 1);
+        const up = await center(page, 'ArrowUp', 2), squeeze = await center(page, 'ArrowDown', 2);
+        const start = await player(page);
+        await down(page, right);
+        await page.waitForTimeout(400);
+        const moved = await player(page);
+        assert(moved.x > start.x + 40, 'holding right moves');
+        await down(page, right, up);
+        await page.waitForTimeout(150);
+        const jumped = await player(page);
+        assert(jumped.y < start.y - 40 && jumped.vx > 1, 'jumps while still running');
+        await fingers(page, left);
+        await page.waitForTimeout(250);
+        assert((await player(page)).vx < 0, 'sliding from right to left turns around');
+        await fingers(page);
+        await page.waitForTimeout(700);
+        assert(Math.abs((await player(page)).vx) < 0.1, 'lifting stops');
+        await down(page, squeeze);
+        await page.waitForTimeout(250);
+        assert((await player(page)).h < 25, 'squeeze works');
+        await fingers(page);
+
+        await page.tap('#pause-button');
+        assert.equal(await page.evaluate(() => __test.state()), 'PAUSED');
+        await page.shot(`${name}-pause`);
+        await page.getByText('Resume').tap();
+        assert.equal(await page.evaluate(() => __test.state()), 'PLAYING');
+        assert.deepEqual(page.errors, []);
+        await page.context().close();
+    }
+
+    // Two players on one phone, both moving at once.
+    for (const [name, w, h] of [['two-landscape', 860, 400], ['two-portrait', 412, 860]]) {
+        const page = await open(w, h, '/games/slimetales/');
+        await page.tap('#btn-2p');
+        await page.locator('.level-btn').first().tap();
+        await page.waitForTimeout(200);
+        const before = [await player(page, 0), await player(page, 1)];
+        await down(page, await center(page, 'ArrowRight', 1), await center(page, 'KeyD', 2));
+        await page.waitForTimeout(400);
+        await page.shot(name);
+        for (const i of [0, 1]) assert((await player(page, i)).x > before[i].x + 40, `player ${i + 1} moves`);
+        await fingers(page);
+        await page.context().close();
+    }
+
+    // The keyboard still works on a computer, and Escape pauses.
+    const desk = await open(1280, 800, '/games/slimetales/', false);
+    await desk.shot('desktop-menu');
+    await desk.click('#btn-1p');
+    await desk.locator('.level-btn').first().click();
+    const from = await player(desk);
+    await desk.keyboard.down('ArrowRight');
+    await desk.waitForTimeout(400);
+    await desk.keyboard.up('ArrowRight');
+    assert((await player(desk)).x > from.x + 40, 'keyboard moves');
+    assert(!await desk.locator('#touch-pads').isVisible(), 'no touch buttons on a computer');
+    await desk.shot('desktop-play');
+    await desk.keyboard.press('Escape');
+    assert.equal(await desk.evaluate(() => __test.state()), 'PAUSED');
+    assert.deepEqual(desk.errors, []);
+    await desk.context().close();
+
+    // The hub gives a chosen game the whole phone screen.
+    const hub = await open(412, 860, '/');
+    await hub.shot('hub-list');
+    await hub.locator('.game-card[data-id=slimetales]').tap();
+    await hub.waitForTimeout(900);
+    await hub.shot('hub-game');
+    const frame = await hub.locator('#game-frame').boundingBox();
+    assert(frame.width === 412 && frame.height > 780, 'game fills the phone');
+    await hub.tap('#back-btn');
+    assert(await hub.locator('.game-card').first().isVisible(), 'back returns to the list');
+    await hub.context().close();
+    console.log('touch checks passed');
+} finally {
+    await browser.close();
+    server.close();
+}
