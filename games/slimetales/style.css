@@ -2,7 +2,7 @@
    SLIME TALES — Stylesheet
    ══════════════════════════════════════════════════════════════ */
 
-@import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&display=swap');
 
 * {
     margin: 0;
@@ -17,7 +17,7 @@ body {
     align-items: center;
     min-height: 100vh;
     overflow: hidden;
-    font-family: 'Orbitron', sans-serif;
+    font-family: 'Fredoka', sans-serif;
 }
 
 /* ── Game Container ──────────────────────────────────────────── */
@@ -50,8 +50,8 @@ body {
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    background: rgba(8, 8, 24, 0.88);
-    backdrop-filter: blur(6px);
+    background: rgba(8, 6, 24, 0.62);
+    backdrop-filter: blur(3px);
     z-index: 10;
     transition: opacity 0.35s ease;
 }
@@ -154,7 +154,7 @@ body {
 }
 
 .btn {
-    font-family: 'Orbitron', sans-serif;
+    font-family: 'Fredoka', sans-serif;
     font-size: 14px;
     font-weight: 700;
     letter-spacing: 2px;
@@ -284,7 +284,7 @@ body {
     height: 58px;
     border-radius: 12px;
     border: 2px solid transparent;
-    font-family: 'Orbitron', sans-serif;
+    font-family: 'Fredoka', sans-serif;
     font-size: 16px;
     font-weight: 700;
     cursor: pointer;
@@ -332,7 +332,7 @@ body {
 /* ── Level Complete ──────────────────────────────────────────── */
 
 .complete-overlay {
-    background: rgba(5, 20, 5, 0.88) !important;
+    background: rgba(5, 20, 12, 0.6) !important;
 }
 
 .complete-title {
@@ -430,6 +430,7 @@ body {
     touch-action: manipulation;
 }
 #pause-button.hidden { display: none; }
+#next-level.hidden { display: none; }
 #pause-button span { width: 5px; height: 17px; border-radius: 2px; background: #e4d5ee; }
 #pause-button:hover { background: rgba(255, 255, 255, 0.1); }
 

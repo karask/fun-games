@@ -51,6 +51,20 @@ the springs provide softness. Both players share the same physics.
 `moving-parts.mjs` holds the moving platforms and the crystal that breaks and
 grows back. Mushrooms are ordinary tiles handled by the controller.
 
+## Graphics
+
+Everything in play is drawn by code in `art/`; there are no image files to load.
+
+- `themes.mjs`: the colours and decorations of each world. Start here to change a look.
+- `scenery.mjs`: the distant layers, painted once per world and slid at different speeds.
+- `terrain.mjs`: rock, brick and steel, painted in pieces as the camera reaches them.
+- `props.mjs`: thorns, goo, mushrooms, crystal, platforms and flags.
+- `slime.mjs`: the slimes and their moods.
+- `stage.mjs`: puts it all together for `game.js`. `kit.mjs` has the shared brushes.
+
+Background art stays hazy and dull so that it is never mistaken for a platform or
+a hazard. If a device cannot keep up, the game lowers its drawing resolution.
+
 ## Verification
 
 ```sh

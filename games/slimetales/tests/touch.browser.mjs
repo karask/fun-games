@@ -16,7 +16,7 @@ const server = createServer(async (req, res) => {
     try {
         let body = await readFile(file);
         // Let the checks read the game's private state.
-        if (file.endsWith(path.join('slimetales', 'game.js'))) body += '\nwindow.__test = { player: i => players[i], state: () => state, view: () => [CANVAS_W, CANVAS_H], camera: () => camera, put(x, y) { players[0].x = x; players[0].y = y; } };';
+        if (file.endsWith(path.join('slimetales', 'game.js'))) body += '\nwindow.__test = { player: i => players[i], state: () => state, view: () => [CANVAS_W, CANVAS_H], camera: () => camera, width: () => levelData.width * TILE_SIZE, win: () => levelComplete(), put(x, y) { players[0].x = x; players[0].y = y; } };';
         res.writeHead(200, { 'content-type': types[path.extname(file)] || 'application/octet-stream' }).end(body);
     } catch { res.writeHead(404).end(); }
 });
@@ -125,8 +125,22 @@ try {
     assert((await player(desk)).x > from.x + 40, 'keyboard moves');
     assert(!await desk.locator('#touch-pads').isVisible(), 'no touch buttons on a computer');
     await desk.shot('desktop-play');
+    // Every level draws without errors, from start to finish.
+    for (let level = 0; level < 20; level++) {
+        await desk.evaluate(async level => {
+            selectLevel(level);
+            for (const along of [0.3, 0.7, 1]) {
+                __test.camera().x = along * (__test.width() - 800);
+                await new Promise(requestAnimationFrame);
+                await new Promise(requestAnimationFrame);
+            }
+        }, level);
+        if (level % 4 === 3) await desk.shot(`world-${(level + 1) / 4}`);
+    }
     await desk.keyboard.press('Escape');
     assert.equal(await desk.evaluate(() => __test.state()), 'PAUSED');
+    await desk.evaluate(() => { togglePause(); __test.win(); });
+    await desk.shot('desktop-complete');
     assert.deepEqual(desk.errors, []);
     await desk.context().close();
 
