@@ -266,11 +266,18 @@ body {
 
 #level-grid {
     display: grid;
-    grid-template-columns: repeat(6, 1fr);
-    gap: 10px;
-    max-width: 420px;
+    grid-template-columns: repeat(5, auto);
+    gap: 14px;
     margin: 0 auto 24px;
 }
+.world {
+    padding: 14px;
+    border-radius: 14px;
+    background: color-mix(in srgb, var(--world) 9%, #0d0c1c);
+    border: 1px solid color-mix(in srgb, var(--world) 28%, transparent);
+}
+.world h3 { color: var(--world); font: 700 13px/1.2 system-ui, sans-serif; text-align: center; margin-bottom: 11px; }
+.world-levels { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
 
 .level-btn {
     width: 58px;
@@ -289,16 +296,14 @@ body {
 }
 
 .level-btn.unlocked {
-    background: rgba(255, 0, 255, 0.12);
-    border-color: rgba(255, 0, 255, 0.35);
-    color: #ff77ff;
+    background: color-mix(in srgb, var(--world) 16%, transparent);
+    border-color: color-mix(in srgb, var(--world) 45%, transparent);
+    color: var(--world);
 }
 
 .level-btn.unlocked:hover {
-    background: rgba(255, 0, 255, 0.3);
-    border-color: #ff00ff;
-    transform: scale(1.1);
-    box-shadow: 0 0 15px rgba(255, 0, 255, 0.3);
+    background: color-mix(in srgb, var(--world) 34%, transparent);
+    transform: scale(1.08);
 }
 
 .level-btn.locked {
@@ -310,19 +315,9 @@ body {
     gap: 2px;
 }
 
-.level-btn.locked .level-num {
-    font-size: 11px;
-    opacity: 0.4;
-}
-
-.level-btn.locked .lock-icon {
-    font-size: 12px;
-    opacity: 0.3;
-}
-
 .level-btn.latest {
     animation: pulseGlow 1.8s ease-in-out infinite;
-    border-color: #ff00ff;
+    border-color: #fff;
 }
 
 @keyframes pulseGlow {
@@ -332,34 +327,6 @@ body {
     50% {
         box-shadow: 0 0 22px rgba(255, 0, 255, 0.6);
     }
-}
-
-/* ── Game Over ───────────────────────────────────────────────── */
-
-.gameover-overlay {
-    background: rgba(30, 5, 5, 0.9) !important;
-}
-
-.gameover-title {
-    font-size: 52px;
-    font-weight: 900;
-    letter-spacing: 6px;
-    color: #ff4444;
-    text-shadow: 0 0 30px rgba(255, 50, 50, 0.7);
-    margin-bottom: 10px;
-}
-
-.gameover-subtitle {
-    font-size: 12px;
-    letter-spacing: 3px;
-    color: rgba(200, 150, 150, 0.6);
-    margin-bottom: 28px;
-}
-
-.gameover-buttons {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
 }
 
 /* ── Level Complete ──────────────────────────────────────────── */
@@ -389,11 +356,11 @@ body {
 .complete-subtitle {
     font-size: 12px;
     letter-spacing: 3px;
-    color: rgba(150, 230, 150, 0.6);
+    color: #b9ecb9;
     margin-bottom: 28px;
 }
 
-.complete-buttons {
+.complete-buttons, .pause-buttons {
     display: flex;
     flex-direction: column;
     gap: 12px;
@@ -539,7 +506,11 @@ body.touch {
     #menu-overlay .game-title span::before { content: ' '; }
     #menu-overlay .menu-buttons { flex-direction: row; }
     #menu-overlay .btn { flex: 1; }
-    #level-grid { grid-template-columns: repeat(5, 1fr); }
+    #level-grid { grid-template-columns: 1fr; gap: 9px; margin-bottom: 16px; }
+    .world { padding: 9px 12px; }
+    .world h3 { text-align: left; margin-bottom: 7px; }
+    .world-levels { grid-template-columns: repeat(4, 1fr); }
+    .level-select-title { margin-bottom: 14px; }
     .complete-title { font-size: 28px; text-align: center; }
 }
 @media (max-height: 520px) and (orientation: landscape) {
@@ -552,10 +523,11 @@ body.touch {
     .menu-art img { object-position: 50% 35%; }
     .adventure-badge { display: none; }
     .level-select-title { font-size: 18px; margin-bottom: 14px; }
-    #level-grid { grid-template-columns: repeat(10, 1fr); max-width: none; gap: 8px; margin-bottom: 14px; }
+    #level-grid { gap: 10px; margin-bottom: 14px; }
+    .world { padding: 10px; }
     .level-btn { width: 52px; height: 52px; }
     .overlay > .btn { padding: 11px 26px; }
-    .gameover-title, .complete-title { font-size: 34px; }
-    .gameover-subtitle, .complete-subtitle { margin-bottom: 16px; }
-    .gameover-buttons .btn, .complete-buttons .btn { padding: 12px 28px; }
+    .complete-title { font-size: 34px; }
+    .complete-subtitle { margin-bottom: 16px; }
+    .pause-buttons .btn, .complete-buttons .btn { padding: 12px 28px; }
 }

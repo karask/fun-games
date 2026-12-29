@@ -5,7 +5,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Slime Tales</title>
-    <meta name="description" content="Slime Tales - A gooey platformer adventure with cute slime characters, hazards, and 30 levels of fun!">
+    <meta name="description" content="Slime Tales - A gooey platformer adventure with cute slime characters, hazards, and 20 levels of fun!">
     <script>
         if (window.location.pathname.indexOf('.') === -1 && !window.location.pathname.endsWith('/')) {
             const base = document.createElement('base');
@@ -13,7 +13,7 @@
             document.head.appendChild(base);
         }
     </script>
-    <link rel="stylesheet" href="style.css?v=phone-play-1">
+    <link rel="stylesheet" href="style.css?v=twenty-levels-1">
 </head>
 
 <body>
@@ -49,7 +49,7 @@
         <div class="overlay" id="menu-overlay" aria-labelledby="menu-title">
             <div class="menu-art" aria-hidden="true">
                 <img src="../../assets/slimetales_thumb.png" alt="" width="1024" height="1024">
-                <span class="adventure-badge">30 LEVELS OF GOOEY ADVENTURE</span>
+                <span class="adventure-badge">20 LEVELS OF GOOEY ADVENTURE</span>
             </div>
             <div class="menu-content">
                 <p class="menu-eyebrow">SMALL SLIME. BIG ADVENTURE.</p>
@@ -84,19 +84,9 @@
         <!-- ═══ Pause Overlay ═══ -->
         <div class="overlay hidden" id="pause-overlay">
             <div class="level-select-title">PAUSED</div>
-            <div class="gameover-buttons">
+            <div class="pause-buttons">
                 <button class="btn btn-primary" onclick="window.togglePause()">Resume</button>
                 <button class="btn btn-secondary" onclick="window.restartLevel()">Restart Level</button>
-                <button class="btn btn-secondary" onclick="window.goToLevelSelect()">Level Select</button>
-            </div>
-        </div>
-
-        <!-- ═══ Game Over Overlay ═══ -->
-        <div class="overlay gameover-overlay hidden" id="game-over-overlay">
-            <div class="gameover-title">POP!</div>
-            <div class="gameover-subtitle">Your slime has popped...</div>
-            <div class="gameover-buttons">
-                <button class="btn btn-primary" onclick="window.restartLevel()">Try Again</button>
                 <button class="btn btn-secondary" onclick="window.goToLevelSelect()">Level Select</button>
             </div>
         </div>
@@ -105,7 +95,7 @@
         <div class="overlay complete-overlay hidden" id="level-complete-overlay">
             <div class="sparkle-container" id="sparkles"></div>
             <div class="complete-title">LEVEL COMPLETE!</div>
-            <div class="complete-subtitle">Well done, slimy friend!</div>
+            <div class="complete-subtitle" id="complete-subtitle"></div>
             <div class="complete-buttons">
                 <button class="btn btn-primary" onclick="window.nextLevel()">Next Level →</button>
                 <button class="btn btn-secondary" onclick="window.goToLevelSelect()">Level Select</button>

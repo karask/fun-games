@@ -28,7 +28,7 @@ const browser = await chromium.launch();
 async function open(width, height, url, touch = true) {
     const context = await browser.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch, deviceScaleFactor: touch ? 2 : 1 });
     await context.route(/googleapis|gstatic/, route => route.abort());
-    await context.addInitScript(() => localStorage.setItem('slimetales_unlocked', '30'));
+    await context.addInitScript(() => localStorage.setItem('slimetales_unlocked', '20'));
     const page = await context.newPage();
     page.errors = [];
     page.on('pageerror', error => page.errors.push(error.message));
@@ -57,7 +57,7 @@ try {
         await page.tap('#btn-1p');
         await page.waitForTimeout(100);
         await page.shot(`${name}-levels`);
-        const levelButton = await page.locator('.level-btn').nth(29).boundingBox();
+        const levelButton = await page.locator('.level-btn').nth(19).boundingBox();
         assert(levelButton.x >= 0 && levelButton.x + levelButton.width <= w, 'level buttons fit');
         await page.locator('.level-btn').first().tap();
         await page.waitForTimeout(300);

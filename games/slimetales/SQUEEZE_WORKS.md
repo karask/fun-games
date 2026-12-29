@@ -1,4 +1,4 @@
-# Level 2: The Squeeze Works
+# The Squeeze Works
 
 Build a second stage around the slime's new body and movement. Teach one action
 at a time, give safe space to recover, then combine jumping and squeezing.
@@ -24,13 +24,13 @@ unlock flow exposes Level 2 after completing Level 1.
 
 ## Implementation and verification
 
-Keep the map and metadata in `levels_2_8.js`, following its existing `fill(map,
+Keep the map and metadata in `levels/squeeze-works.mjs`, following its existing `fill(map,
 x1, y1, x2, y2, TILE.SOLID)` style. Add optional hint rows to `game.js`; existing
 levels retain their default placement. Keep movement tuning and other levels
 unchanged. No dependencies or build step are needed.
 
 Run `node games/slimetales/tests/physics.test.mjs` and
-`node games/slimetales/tests/level-2.test.mjs`. The level tests use the real
+`node games/slimetales/tests/squeeze-works.test.mjs`. The level tests use the real
 controller to complete the stage from each player's spawn, verify safe spawn
 and revival locations, and prove the tunnel and wall-jump requirements.
 

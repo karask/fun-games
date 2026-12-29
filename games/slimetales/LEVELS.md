@@ -1,0 +1,46 @@
+# The 20 levels
+
+Five worlds of four levels. Each world shows its idea somewhere safe, then
+builds on it, and ends with a test. The third world onward also mixes in what
+came before. Level data lives in `levels/`, built with `level-builder.mjs`.
+
+| Level | What it is about |
+| --- | --- |
+| **Mossy Hollow** | **Running, jumping, squeezing, gripping** |
+| 1 First Steps | Move, jump, flags, one thorn at a time |
+| 2 Stepping Stones | Crossing goo, with a high road and a low road |
+| 3 Thorn Garden | Short hops under hanging thorns, then a thorn moat |
+| 4 The Squeeze Works | Tunnels and the first wall jumps |
+| **Mushroom Caves** | **Caps that throw the slime high; squeezing cancels a bounce** |
+| 5 Spring Caps | Bounce up, bounce across, then hold down to stay low |
+| 6 Wallflowers | Two chimneys; the second starts with a bounce over thorns |
+| 7 Spore Canopy | Crossing the treetops by mushroom |
+| 8 The Hollow Tree | A climb from root to crown |
+| **Toxic Works** | **Moving platforms and pouring goo** |
+| 9 All Aboard | Ride across, up, between two, then low under thorns |
+| 10 Pipe Dreams | Tunnels joined by lifts |
+| 11 Acid Falls | Passing beneath falls on foot and by slab |
+| 12 Pump Shaft | A climb by lift |
+| **Crystal Cavern** | **Crystal that breaks underfoot and grows back** |
+| 13 Thin Ice | Keep moving; once, break through on purpose |
+| 14 Shatter Run | Crystal steps over thorns and goo |
+| 15 Echo Drop | The way is down, by breaking the right crystal |
+| 16 Glass Tower | A climb on crystal |
+| **Shadow Keep** | **Everything together** |
+| 17 The Gatehouse | Squeeze, scale the gate, bounce, ride |
+| 18 Clockwork Hall | Lifts out of step, then one long ride |
+| 19 The Long Dark | Mushrooms, crystal and a chimney |
+| 20 Slime Master | One short trial for each skill, five stretches |
+
+## Measures for designing
+
+- A jump rises just under 3 tiles; ask for 2. A mushroom rises almost 7; ask for 6.
+- A level gap of 3 tiles is easy, 4 needs a run-up, 5 is close to the limit.
+- Crystal holds for 32 ticks (about half a second) and is back after 170.
+
+## Checks
+
+`tests/levels.test.mjs` plays every stretch between flags with the game's real
+movement, but with a jump and run 5% weaker and wider hazards. A level that asks
+for a perfect input fails. `mark()` in a level names a resting place on the
+intended route, which only that test uses.

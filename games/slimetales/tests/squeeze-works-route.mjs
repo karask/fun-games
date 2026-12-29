@@ -1,6 +1,6 @@
 // A keyboard-only reference route through the real map. Shared by deterministic
 // checks and browser playthroughs; it never changes the player's position.
-export function createLevel2Route(takeoffOffset = 0) {
+export function createSqueezeWorksRoute(takeoffOffset = 0) {
     const jumped = new Set();
     let jumpUntil = -1;
     let chamber = 0;

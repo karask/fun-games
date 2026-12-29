@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { TILE } from '../levels.js';
+import { TILE, worlds } from '../levels.js';
 export { TILE };
 
 // Run the shipped controller and tile definitions. Only browser rendering and
@@ -40,7 +40,7 @@ export function createHarness({ map = makeMap(), x = 96, y = 14 * 32 - 38, groun
         matchMedia: () => ({ matches: false, addEventListener: noop }),
     };
     const context = vm.createContext({
-        ...bindings, document, window, TILE, levels: [], console,
+        ...bindings, document, window, TILE, levels: [], worlds, console,
         localStorage: { getItem: () => null, setItem: noop },
         requestAnimationFrame: noop, performance: { now: () => 0 },
         setTimeout: noop, clearTimeout: noop,
