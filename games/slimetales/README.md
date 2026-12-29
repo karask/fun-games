@@ -19,7 +19,16 @@ crossing and a final tunnel. See [the level design](LEVEL_2.md) for the layout.
 - Press toward a solid wall while airborne to grip and slide slowly. Press jump
   to push away, or down to let go. Spikes and toxic tiles remain hazardous.
 
+- On a phone or tablet, use the on-screen buttons. Fingers can slide between
+  left and right. With two players, each player gets a set of buttons; hold the
+  phone sideways for the widest view.
+- Press Escape or P, or tap the pause button, to pause, restart or leave a level.
+
 ## How it works
+
+`viewport.mjs` chooses how much of the world to show for the screen's size and
+shape, so the picture is never stretched. `touch.mjs` turns fingers into the same
+key codes the keyboard sends, so both inputs share one controller.
 
 `game.js` keeps a responsive platform controller with collision dimensions that
 change smoothly while squeezing. Movement retains the existing 60 Hz tuning;
@@ -42,6 +51,8 @@ the springs provide softness. Both players share the same physics.
 ```sh
 node games/slimetales/tests/physics.test.mjs
 node games/slimetales/tests/level-2.test.mjs
+node games/slimetales/tests/viewport.test.mjs
+node games/slimetales/tests/touch.browser.mjs   # needs Playwright with Chromium
 ```
 
 The tests run the shipped controller with small tile fixtures. They cover fixed

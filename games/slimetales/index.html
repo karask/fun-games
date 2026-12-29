@@ -13,12 +13,37 @@
             document.head.appendChild(base);
         }
     </script>
-    <link rel="stylesheet" href="style.css?v=illustrated-menu-1">
+    <link rel="stylesheet" href="style.css?v=phone-play-1">
 </head>
 
 <body>
     <div id="game-container">
         <canvas id="gameCanvas" width="800" height="560"></canvas>
+
+        <!-- ═══ Touch Controls ═══ -->
+        <div id="touch-pads" aria-hidden="true">
+            <div class="pad p2">
+                <div class="pad-group">
+                    <div class="pad-btn" data-code="KeyA">←</div>
+                    <div class="pad-btn" data-code="KeyD">→</div>
+                </div>
+                <div class="pad-group">
+                    <div class="pad-btn" data-code="KeyS">↓<small>SQUEEZE</small></div>
+                    <div class="pad-btn jump" data-code="KeyW">↑<small>JUMP</small></div>
+                </div>
+            </div>
+            <div class="pad p1">
+                <div class="pad-group">
+                    <div class="pad-btn" data-code="ArrowLeft">←</div>
+                    <div class="pad-btn" data-code="ArrowRight">→</div>
+                </div>
+                <div class="pad-group">
+                    <div class="pad-btn" data-code="ArrowDown">↓<small>SQUEEZE</small></div>
+                    <div class="pad-btn jump" data-code="ArrowUp">↑<small>JUMP</small></div>
+                </div>
+            </div>
+        </div>
+        <button id="pause-button" class="hidden" aria-label="Pause" onclick="window.togglePause()"><span></span><span></span></button>
 
         <!-- ═══ Menu Overlay ═══ -->
         <div class="overlay" id="menu-overlay" aria-labelledby="menu-title">
@@ -56,6 +81,16 @@
             <button class="btn btn-secondary" onclick="window.goToMenu()">← Back</button>
         </div>
 
+        <!-- ═══ Pause Overlay ═══ -->
+        <div class="overlay hidden" id="pause-overlay">
+            <div class="level-select-title">PAUSED</div>
+            <div class="gameover-buttons">
+                <button class="btn btn-primary" onclick="window.togglePause()">Resume</button>
+                <button class="btn btn-secondary" onclick="window.restartLevel()">Restart Level</button>
+                <button class="btn btn-secondary" onclick="window.goToLevelSelect()">Level Select</button>
+            </div>
+        </div>
+
         <!-- ═══ Game Over Overlay ═══ -->
         <div class="overlay gameover-overlay hidden" id="game-over-overlay">
             <div class="gameover-title">POP!</div>
@@ -78,7 +113,7 @@
         </div>
 
         <!-- ═══ Pause Hint ═══ -->
-        <div id="pause-hint" class="hidden">← → MOVE · ↑ JUMP · ↓ SQUEEZE / LET GO · PRESS INTO A WALL TO GRIP</div>
+        <div id="pause-hint" class="hidden">← → MOVE · ↑ JUMP · ↓ SQUEEZE / LET GO · PRESS INTO A WALL TO GRIP · ESC PAUSE</div>
     </div>
 
     <script type="module">

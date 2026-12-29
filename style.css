@@ -360,3 +360,25 @@ body {
     border-radius: 8px;
     min-height: 200px;
 }
+
+/* Phones: show the game list first, then give a chosen game the whole screen. */
+.back-btn { display: none; }
+
+@media (max-width: 760px), (max-height: 500px) {
+    .app-container { height: 100dvh; flex-direction: column-reverse; }
+    .sidebar { width: 100%; flex: 1; min-height: 0; border-right: 0; }
+    .main-content { flex: none; min-width: 0; }
+    .playing .sidebar, body:not(.playing) .game-container, body:not(.playing) .back-btn { display: none; }
+    .playing .main-content { flex: 1; min-height: 0; }
+    .top-bar { height: 44px; padding: 0 8px; justify-content: flex-start; gap: 10px; }
+    .top-bar h2 { font-size: 1rem; }
+    .avatar, .playing .user-profile { display: none; }
+    .user-profile { margin-left: auto; }
+    .back-btn {
+        display: block; height: 36px; padding: 0 14px; border-radius: 8px;
+        background: var(--bg-surface-hover); border: 1px solid var(--border-color);
+        color: var(--text-primary); font: 600 14px 'Inter', sans-serif;
+    }
+    .game-container { padding: 0; min-height: 0; }
+    .game-wrapper { border: 0; border-radius: 0; }
+}
