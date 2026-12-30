@@ -152,17 +152,10 @@ test("inspections reflect solved obstacles and collected scenes remove shards", 
   for (const symbol of ["root", "star", "flame"]) doAct(s, "puzzle", symbol);
   doAct(s, "examine", "altar_runes");
   assert.match(s.history.at(-1).text, /open altar/);
-  const { scene } = await import("../art.mjs");
-  for (const room of Object.keys(rooms)) {
-    const art = scene(room);
-    assert.ok(art.includes("<svg"));
-    assert.ok(!art.includes("undefined"));
-    assert.ok(!art.includes("NaN"));
-  }
-  assert.ok(scene("ancient_shrine").includes('class="shard-light"'));
-  assert.ok(
-    !scene("ancient_shrine", { taken: ["shard_2"] }).includes(
-      'class="shard-light"',
-    ),
-  );
+  const { patches, pictureData } = await import("../art.mjs");
+  for (const room of Object.keys(rooms)) assert.ok(pictureData[room], room);
+  const shown = () => patches(s).some((p) => p.id === "shard_2");
+  assert.ok(shown());
+  s.taken.push("shard_2");
+  assert.ok(!shown());
 });
