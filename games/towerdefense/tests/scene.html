@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kingdom Defense · battle scene</title>
+<style>html,body{margin:0;height:100%;background:#000}canvas{width:100%;height:100%;display:block}</style>
+<canvas id="field"></canvas>
+<script type="module">
+// A staged battle for looking at the art: scene.html?realm=3&wave=7&time=20
+import * as E from "../engine.mjs";
+import { TOWER_ORDER } from "../data.mjs";
+import { createRenderer } from "../renderer.mjs";
+import { COLS, ROWS } from "../realms.mjs";
+const q = new URLSearchParams(location.search), get = (k, d) => Number(q.get(k) ?? d);
+const s = E.createBattle(get("realm", 1) - 1, "normal"), r = createRenderer(document.getElementById("field"));
+s.gold = 1e6; s.realm.power *= get("tough", 3);
+let n = 0;
+for (let row = 1; row < ROWS; row++) for (let col = 0; col < COLS; col++) {
+  const near = [[0, 1], [1, 0], [0, -1], [-1, 0]].some(([x, y]) => s.realm.tiles[row + y]?.[col + x] === "road");
+  if (!near || (row * 5 + col * 3) % 4 || E.placementError(s, "archer", col, row)) continue;
+  E.build(s, TOWER_ORDER[n % 5], col, row);
+  const t = s.towers.at(-1);
+  for (let i = 0; i < (n % 4); i++) E.upgrade(s, t, n % 2);
+  n++;
+}
+s.waves = get("wave", 1) - 1;
+E.callWave(s);
+for (let t = 0; t < get("time", 12); t += E.STEP) { E.update(s, E.STEP); s.lives = 20; s.events.length = 0; }
+r.resize();
+addEventListener("resize", r.resize);
+let last = performance.now(), frames = 0, spent = 0;
+requestAnimationFrame(function draw(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  if (!q.has("still")) E.update(s, dt);
+  for (const e of s.events.splice(0)) r.react(e);
+  const a = performance.now();
+  r.draw(s, {}, dt);
+  spent += performance.now() - a;
+  if (++frames === 40) document.title = `ready ${(spent / 40).toFixed(1)}ms`;
+  requestAnimationFrame(draw);
+});
+</script>
+</html>

@@ -3,45 +3,39 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#111c19">
+  <meta name="theme-color" content="#1b1430">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <title>Kingdom Defense · The Crystal Watch</title>
-  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;800&family=Exo+2:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=crystal-watch-1">
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;800&family=Exo+2:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css?v=2">
 </head>
 <body>
-  <header id="hud">
-    <div class="brand"><span class="brand-mark" aria-hidden="true">♜</span><div>Kingdom Defense<small>THE CRYSTAL WATCH</small></div></div>
-    <div class="hud-stats">
-      <div class="hud-stat"><span class="stat-icon life-icon" aria-hidden="true">♥</span><div><small>Crystal</small><strong id="hud-lives">20</strong></div></div>
-      <div class="hud-stat"><span class="stat-icon gold-icon" aria-hidden="true">◈</span><div><small>Gold</small><strong id="hud-gold">200</strong></div></div>
-      <div class="hud-stat"><span class="stat-icon" aria-hidden="true">⚑</span><div><small>Wave</small><strong id="hud-wave">1/5</strong></div></div>
-    </div>
-    <div class="hud-actions"><button id="btn-sound" class="quiet-btn" aria-label="Mute sound" aria-pressed="false">Sound on</button><button id="btn-pause" class="quiet-btn" aria-label="Pause game">Ⅱ Pause</button></div>
-  </header>
-  <section id="battlebar" aria-label="Wave controls">
-    <button id="btn-scout" class="scout-button"><small id="wave-phase">PREPARE YOUR DEFENSE</small><span id="wave-summary">Scout the next wave <span aria-hidden="true">↗</span></span></button>
-    <div class="battle-actions"><button id="btn-speed" class="quiet-btn" aria-label="Change game speed">1×</button><button id="btn-wave" class="primary-btn">Start wave →</button></div>
-  </section>
-  <main id="board">
-    <canvas id="gameCanvas" tabindex="0" aria-label="Battlefield. Select towers with keys 1 to 5. Use arrow keys to choose a tile, Enter to place or inspect, and Escape to cancel."></canvas>
-    <div class="map-caption"><span class="eyebrow">THE BORDERLANDS</span><span id="hud-level">The Misty Valley</span></div>
-    <div class="camera-controls"><button id="btn-zoom-out" aria-label="Zoom out">−</button><button id="btn-zoom-in" aria-label="Zoom in">+</button><button id="btn-camera-reset" aria-label="Reset camera">⌖</button></div>
-    <div id="toast" role="status" aria-live="polite"></div>
-    <div id="boss-health" hidden><span id="boss-name"></span><div class="boss-track"><div id="boss-fill"></div></div><small id="boss-trait"></small></div>
-  </main>
-  <footer id="shop">
-    <div class="shop-heading"><span class="eyebrow">YOUR DEFENSES</span><span class="keyboard-hint">1–5 select · arrows aim · Enter build · Esc cancel</span></div>
-    <div class="shop-layout"><div id="tower-buttons" aria-label="Choose a tower"></div><div id="tower-info"></div></div>
-  </footer>
-  <div id="overlay" class="hidden" role="dialog" aria-modal="true" aria-label="Kingdom Defense menu"></div>
-  <script src="levels.js?v=crystal-watch-1"></script>
-  <script src="entities.js?v=crystal-watch-1"></script>
-  <script src="art.js?v=crystal-watch-1"></script>
-  <script src="renderer.js?v=crystal-watch-1"></script>
-  <script src="audio.js?v=crystal-watch-1"></script>
-  <script src="ui.js?v=crystal-watch-1"></script>
-  <script src="controls.js?v=crystal-watch-1"></script>
-  <script src="game.js?v=crystal-watch-1"></script>
+  <div id="game">
+    <header id="hud">
+      <div class="stat" id="stat-lives"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21C4 15 2 11 2 7.5 2 4 5 2 7.700 2 9.600 2 11 3 12 4.600 13 3 14.400 2 16.300 2 19 2 22 4 22 7.500 22 11 20 15 12 21Z" fill="#ff5d6c" stroke="#3a1020" stroke-width="1.600"/></svg><b id="lives">20</b><span class="sr">lives</span></div>
+      <div class="stat" id="stat-gold"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="#ffc83d" stroke="#5a3510" stroke-width="1.600"/><circle cx="12" cy="12" r="6.200" fill="none" stroke="#c98a1c" stroke-width="2"/></svg><b id="gold">0</b><span class="sr">gold</span></div>
+      <div class="stat wave"><small>Wave</small><b id="wave">1/6</b></div>
+      <div class="tools">
+        <button id="btn-speed" aria-label="Game speed">1×</button>
+        <button id="btn-pause" aria-label="Pause"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h4v16H6zM14 4h4v16h-4z" fill="currentColor"/></svg></button>
+      </div>
+    </header>
+    <main id="board">
+      <canvas id="field" tabindex="0" aria-label="Battlefield. Keys 1 to 5 choose a tower, arrow keys move between tiles, Enter builds or inspects, Q and W cast spells, Space calls the next wave, Escape cancels."></canvas>
+      <div id="boss" hidden><span id="boss-name"></span><div class="track"><div id="boss-fill"></div></div></div>
+      <div id="intro" role="status"></div>
+      <div id="toast" role="status" aria-live="polite"></div>
+      <div id="panel" hidden></div>
+    </main>
+    <footer id="dock">
+      <div id="wavebar">
+        <button id="btn-scout"><small id="next-label">Next wave</small><span id="next-list"></span></button>
+        <button id="btn-wave" class="gold">Start wave</button>
+      </div>
+      <div id="shop"></div>
+    </footer>
+  </div>
+  <div id="overlay" tabindex="-1" hidden role="dialog" aria-modal="true"></div>
+  <script type="module" src="game.js?v=2"></script>
 </body>
 </html>
