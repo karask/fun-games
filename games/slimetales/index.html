@@ -13,7 +13,7 @@
             document.head.appendChild(base);
         }
     </script>
-    <link rel="stylesheet" href="style.css?v=new-art-1">
+    <link rel="stylesheet" href="style.css?v=pc-play-1">
 </head>
 
 <body>
@@ -62,12 +62,12 @@
                 </div>
                 <div class="controls-info">
                     <div class="ctrl-group">
-                        <div class="ctrl-label">Player 1</div>
-                        <div class="ctrl-keys">Arrow Keys</div>
+                        <div class="ctrl-label">1 Player</div>
+                        <div class="ctrl-keys">Arrows or WASD, Space jumps</div>
                     </div>
                     <div class="ctrl-group">
-                        <div class="ctrl-label">Player 2</div>
-                        <div class="ctrl-keys">W A S D</div>
+                        <div class="ctrl-label">2 Players</div>
+                        <div class="ctrl-keys">Pink: arrows. Blue: WASD</div>
                     </div>
                 </div>
                 <p class="physics-tip">Hold jump to go higher. Hold down to squeeze.<br>Press into a wall to grip. Jump away, or press down to let go.</p>
@@ -85,9 +85,10 @@
         <div class="overlay hidden" id="pause-overlay">
             <div class="level-select-title">PAUSED</div>
             <div class="pause-buttons">
-                <button class="btn btn-primary" onclick="window.togglePause()">Resume</button>
+                <button class="btn btn-primary" id="resume" onclick="window.togglePause()">Resume</button>
                 <button class="btn btn-secondary" onclick="window.restartLevel()">Restart Level</button>
                 <button class="btn btn-secondary" onclick="window.goToLevelSelect()">Level Select</button>
+                <button class="btn btn-secondary keyboard-only" onclick="window.toggleFullScreen()">Full Screen</button>
             </div>
         </div>
 
@@ -103,7 +104,7 @@
         </div>
 
         <!-- ═══ Pause Hint ═══ -->
-        <div id="pause-hint" class="hidden">← → MOVE · ↑ JUMP · ↓ SQUEEZE / LET GO · PRESS INTO A WALL TO GRIP · ESC PAUSE</div>
+        <div id="pause-hint" class="hidden">← → MOVE · ↑ JUMP · ↓ SQUEEZE / LET GO · PRESS INTO A WALL TO GRIP · R RESTART · F FULL SCREEN · P PAUSE</div>
     </div>
 
     <script type="module">

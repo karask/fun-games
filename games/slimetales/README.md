@@ -11,7 +11,8 @@ away. With two players, touching any flag also brings back a popped partner.
 
 ## Controls
 
-- Player 1 uses the arrow keys; player 2 uses WASD.
+- Player 1 uses the arrow keys, and Space also jumps. Player 2 uses WASD; with
+  one player, WASD works as well as the arrows.
 - Press up to jump. Hold for a full jump, or release early for a shorter hop.
   Each jump requires a new press. A short grace period at ledges and a landing
   input buffer make closely timed jumps forgiving.
@@ -25,6 +26,8 @@ away. With two players, touching any flag also brings back a popped partner.
   left and right. With two players, each player gets a set of buttons; hold the
   phone sideways for the widest view.
 - Press Escape or P, or tap the pause button, to pause, restart or leave a level.
+  R restarts at once, and F fills the screen. Switching window also pauses.
+- Menus work with the arrow keys, Enter and Escape as well as the mouse.
 
 ## How it works
 
@@ -77,4 +80,5 @@ node games/slimetales/tests/touch.browser.mjs   # needs Playwright with Chromium
 The tests run the shipped controller. They cover movement, squeezing, gripping,
 bouncing, moving platforms, crystal, checkpoints and screen fitting. The level
 test finishes all 20 levels with an automatic player and takes about 30 seconds.
-The browser test uses emulated touch at phone sizes, and a desktop keyboard.
+The browser test uses emulated touch at phone sizes, and a keyboard
+at computer sizes, on the game's own page and inside the hub.

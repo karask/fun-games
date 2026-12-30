@@ -1,4 +1,4 @@
-// Phone checks with real touch input. Needs Playwright with Chromium:
+// Phone checks with real touch input, and computer checks with a keyboard. Needs Playwright with Chromium:
 //   node games/slimetales/tests/touch.browser.mjs [screenshot folder]
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
@@ -144,6 +144,77 @@ try {
     assert.deepEqual(desk.errors, []);
     await desk.context().close();
 
+    // A computer can be played without the mouse, menus included.
+    const pc = await open(1920, 1080, '/games/slimetales/', false);
+    const state = () => pc.evaluate(() => __test.state());
+    const focused = () => pc.evaluate(() => document.activeElement.textContent);
+    const box = await pc.locator('#gameCanvas').boundingBox();
+    assert(box.width === 1920 && box.height === 1080, 'the picture fills the window');
+    await pc.keyboard.press('ArrowDown');
+    assert.match(await focused(), /2 Players/);
+    await pc.keyboard.press('ArrowUp');
+    await pc.keyboard.press('Enter');
+    assert.equal(await state(), 'LEVEL_SELECT');
+    assert.equal(await focused(), '20');
+    await pc.shot('pc-levels');
+    await pc.keyboard.press('ArrowLeft');
+    await pc.keyboard.press('ArrowUp');
+    assert.equal(await focused(), '17');
+    await pc.keyboard.press('Escape');
+    assert.equal(await state(), 'MENU');
+    await pc.keyboard.press('Enter');
+    await pc.evaluate(() => selectLevel(0));
+    await pc.waitForTimeout(300);
+    const at = await player(pc);
+    await pc.keyboard.down('d');
+    await pc.keyboard.down('ArrowRight');
+    await pc.waitForTimeout(150);
+    await pc.keyboard.up('d');
+    await pc.keyboard.down('Space');
+    await pc.waitForTimeout(150);
+    const hop = await player(pc);
+    assert(hop.x > at.x + 30 && hop.vx > 1 && hop.y < at.y - 40, 'WASD and Space work for one player');
+    await pc.keyboard.up('ArrowRight');
+    await pc.evaluate(() => __test.win());
+    await pc.keyboard.down('Space'); // the held key repeats
+    await pc.keyboard.up('Space');
+    await pc.waitForTimeout(50);
+    assert.equal(await state(), 'LEVEL_COMPLETE', 'a held jump does not skip the finish screen');
+    await pc.shot('pc-complete');
+    await pc.keyboard.press('Space');
+    assert.equal(await state(), 'PLAYING', 'Space goes to the next level');
+    await pc.evaluate(() => window.dispatchEvent(new Event('blur')));
+    assert.equal(await state(), 'PAUSED', 'switching window pauses');
+    await pc.shot('pc-pause');
+    await pc.keyboard.press('r');
+    assert.equal(await state(), 'PLAYING');
+    await pc.keyboard.press('f');
+    await pc.waitForTimeout(200);
+    assert(await pc.evaluate(() => !!document.fullscreenElement), 'F fills the screen');
+    // With two players, W A S D belongs to the second.
+    await pc.evaluate(() => { selectPlayers(2); selectLevel(0); });
+    await pc.waitForTimeout(200);
+    const pair = [await player(pc, 0), await player(pc, 1)];
+    await pc.keyboard.down('d');
+    await pc.waitForTimeout(300);
+    await pc.keyboard.up('d');
+    assert(Math.abs((await player(pc, 0)).x - pair[0].x) < 2 && (await player(pc, 1)).x > pair[1].x + 30, 'only player 2 moves');
+    assert.deepEqual(pc.errors, []);
+    await pc.context().close();
+
+    // From the hub, a computer's keyboard goes straight to the game.
+    const desktopHub = await open(1366, 650, '/', false);
+    await desktopHub.locator('.game-card[data-id=slimetales]').click();
+    await desktopHub.waitForTimeout(900);
+    await desktopHub.keyboard.press('Enter');
+    const inner = desktopHub.frames().find(frame => frame.url().includes('slimetales'));
+    assert.equal(await inner.evaluate(() => __test.state()), 'LEVEL_SELECT');
+    await desktopHub.keyboard.press('Enter');
+    await desktopHub.keyboard.press('f');
+    await desktopHub.waitForTimeout(200);
+    assert(await inner.evaluate(() => !!document.fullscreenElement), 'full screen works inside the hub');
+    await desktopHub.context().close();
+
     // The hub gives a chosen game the whole phone screen.
     const hub = await open(412, 860, '/');
     await hub.shot('hub-list');
@@ -155,7 +226,7 @@ try {
     await hub.tap('#back-btn');
     assert(await hub.locator('.game-card').first().isVisible(), 'back returns to the list');
     await hub.context().close();
-    console.log('touch checks passed');
+    console.log('browser checks passed');
 } finally {
     await browser.close();
     server.close();

@@ -94,6 +94,7 @@ const physicsClock = new FixedStepClock();
 
 function clearInput() {
     touchControls?.clear();
+    heldKeys.clear();
     for (const code of Object.keys(keys)) keys[code] = false;
     for (const player of players) {
         player.jumpHeld = false;
@@ -102,7 +103,10 @@ function clearInput() {
     }
     physicsClock.reset();
 }
-window.addEventListener('blur', clearInput);
+window.addEventListener('blur', () => {
+    clearInput();
+    if (state === 'PLAYING') setState('PAUSED');
+});
 document.addEventListener('visibilitychange', () => {
     clearInput();
     if (document.hidden && state === 'PLAYING') setState('PAUSED');
@@ -121,19 +125,77 @@ function releaseKey(code) {
     keys[code] = false;
 }
 
+// Space also jumps for player 1, and a lone player can use W A S D too.
+const ALSO = { KeyW: 'ArrowUp', KeyS: 'ArrowDown', KeyA: 'ArrowLeft', KeyD: 'ArrowRight' };
+const heldKeys = new Map(); // physical key -> the control it is holding down
+const controlFor = code => code === 'Space' ? 'ArrowUp' : (playerCount === 1 && ALSO[code]) || code;
+
 window.addEventListener('keydown', (e) => {
-    if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {
-        e.preventDefault();
+    // Leave browser shortcuts such as Ctrl+R alone.
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (!e.repeat) {
+        if (e.code === 'Escape' || e.code === 'KeyP') return goBack(e.code);
+        if (e.code === 'KeyF') return window.toggleFullScreen();
+        if (e.code === 'KeyR' && (state === 'PLAYING' || state === 'PAUSED')) return window.restartLevel();
     }
-    if (!e.repeat && (e.code === 'Escape' || e.code === 'KeyP')) {
-        window.togglePause();
-        return;
-    }
-    if (e.repeat) keys[e.code] = true;
-    else pressKey(e.code);
+    if (state !== 'PLAYING') return menuKey(e);
+    if (/^(Arrow|Space$)/.test(e.code)) e.preventDefault();
+    document.body.classList.add('using-keys');
+    const control = controlFor(e.code);
+    heldKeys.set(e.code, control);
+    if (e.repeat) keys[control] = true;
+    else pressKey(control);
 });
 
-window.addEventListener('keyup', (e) => releaseKey(e.code));
+window.addEventListener('keyup', (e) => {
+    const control = heldKeys.get(e.code);
+    heldKeys.delete(e.code);
+    // Two keys can hold the same control; it ends when the last one is let go.
+    if (control && ![...heldKeys.values()].includes(control)) releaseKey(control);
+});
+
+// The mouse pointer hides while the keyboard is in use.
+window.addEventListener('mousemove', () => document.body.classList.remove('using-keys'));
+
+function goBack(code) {
+    if (state === 'PLAYING' || state === 'PAUSED') window.togglePause();
+    else if (code !== 'Escape') return;
+    else if (state === 'LEVEL_SELECT') window.goToMenu();
+    else if (state === 'LEVEL_COMPLETE') window.goToLevelSelect();
+}
+
+// Arrow keys or W A S D move between menu buttons; Enter or Space presses one.
+function menuKey(e) {
+    const press = e.code === 'Space' || e.code === 'Enter';
+    // A jump still held when the level ended must not press a button.
+    if (press && e.repeat) return e.preventDefault();
+    const way = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[ALSO[e.code] || e.code];
+    if ((!way && !press) || e.repeat) return;
+    const buttons = [...document.querySelectorAll('.overlay:not(.hidden) button:not(:disabled):not(.hidden)')]
+        .filter(button => button.offsetParent);
+    const now = document.activeElement;
+    if (!buttons.includes(now)) {
+        // Focus was lost, e.g. to a click on the background or the hub's page.
+        e.preventDefault();
+        const start = document.querySelector(menuStart);
+        if (press) start?.click();
+        else start?.focus();
+        return;
+    }
+    if (press) return; // the browser presses the focused button
+    e.preventDefault();
+    const middle = el => { const r = el.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; };
+    const [x, y] = middle(now);
+    let best = null, bestCost = Infinity;
+    for (const button of buttons) {
+        const [bx, by] = middle(button), dx = bx - x, dy = by - y;
+        const ahead = dx * way[0] + dy * way[1], aside = Math.abs(dx * way[1]) + Math.abs(dy * way[0]);
+        if (ahead < 4 || (way[0] && aside > 20)) continue;
+        const cost = ahead + aside * 2;
+        if (cost < bestCost) { best = button; bestCost = cost; }
+    }
+    best?.focus();
+}
 
 canvas.addEventListener('click', () => canvas.focus());
 
@@ -845,7 +907,7 @@ function updateCamera() {
     // A narrow screen looks ahead of a lone slime so hazards appear in time.
     const lookAhead = alivePlayers.length === 1 && CANVAS_W < 600 ? first.facing * 70 : 0;
     // On a sideways phone the buttons cover the bottom corners, so aim lower.
-    const lookDown = CANVAS_H < 500 ? 56 : 0;
+    const lookDown = CANVAS_H < 500 && document.body.classList.contains('touch') ? 56 : 0;
     const target = cameraTarget((first.centerX + last.centerX) / 2 + lookAhead, (first.centerY + last.centerY) / 2 + lookDown);
 
     camera.x += (target.x - camera.x) * 0.08;
@@ -1006,11 +1068,13 @@ function setState(newState) {
     switch (newState) {
         case 'MENU':
             menuOverlay.classList.remove('hidden');
+            focusMenu(playerCount > 1 ? '#btn-2p' : '#btn-1p');
             break;
 
         case 'LEVEL_SELECT':
             buildLevelSelect();
             levelSelectOverlay.classList.remove('hidden');
+            focusMenu('.level-btn.latest');
             break;
 
         case 'PLAYING':
@@ -1021,6 +1085,7 @@ function setState(newState) {
 
         case 'PAUSED':
             pauseOverlay.classList.remove('hidden');
+            focusMenu('#resume');
             break;
 
         case 'LEVEL_COMPLETE':
@@ -1029,8 +1094,16 @@ function setState(newState) {
                 ? 'You finished every level. You are the Slime Master!'
                 : deaths === 0 ? 'Not a single pop. Perfect!' : `Popped ${deaths} time${deaths === 1 ? '' : 's'}`;
             levelCompleteOverlay.classList.remove('hidden');
+            focusMenu('#level-complete-overlay .btn:not(.hidden)');
             break;
     }
+}
+
+// Give the keyboard a starting point on every menu.
+let menuStart = '#btn-1p';
+function focusMenu(selector) {
+    menuStart = selector;
+    document.querySelector(selector)?.focus({ preventScroll: true });
 }
 
 function buildLevelSelect() {
@@ -1128,6 +1201,11 @@ window.togglePause = () => {
     else if (state === 'PAUSED') setState('PLAYING');
 };
 
+window.toggleFullScreen = () => {
+    const done = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.();
+    done?.catch(() => {}); // the browser or the page around the game may refuse
+};
+
 window.goToMenu = () => {
     setState('MENU');
 };
@@ -1153,15 +1231,16 @@ function watchPace(timestamp) {
     if (pace.count < 120) return;
     const struggling = pace.slow > 60;
     pace.count = pace.slow = 0;
-    if (!struggling || sharpness <= 1) return;
-    sharpness = Math.max(1, Math.min(sharpness, window.devicePixelRatio || 1) - 0.5);
+    if (!struggling || sharpness <= 0.6) return;
+    sharpness = Math.max(0.6, canvas.width / canvas.clientWidth * 0.75);
     resize();
 }
 
 // Match the drawing surface to its size on screen, at the device's sharpness.
 function resize() {
     const width = canvas.clientWidth || 800, height = canvas.clientHeight || 560;
-    const ratio = Math.min(sharpness, window.devicePixelRatio || 1);
+    // Very large screens get at most about four million pixels.
+    const ratio = Math.min(sharpness, window.devicePixelRatio || 1, Math.sqrt(4e6 / (width * height)));
     const view = fitView(width, height, playerCount);
     canvas.width = Math.round(width * ratio);
     canvas.height = Math.round(height * ratio);
