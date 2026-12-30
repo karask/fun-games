@@ -78,7 +78,7 @@ export function createRenderer(canvas, minimap) {
     const box = canvas.getBoundingClientRect();
     if (!box.width || !box.height) return;
     const across = box.width < 550 ? 9 : 15,
-      ratio = Math.min(devicePixelRatio || 1, 3, 2000 / box.width);
+      ratio = Math.min(devicePixelRatio || 1, 3, 2600 / box.width);
     canvas.width = Math.round(box.width * ratio);
     canvas.height = Math.round(box.height * ratio);
     // Wide, short windows still show enough rows to see a boss coming.
@@ -1118,6 +1118,17 @@ export function createRenderer(canvas, minimap) {
     drawFog(s, dt);
     drawHazards(s, time);
     drawThreats(s, time);
+    if (pointer && !marker) {
+      const x = Math.floor((pointer.x + camera.x) / TILE),
+        y = Math.floor((pointer.y + camera.y) / TILE);
+      if (s.explored[y * WIDTH + x] && !isWall(s, x, y)) {
+        ctx.strokeStyle = "rgba(255,240,200,.5)";
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.roundRect(x * TILE + 2.5, y * TILE + 2.5, 27, 27, 5);
+        ctx.stroke();
+      }
+    }
     if (marker) {
       ctx.strokeStyle = "#ffe08a";
       ctx.lineWidth = 1.6;

@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { act, createRun, distance, updateVisibility } from "../engine.mjs";
 import { WIDTH } from "../data.mjs";
-import { calm, stepToward, toDirection } from "../input.mjs";
+import { calm, easyStep, keyName, stepToward, toDirection } from "../input.mjs";
 
 function walk(s, target, limit = 60) {
   let steps = 0;
@@ -78,4 +78,29 @@ test("a walk goes around fire unless the fire itself is tapped", () => {
   s.hazards = [{ x: x - 1, y, turns: 3 }];
   assert.notDeepEqual(stepToward(s, { x: x - 2, y }), [-1, 0]);
   assert.deepEqual(stepToward(s, { x: x - 1, y }), [-1, 0]);
+});
+test("holding a key walks open floor but never into danger", () => {
+  const s = quietRun(),
+    { x, y } = s.player;
+  assert.equal(easyStep(s, -1, 0), true);
+  s.traps = [{ x: x - 1, y, type: "spikes", known: true, sprung: false }];
+  assert.equal(easyStep(s, -1, 0), false);
+  s.traps = [];
+  s.hazards = [{ x: x - 1, y, turns: 2 }];
+  assert.equal(easyStep(s, -1, 0), false);
+  s.hazards = [];
+  s.map[y][x - 1] = 1;
+  assert.equal(easyStep(s, -1, 0), false);
+  s.map[y][x - 1] = 0;
+  s.enemies = [{ x: x + 1, y }];
+  assert.equal(easyStep(s, -1, 0), false);
+});
+test("shortcuts work on Greek and other keyboard layouts", () => {
+  assert.equal(keyName({ key: "ς", code: "KeyW" }), "w");
+  assert.equal(keyName({ key: "Α", code: "KeyA" }), "a");
+  assert.equal(keyName({ key: ";", code: "KeyQ" }), "q");
+  assert.equal(keyName({ key: "W", code: "KeyW" }), "w");
+  assert.equal(keyName({ key: "z", code: "KeyW" }), "z", "AZERTY");
+  assert.equal(keyName({ key: "ArrowUp", code: "ArrowUp" }), "ArrowUp");
+  assert.equal(keyName({ key: " ", code: "Space" }), " ");
 });
