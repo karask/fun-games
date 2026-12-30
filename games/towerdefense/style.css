@@ -22,6 +22,7 @@ button:disabled { cursor: default; }
 #field:focus-visible { outline-offset: -3px; }
 #overlay:focus { outline: none; }
 #field:focus:not(.keys) { outline: none; }
+button:not(:disabled):hover { filter: brightness(1.12); }
 #game { height: 100vh; height: 100dvh; display: flex; flex-direction: column; }
 
 #hud { display: flex; align-items: center; gap: 8px; padding: max(6px, env(safe-area-inset-top)) 10px 6px; background: linear-gradient(#33275a, #241a40); border-bottom: 2px solid #120c22; }
@@ -97,7 +98,7 @@ button:disabled { cursor: default; }
 .buy.spell canvas { width: 46px; height: 46px; margin-left: -23px; top: 5px; }
 .buy.spell .cool { position: absolute; inset: 0; background: #0e0a1ccc; transform-origin: bottom; }
 .buy.spell .left { position: absolute; top: 18px; left: 0; right: 0; text-align: center; font-size: 19px; }
-.key { display: none; }
+.key, .name, .keys { display: none; }
 
 #overlay { position: fixed; inset: 0; z-index: 10; overflow: auto; display: grid; place-items: center; padding: 14px; background: #0f0a1ed9; }
 #overlay.menu { background: var(--night); padding: 0; place-items: start center; }
@@ -114,7 +115,7 @@ h1 { font: 800 27px/1.15 var(--title); margin: 0 0 8px; }
 .foe-row div { font-size: 13px; line-height: 1.4; }
 .foe-row small { color: var(--muted); font-size: 13px; display: block; }
 .menu-page { width: min(1040px, 100%); padding-bottom: 28px; }
-.hero { height: min(38vh, 340px); min-height: 200px; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; padding: 0 16px 6px; text-align: center; background: linear-gradient(#1b143000 45%, #1b1430 97%), url("../../assets/towerdefense_thumb.png") center 32% / cover; }
+.hero { margin-inline: calc(50% - 50vw); height: min(38vh, 440px); min-height: 200px; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; padding: 0 16px 6px; text-align: center; background: linear-gradient(#1b143000 45%, #1b1430 97%), url("../../assets/towerdefense_thumb.png") center 32% / cover; }
 .hero h1 { font-size: clamp(32px, 9vw, 54px); margin: 0; text-shadow: 0 3px 0 #2a1238, 0 0 26px #000; color: #ffeec2; }
 .hero p { margin: 2px 0 8px; text-shadow: 0 1px 5px #000; }
 .seg { display: flex; margin: 8px 14px 16px; padding: 4px; border-radius: 14px; background: #120c22; max-width: 380px; }
@@ -169,5 +170,23 @@ h1 { font: 800 27px/1.15 var(--title); margin: 0 0 8px; }
   #shop .gap { display: none; }
   .buy { height: 68px; }
   .key { display: none; }
+}
+/* A mouse and a big screen: names on the shop, key hints and larger controls. */
+@media (hover: hover) and (min-aspect-ratio: 1/1) and (min-height: 521px) {
+  .buy { height: 92px; font-size: 12px; line-height: 1.25; }
+  .buy .name { display: block; position: relative; }
+  .buy .cost { font-size: 13px; }
+  .keys { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 14px; margin: 18px 0 0; padding: 0; list-style: none; text-align: left; font-size: 13px; color: var(--muted); }
+  kbd { font: inherit; color: var(--ink); padding: 0 6px; border-radius: 5px; background: #150f27; }
+}
+@media (min-aspect-ratio: 1/1) and (min-width: 1300px) and (min-height: 820px) {
+  #hud, #dock, #panel, #intro, #toast, #boss, .box { zoom: 1.2; }
+  .menu-page { width: min(1240px, 94vw); }
+  .hero { height: 42vh; background-position: 0 0, center 36%; }
+  .realms { gap: 18px; }
+  .realm { padding: 12px; gap: 16px; }
+  .realm canvas { width: 118px; height: 161px; }
+  .realm h2 { font-size: 20px; }
+  .realm p, .realm .foot { font-size: 15px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }

@@ -19,7 +19,7 @@ Six realms, each ending in a different boss, on Easy, Normal or Hard. Every real
 - **Losing:** each escaped enemy costs one of 20 lives. An escaped boss ends the battle.
 - **Stars:** three for losing no lives, two for keeping at least 14, one for surviving.
 
-Keys: `1–5` towers, `Q`/`W` spells, arrows and Enter to build or inspect, Space for the next wave, `P` or Escape to pause. The game also pauses when it loses focus.
+Keys: `1–5` towers, `Q`/`W` spells, arrows and Enter to build or inspect, Space for the next wave, `U` to upgrade the chosen tower, `F` for speed, `P` or Escape to pause. The game also pauses when it loses focus.
 
 The best stars and score of each realm are saved on the device. Their sum is the campaign score, which can enter the Arcade Hub leaderboard after winning the last realm. Medals from the older three-realm version carry over to the realms of the same name.
 

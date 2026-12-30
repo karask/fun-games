@@ -76,6 +76,7 @@ function buildShop() {
   const button = (key, label, inner, picture, onclick) => {
     const b = document.createElement("button");
     b.className = "buy";
+    b.title = label;
     b.setAttribute("aria-label", label);
     b.innerHTML = `<span class="key">${key}</span>${inner}`;
     b.prepend(picture);
@@ -85,7 +86,7 @@ function buildShop() {
   };
   TOWER_ORDER.forEach((type, i) => {
     const def = TOWERS[type], cost = def.tiers[0].cost;
-    shopButtons[type] = button(i + 1, `${def.name}, ${cost} gold. ${def.desc}`, `<span class="cost">${cost}</span>`, towerPicture(type, 0, null, 150), () => chooseType(type));
+    shopButtons[type] = button(i + 1, `${def.name}, ${cost} gold. ${def.desc}`, `<span class="name">${def.short}</span><span class="cost">${cost}</span>`, towerPicture(type, 0, null, 150), () => chooseType(type));
   });
   $("shop").insertAdjacentHTML("beforeend", '<i class="gap"></i>');
   Object.keys(SPELLS).forEach((spell, i) => {
@@ -182,7 +183,7 @@ function chooseSpell(spell) {
   clearPick();
   if (on) {
     pick.spell = spell;
-    toast("Tap where the meteor should fall.");
+    toast(`${touch ? "Tap" : "Click"} where the meteor should fall.`);
   }
 }
 function pointAt(cell) {
@@ -371,6 +372,7 @@ function showMenu() {
 }
 function startRealm(index) {
   s = Battle.createBattle(index, level);
+  hovered = null;
   paused = false;
   debt = 0;
   speed = Math.min(speed, 2);
@@ -383,7 +385,7 @@ function startRealm(index) {
   renderer.resize();
   clearPick();
   Sound.sync(true);
-  toast(index === 0 && !Records.progressFor(0).stars ? "Tap an open tile beside the road, then choose a tower." : REALMS[index].name, 4200);
+  toast(index === 0 && !Records.progressFor(0).stars ? `${touch ? "Tap" : "Click"} an open tile beside the road, then choose a tower.` : REALMS[index].name, 4200);
 }
 function setPaused(on) {
   if (!s || s.result || on === paused) return;
@@ -392,7 +394,8 @@ function setPaused(on) {
   if (!on) return dismiss();
   present(
     `<div class="box"><h1>Paused</h1><p>${s.realm.name} · ${DIFFICULTY[s.difficulty].name} · wave ${Math.max(1, s.waves)} of ${s.realm.waves.length}</p>
-    <button class="btn gold" data-go="resume">Resume</button><button class="btn" data-go="sound">${Sound.enabled ? "Sound: on" : "Sound: off"}</button><button class="btn" data-go="again">Start this realm again</button><button class="btn" data-go="menu">Leave for the map</button></div>`,
+    <button class="btn gold" data-go="resume">Resume</button><button class="btn" data-go="sound">${Sound.enabled ? "Sound: on" : "Sound: off"}</button><button class="btn" data-go="again">Start this realm again</button><button class="btn" data-go="menu">Leave for the map</button>
+    <ul class="keys"><li><kbd>1</kbd>–<kbd>5</kbd> choose a tower</li><li><kbd>Q</kbd> <kbd>W</kbd> cast a spell</li><li><kbd>Space</kbd> next wave</li><li><kbd>U</kbd> upgrade the chosen tower</li><li><kbd>F</kbd> change speed</li><li><kbd>Esc</kbd> or right-click to cancel</li></ul></div>`,
     "Paused",
   );
 }
@@ -477,7 +480,8 @@ function callWave() {
 }
 
 // ── Input ─────────────────────────────────────────────────────────────────
-let press = null;
+let press = null,
+  hovered = null; // The tower under the mouse shows its range.
 const local = (e) => {
   const r = field.getBoundingClientRect();
   return [e.clientX - r.left, e.clientY - r.top];
@@ -492,8 +496,12 @@ field.addEventListener("pointerdown", (e) => {
 field.addEventListener("pointermove", (e) => {
   if (busy()) return;
   if (pick.spell) pick.spot = renderer.toWorld(...local(e));
-  else if (pick.type && e.pointerType !== "touch") {
-    const cell = renderer.toCell(...local(e));
+  if (e.pointerType === "touch") return;
+  touch = false;
+  const cell = renderer.toCell(...local(e));
+  hovered = (cell && s.towers.find((t) => t.col === cell.col && t.row === cell.row)) || null;
+  field.style.cursor = pick.spell || pick.type ? "crosshair" : hovered || (cell && s.realm.tiles[cell.row][cell.col] === null) ? "pointer" : "";
+  if (pick.type && !pick.spell) {
     if (cell?.col !== pick.cell?.col || cell?.row !== pick.cell?.row) {
       pointAt(cell);
       showPanel();
@@ -506,6 +514,14 @@ field.addEventListener("pointerup", (e) => {
   press = null;
   // A meteor may be dragged into place; anything else needs a steady tap.
   if (moved < 14 || pick.spell) tap(...local(e));
+});
+field.addEventListener("pointerleave", () => {
+  hovered = null;
+  // A ghost tower should not linger where the mouse left the map.
+  if (s && !touch && pick.type) {
+    pick.cell = null;
+    showPanel();
+  }
 });
 field.addEventListener("pointercancel", () => (press = null));
 field.addEventListener("contextmenu", (e) => {
@@ -534,6 +550,14 @@ document.addEventListener("keydown", (e) => {
   } else if (key === "q") chooseSpell("meteor");
   else if (key === "w") chooseSpell("frost");
   else if (key === "p") setPaused(true);
+  else if (key === "f") $("btn-speed").click();
+  else if (key === "u" && pick.tower && !busy()) {
+    if (Battle.upgradesFor(pick.tower).length === 1) {
+      const error = Battle.upgrade(s, pick.tower);
+      if (error) deny(error);
+      showPanel();
+    }
+  }
   else if (key === "escape") pick.type || pick.cell || pick.tower || pick.spell ? clearPick() : setPaused(true);
   else if (key === " " && !onButton) callWave();
   else if (key.startsWith("arrow") && !busy()) {
@@ -552,7 +576,12 @@ document.addEventListener("keydown", (e) => {
   } else return;
   e.preventDefault();
 });
+// After a mouse click, hand the keyboard back to the map so Space calls waves.
+$("game").addEventListener("click", (e) => {
+  if (e.detail > 0 && e.target.closest("button") && overlay.hidden) field.focus({ preventScroll: true });
+});
 $("btn-wave").onclick = callWave;
+$("btn-wave").title = "Space";
 $("btn-scout").onclick = scout;
 $("btn-pause").onclick = () => setPaused(true);
 $("btn-speed").onclick = () => {
@@ -580,7 +609,7 @@ function frame(now) {
   for (const e of s.events.splice(0)) hear(e);
   if (paused) return;
   refresh();
-  renderer.draw(s, { ...pick, blocked: Boolean(pick.blocked) }, dt);
+  renderer.draw(s, { ...pick, hovered: pick.type || pick.spell || !s.towers.includes(hovered) ? null : hovered, blocked: Boolean(pick.blocked) }, dt);
 }
 buildShop();
 showMenu();

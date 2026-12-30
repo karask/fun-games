@@ -428,6 +428,7 @@ export function createRenderer(canvas) {
 
     if (view.type) for (let row = 0; row < ROWS; row++) for (let col = 0; col < COLS; col++)
       if (s.realm.tiles[row][col] === null && !s.towers.some((t) => t.col === col && t.row === row)) drawTile(col, row, "rgba(255,250,210,.1)", "rgba(255,250,210,.28)");
+    if (view.hovered && view.hovered !== view.tower) drawRange(view.hovered.x, view.hovered.y, statsOf(view.hovered).range * TILE, true);
     if (view.tower) {
       drawRange(view.tower.x, view.tower.y, statsOf(view.tower).range * TILE, true);
       drawTile(view.tower.col, view.tower.row, "rgba(255,226,122,.25)", "#ffe27a");
