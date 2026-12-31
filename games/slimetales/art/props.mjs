@@ -203,12 +203,35 @@ export function drawFlag(ctx, x, y, kind, time, theme) {
 // ── Things to work ───────────────────────────────────────────
 
 export function drawPlate(ctx, x, y, width, plate, theme, time) {
-    const dip = plate.down ? 3 : 0, light = plate.down ? '#9dff7a' : '#ff9a4a';
+    const dip = plate.down ? 3 : 0, light = plate.down ? '#9dff7a' : plate.whole ? '#c08bff' : '#ff9a4a';
     glow(ctx, x + width / 2, y - 3, width * 0.7, light, 0.55 + Math.sin(time * 0.08) * 0.15);
     softPoly(ctx, [[x - 4, y + 1], [x + 3, y - 4], [x + width - 3, y - 4], [x + width + 4, y + 1]], 2);
     ctx.fillStyle = vertical(ctx, y - 4, y + 1, lighten(theme.stone, 0.35), darken(theme.stone, 0.3)); ctx.fill();
     softPoly(ctx, [[x + 5, y - 8 + dip], [x + width - 5, y - 8 + dip], [x + width - 4, y - 3], [x + 4, y - 3]], 3);
     ctx.fillStyle = vertical(ctx, y - 8 + dip, y - 3, lighten(light, 0.55), light, darken(light, 0.35)); ctx.fill();
+    if (!plate.whole || plate.down) return;
+    // A faint slime shows who belongs here.
+    const cx = x + width / 2, r = 15 + Math.sin(time * 0.07) * 1.5;
+    ctx.beginPath(); ctx.moveTo(cx - r - 3, y - 11); ctx.bezierCurveTo(cx - r - 5, y - 11 - r * 2.2, cx + r + 5, y - 11 - r * 2.2, cx + r + 3, y - 11); ctx.closePath();
+    ctx.fillStyle = 'rgba(208,170,255,0.2)'; ctx.fill(); ctx.strokeStyle = 'rgba(230,210,255,0.8)'; ctx.lineWidth = 1.6; ctx.setLineDash([4, 4]); ctx.stroke(); ctx.setLineDash([]);
+}
+
+// A bridge of light, there only while its plate is held.
+export function drawBridge(ctx, x, y, width, there, time) {
+    if (there < 0.98) {
+        ctx.strokeStyle = 'rgba(208,170,255,0.55)'; ctx.lineWidth = 2; ctx.setLineDash([7, 7]);
+        ctx.strokeRect(x + 2, y + 2, width - 4, 14); ctx.setLineDash([]);
+    }
+    if (there < 0.03) return;
+    ctx.save(); ctx.globalAlpha *= there;
+    for (let d = T; d < width; d += T * 2) glow(ctx, x + d, y + 8, 48, '#a45cff', 0.5);
+    ctx.fillStyle = vertical(ctx, y, y + 18, '#f6ebff', '#b67bff', '#5b27b0'); ctx.beginPath(); ctx.roundRect(x, y, width, 17, 5); ctx.fill();
+    for (let d = 0; d < width; d += 16) {
+        const shine = 0.25 + 0.25 * Math.sin(time * 0.1 - d * 0.05);
+        ctx.fillStyle = `rgba(255,255,255,${shine})`; ctx.fillRect(x + d + 2, y + 5, 12, 7);
+    }
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(x + 4, y + 1); ctx.lineTo(x + width - 4, y + 1); ctx.stroke();
+    ctx.restore();
 }
 
 export function drawGate(ctx, x, y, tall, open, theme) {

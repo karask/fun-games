@@ -13,7 +13,7 @@
             document.head.appendChild(base);
         }
     </script>
-    <link rel="stylesheet" href="style.css?v=bosses-1">
+    <link rel="stylesheet" href="style.css?v=world-map-1">
 </head>
 
 <body>
@@ -76,9 +76,39 @@
 
         <!-- ═══ Level Select Overlay ═══ -->
         <div class="overlay hidden" id="level-select-overlay">
-            <div class="level-select-title">SELECT LEVEL</div>
+            <div class="map-bar">
+                <button class="btn btn-secondary small" onclick="window.goToMenu()">← Back</button>
+                <div class="level-select-title">World Map</div>
+                <div id="map-total"></div>
+            </div>
             <div id="level-grid"></div>
-            <button class="btn btn-secondary" onclick="window.goToMenu()">← Back</button>
+            <div id="level-info" aria-live="polite"></div>
+            <div class="map-buttons">
+                <button class="btn btn-secondary small" onclick="window.goToColors()">Slime colours</button>
+                <button class="btn btn-secondary small" onclick="window.replayStory()">Story</button>
+                <button class="btn btn-secondary small" data-sound="effects" onclick="window.toggleSound('effects')">Sound: on</button>
+                <button class="btn btn-secondary small" data-sound="music" onclick="window.toggleSound('music')">Music: on</button>
+            </div>
+        </div>
+
+        <!-- ═══ Slime Colours ═══ -->
+        <div class="overlay hidden" id="color-overlay">
+            <div class="level-select-title">Slime Colours</div>
+            <p id="color-stars"></p>
+            <button class="btn btn-secondary small hidden" id="color-who" onclick="window.switchColorPlayer()"></button>
+            <div id="color-list"></div>
+            <button class="btn btn-primary" onclick="window.goToLevelSelect()">Done</button>
+        </div>
+
+        <!-- ═══ Story ═══ -->
+        <div class="overlay hidden" id="story-overlay">
+            <div class="story-box">
+                <p id="story-text" aria-live="polite"></p>
+                <div class="story-buttons">
+                    <button class="btn btn-secondary small" onclick="window.skipStory()">Skip</button>
+                    <button class="btn btn-primary small" id="story-next" onclick="window.nextPage()">Next →</button>
+                </div>
+            </div>
         </div>
 
         <!-- ═══ Pause Overlay ═══ -->
@@ -87,7 +117,11 @@
             <div class="pause-buttons">
                 <button class="btn btn-primary" id="resume" onclick="window.togglePause()">Resume</button>
                 <button class="btn btn-secondary" onclick="window.restartLevel()">Restart Level</button>
-                <button class="btn btn-secondary" onclick="window.goToLevelSelect()">Level Select</button>
+                <button class="btn btn-secondary" onclick="window.goToLevelSelect()">World Map</button>
+                <div class="pair">
+                    <button class="btn btn-secondary" data-sound="effects" onclick="window.toggleSound('effects')">Sound: on</button>
+                    <button class="btn btn-secondary" data-sound="music" onclick="window.toggleSound('music')">Music: on</button>
+                </div>
                 <button class="btn btn-secondary keyboard-only" onclick="window.toggleFullScreen()">Full Screen</button>
             </div>
         </div>
@@ -97,14 +131,16 @@
             <div class="sparkle-container" id="sparkles"></div>
             <div class="complete-title">LEVEL COMPLETE!</div>
             <div class="complete-subtitle" id="complete-subtitle"></div>
+            <ul id="complete-stars"></ul>
+            <div id="complete-unlock" class="hidden"></div>
             <div class="complete-buttons">
                 <button class="btn btn-primary" id="next-level" onclick="window.nextLevel()">Next Level →</button>
-                <button class="btn btn-secondary" onclick="window.goToLevelSelect()">Level Select</button>
+                <button class="btn btn-secondary" onclick="window.goToLevelSelect()">World Map</button>
             </div>
         </div>
 
         <!-- ═══ Pause Hint ═══ -->
-        <div id="pause-hint" class="hidden">← → MOVE · ↑ JUMP · ↓ SQUEEZE / LET GO · ↓↓ IN THE AIR SLAM · PRESS INTO A WALL TO GRIP · R RESTART · F FULL SCREEN · P PAUSE</div>
+        <div id="pause-hint" class="hidden">← → MOVE · ↑ JUMP · ↓ SQUEEZE / LET GO · ↓↓ IN THE AIR SLAM · PRESS INTO A WALL TO GRIP · R RESTART · M MUTE · F FULL SCREEN · P PAUSE</div>
     </div>
 
     <script type="module">

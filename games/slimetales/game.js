@@ -2,18 +2,24 @@
 // SLIME TALES — Main Game Engine
 // ══════════════════════════════════════════════════════════════
 
-import { levels, worlds, TILE } from './levels.js';
+import { levels, worlds, solo, TILE } from './levels.js';
 import { FixedStepClock } from './physics-clock.mjs';
 import { SlimeBody } from './slime-body.mjs';
 import { fitView, clampAxis } from './viewport.mjs';
 import { TouchControls } from './touch.mjs';
 import { Stage, drawBadge } from './art/stage.mjs';
-import { drawSlime, SLIME_COLORS } from './art/slime.mjs';
+import { drawSlime, rainbow, shades, SLIME_COLORS } from './art/slime.mjs';
+import { drawGem } from './art/gems.mjs';
+import { drawScene, paintSlime } from './art/pictures.mjs';
 import { drawHearts } from './art/bosses.mjs';
 import { MovingPlatform, CrumbleTiles } from './moving-parts.mjs';
 import { Gadgets } from './gadgets.mjs';
 import { Creature } from './creatures.mjs';
 import { Boss } from './bosses.mjs';
+import { createSound } from './sound.mjs';
+import { clock, COLORS, gemsOf, goals, Record } from './rewards.mjs';
+import { STORY } from './story.mjs';
+import { buildMap, describeLevel } from './map.mjs';
 
 // ═══════════════════════════════════════════════════════════════
 // CONSTANTS
@@ -44,6 +50,7 @@ const SLAM_SPEED = 13;
 const CREATURE_MARGIN = 5;
 const CREATURE_COLORS = { beetle: '#8fe05a', crab: '#7fdcff', moth: '#ffd49a', spider: '#c9a0ff', wisp: '#d79bff', spitter: '#c4f34f' };
 const BOSS_COLORS = { thornback: '#8fe05a', duchess: '#ffb27a', boiler: '#a6f23c', shellking: '#8fe6ff', shadow: '#8a4bd6' };
+const BOSS_SOUNDS = { slam: 'rumble', thud: 'land', throw: 'throw', hurt: 'bosshit', beaten: 'bossdown' };
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
 // ═══════════════════════════════════════════════════════════════
@@ -61,6 +68,8 @@ const levelCompleteOverlay = document.getElementById('level-complete-overlay');
 const levelGrid = document.getElementById('level-grid');
 const pauseHint = document.getElementById('pause-hint');
 const pauseOverlay = document.getElementById('pause-overlay');
+const colorOverlay = document.getElementById('color-overlay');
+const storyOverlay = document.getElementById('story-overlay');
 const pauseButton = document.getElementById('pause-button');
 const touchPads = document.getElementById('touch-pads');
 
@@ -68,7 +77,7 @@ const touchPads = document.getElementById('touch-pads');
 // GAME STATE
 // ═══════════════════════════════════════════════════════════════
 
-let state = 'MENU'; // MENU | LEVEL_SELECT | PLAYING | PAUSED | LEVEL_COMPLETE
+let state = 'MENU'; // MENU | STORY | LEVEL_SELECT | COLORS | PLAYING | PAUSED | LEVEL_COMPLETE
 let playerCount = 1;
 let currentLevelIndex = -1;
 let unlockedLevel = 1;
@@ -78,7 +87,7 @@ try {
     const old = parseInt(localStorage.getItem('slimetales_unlocked')) || 1;
     unlockedLevel = parseInt(localStorage.getItem('slimetales_progress')) || old + Math.floor((old - 1) / 4);
 } catch { /* not saved */ }
-unlockedLevel = Math.max(1, Math.min(unlockedLevel, levels.length || 1));
+unlockedLevel = Math.max(1, Math.min(unlockedLevel, solo || 1));
 let players = [];
 let camera = { x: 0, y: 0 };
 let touchControls = null;
@@ -99,6 +108,12 @@ let checkpoint = -1; // index into levelData.revivalFlags, or -1 for the start
 let levelTime = 0;
 let deaths = 0;
 let toast = { text: '', time: 0 };
+let gems = []; // { x, y, big, found } for the level being played
+let gemStreak = { count: 0, time: 0 };
+let result = null; // what the last finished level earned
+let story = { pages: [], page: 0, then: null };
+const sound = createSound(window);
+const record = new Record(typeof localStorage === 'undefined' ? null : localStorage);
 
 // ═══════════════════════════════════════════════════════════════
 // INPUT
@@ -114,7 +129,8 @@ function clearInput() {
     for (const player of players) {
         player.jumpHeld = false;
         player.jumpBuffer = 0;
-        player.jumpPressed = player.downPressed = false;
+        player.jumpPressed = false;
+        player.downPressed = 0;
     }
     physicsClock.reset();
 }
@@ -124,6 +140,7 @@ window.addEventListener('blur', () => {
 });
 document.addEventListener('visibilitychange', () => {
     clearInput();
+    sound.rest(document.hidden);
     if (document.hidden && state === 'PLAYING') setState('PAUSED');
 });
 
@@ -131,7 +148,7 @@ function pressKey(code) {
     if (!keys[code]) {
         for (const player of players) {
             if (code === player.controls.up) player.jumpPressed = true;
-            if (code === player.controls.down) player.downPressed = true;
+            if (code === player.controls.down) player.downPressed++; // a slow frame may hold two taps
         }
     }
     keys[code] = true;
@@ -146,11 +163,15 @@ const ALSO = { KeyW: 'ArrowUp', KeyS: 'ArrowDown', KeyA: 'ArrowLeft', KeyD: 'Arr
 const heldKeys = new Map(); // physical key -> the control it is holding down
 const controlFor = code => code === 'Space' ? 'ArrowUp' : (playerCount === 1 && ALSO[code]) || code;
 
+// Browsers only allow sound after a press. For a finger, that counts on lifting.
+for (const type of ['pointerdown', 'pointerup', 'click', 'keydown']) window.addEventListener(type, () => sound.start(), true);
+
 window.addEventListener('keydown', (e) => {
     // Leave browser shortcuts such as Ctrl+R alone.
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (!e.repeat) {
         if (e.code === 'Escape' || e.code === 'KeyP') return goBack(e.code);
+        if (e.code === 'KeyM') return window.toggleSound(sound.isOn('effects') || sound.isOn('music') ? 'off' : 'on');
         if (e.code === 'KeyF') return window.toggleFullScreen();
         if (e.code === 'KeyR' && (state === 'PLAYING' || state === 'PAUSED')) return window.restartLevel();
     }
@@ -176,6 +197,8 @@ window.addEventListener('mousemove', () => document.body.classList.remove('using
 function goBack(code) {
     if (state === 'PLAYING' || state === 'PAUSED') window.togglePause();
     else if (code !== 'Escape') return;
+    else if (state === 'STORY') window.skipStory();
+    else if (state === 'COLORS') window.goToLevelSelect();
     else if (state === 'LEVEL_SELECT') window.goToMenu();
     else if (state === 'LEVEL_COMPLETE') window.goToLevelSelect();
 }
@@ -206,8 +229,10 @@ function menuKey(e) {
     for (const button of buttons) {
         const [bx, by] = middle(button), dx = bx - x, dy = by - y;
         const ahead = dx * way[0] + dy * way[1], aside = Math.abs(dx * way[1]) + Math.abs(dy * way[0]);
-        if (ahead < 4 || (way[0] && aside > 20)) continue;
-        const cost = ahead + aside * 2;
+        // The trail on the map zigzags, so its steps may lean sideways.
+        const trail = now.matches('.level-btn') && button.matches('.level-btn');
+        if (ahead < 4 || (way[0] && aside > (trail ? ahead * 1.2 : 20))) continue;
+        const cost = ahead + aside * (trail ? 0.5 : 2);
         if (cost < bestCost) { best = button; bestCost = cost; }
     }
     best?.focus();
@@ -260,7 +285,7 @@ class Slime {
         this.ride = null;      // the moving platform underfoot
         this.hanging = false;  // clinging to a sticky ceiling
         this.slamming = false;
-        this.downPressed = false;
+        this.downPressed = 0;
         this.downHeld = false;
         this.downTap = 0;      // time left for the second tap of a slam
         this.body = new SlimeBody(this.width, this.height);
@@ -270,7 +295,6 @@ class Slime {
         this.isBlinking = false;
         this.blinkDuration = 0;
 
-        this.colorBase = SLIME_COLORS[playerNum - 1].base;
         this.controls = playerNum === 1
             ? { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight' }
             : { up: 'KeyW', down: 'KeyS', left: 'KeyA', right: 'KeyD' };
@@ -322,6 +346,7 @@ class Slime {
         this.jumpHeld = Boolean(wantUp);
 
         if (this.jumpBuffer > 0 && (this.coyoteTime > 0 || (this.gripping && !wantDown))) {
+            sound.play(!this.coyoteTime && this.gripping ? 'walljump' : 'jump');
             if (!this.coyoteTime && this.gripping) {
                 this.vx = -this.wallSide * 5.8;
                 this.wallJumpTime = 9;
@@ -342,12 +367,12 @@ class Slime {
         }
 
         // Two quick taps of down in the air slam the slime into the ground.
-        const tapped = this.downPressed || (wantDown && !this.downHeld);
-        this.downPressed = false;
+        const tapped = this.downPressed || (wantDown && !this.downHeld), twice = this.downPressed > 1;
+        this.downPressed = 0;
         this.downHeld = Boolean(wantDown);
         this.downTap = Math.max(0, this.downTap - 1);
         if (this.grounded) { this.slamming = false; this.downTap = 0; }
-        else if (tapped && this.downTap) {
+        else if (twice || (tapped && this.downTap)) {
             this.slamming = true;
             this.downTap = 0;
             this.vy = Math.max(this.vy, SLAM_SPEED);
@@ -537,6 +562,7 @@ class Slime {
                         // Landing: squash effect
                         if (this.vy > 3) {
                             this.body.impact(this.vy);
+                            if (this.vy > 5) sound.play('land');
                             spawnLandParticles(this.centerX, r * TILE_SIZE, this.colorBase);
                         }
                         this.y = r * TILE_SIZE - this.height;
@@ -557,6 +583,7 @@ class Slime {
                             this.y = tileTop - this.height;
                             this.vy = 0;
                             this.grounded = true;
+                            if (tile === TILE.CRUMBLE && !crumbles.tiles.has(`${c},${r}`)) sound.play('crystal');
                             crumbles.stepOn(c, r, c1, c2, getTile);
                         }
                     }
@@ -576,6 +603,7 @@ class Slime {
             broke = true;
         }
         screenShake = Math.max(screenShake, 9);
+        sound.play(broke ? 'crack' : 'slam');
         for (let c = c1; c <= c2; c++) if (isSolid(c, row)) broke = false;
         if (broke) return true;
         const floor = row * TILE_SIZE;
@@ -602,6 +630,7 @@ class Slime {
     bounce(row) {
         this.y = row * TILE_SIZE - this.height;
         this.vy = BOUNCE_FORCE;
+        sound.play('bounce');
         this.bouncing = true;
         this.coyoteTime = this.jumpBuffer = 0;
         this.body.impact(12);
@@ -633,15 +662,20 @@ class Slime {
             if (result === 'pop') { this.pop(); return; }
             if (!result) continue;
             if (result === 'squash' && other !== boss) squash(other);
+            sound.play(result === 'boing' ? 'clank' : 'squash');
             this.boing();
         }
     }
 
     // ── Death ────────────────────────────────────────────────
 
+    get colorBase() { return SLIME_COLORS[this.playerNum - 1].base; }
+
     pop() {
         if (!this.alive) return;
         this.alive = false;
+        this.downFor = 0;
+        sound.play('pop');
         deaths++;
         spawnDeathParticles(this.centerX, this.centerY, this.colorBase);
         screenShake = 18;
@@ -662,7 +696,7 @@ class Slime {
         this.jumpBuffer = this.coyoteTime = this.wallJumpTime = this.wallSide = 0;
         this.gripping = this.bouncing = this.hanging = this.slamming = false;
         this.downHeld = Boolean(keys[this.controls.down]);
-        this.downPressed = false;
+        this.downPressed = 0;
         this.downTap = 0;
         this.ride = null;
         this.body = new SlimeBody(this.width, this.height);
@@ -948,13 +982,8 @@ function drawHUD() {
     ctx.fillStyle = 'rgba(255,255,255,0.88)';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
-    ctx.fillText(boss ? levelData.name : `Level ${levelData.id}: ${levelData.name}`, 12, 10);
+    ctx.fillText(boss || levelData.coop ? levelData.name : `Level ${levelData.id}: ${levelData.name}`, 12, 10);
 
-    if (deaths > 0) {
-        ctx.font = '13px Fredoka, system-ui, sans-serif';
-        ctx.fillStyle = 'rgba(255,255,255,0.7)';
-        ctx.fillText(`Pops: ${deaths}`, 12, 31);
-    }
     if (toast.time > 0) {
         ctx.font = '600 21px Fredoka, system-ui, sans-serif';
         ctx.globalAlpha = Math.min(1, toast.time / 25);
@@ -965,6 +994,15 @@ function drawHUD() {
     }
 
     if (boss) drawHearts(ctx, CANVAS_W / uiScale / 2, 24, boss);
+
+    // Gems and time
+    ctx.textAlign = 'left';
+    ctx.font = '500 13px Fredoka, system-ui, sans-serif';
+    ctx.fillStyle = 'rgba(255,255,255,0.8)';
+    let line = clock(levelTime / 60);
+    if (gems.length) line = `◆ ${gems.filter(gem => gem.found).length}/${gems.length}   ${line}`;
+    if (deaths) line += `   Pops: ${deaths}`;
+    ctx.fillText(line, 12, 31);
 
     // Player indicators
     // Leave the corner free for the pause button.
@@ -1031,6 +1069,7 @@ function squash(creature) {
 // Turn what a boss just did into shaking and splashes.
 function showBossEvents() {
     for (const { type, x, y } of boss.events) {
+        if (BOSS_SOUNDS[type]) sound.play(BOSS_SOUNDS[type]);
         if (type === 'slam') { screenShake = Math.max(screenShake, 12); spawnRubble(x, y); spawnRubble(x, y); }
         else if (type === 'splash' || type === 'thud') spawnLandParticles(x, y, BOSS_COLORS[boss.kind]);
         else if (type === 'throw') spawnRubble(x, y, BOSS_COLORS[boss.kind]);
@@ -1055,15 +1094,9 @@ function checkWinCondition() {
     const flagX = levelData.endFlag.col * TILE_SIZE;
     const flagY = levelData.endFlag.row * TILE_SIZE;
 
-    for (const p of players) {
-        if (!p.alive) continue;
-        const dx = Math.abs(p.centerX - flagX - 16);
-        const dy = Math.abs(p.bottom - flagY);
-        if (dx < 28 && dy < 36) {
-            levelComplete();
-            return;
-        }
-    }
+    const home = players.filter(p => p.alive && Math.abs(p.centerX - flagX - 16) < (levelData.coop ? 60 : 28) && Math.abs(p.bottom - flagY) < 36);
+    // Two-player levels end only when both are home.
+    if (home.length >= (levelData.coop ? 2 : 1)) levelComplete();
 }
 
 // Touching a flag saves it as the place to return to. With two players it
@@ -1078,6 +1111,7 @@ function checkRevivalFlags() {
         if (i > checkpoint) {
             checkpoint = i;
             toast = { text: 'Checkpoint!', time: 80 };
+            sound.play('flag');
             spawnReviveParticles(flagX + 16, flagY - 30, '#ffd36b');
         }
         const popped = players.find(p => !p.alive);
@@ -1087,6 +1121,14 @@ function checkRevivalFlags() {
 
 // When nobody is left, return to the last flag straight away.
 function checkRetry() {
+    // In a two-player level a popped slime comes back by itself.
+    if (levelData.coop && players.some(p => p.alive)) {
+        players.forEach((p, i) => {
+            if (p.alive || ++p.downFor < 70) return;
+            const spot = levelData.revivalFlags[checkpoint] || (i ? levelData.spawnP2 : levelData.spawnP1);
+            p.respawn(spot.col * TILE_SIZE - 2, spot.row * TILE_SIZE - SLIME_H);
+        });
+    }
     if (players.some(p => p.alive)) { retryTimer = 0; return; }
     if (++retryTimer < 34) return;
     retryTimer = 0;
@@ -1112,9 +1154,29 @@ function placePlayers() {
     snapCamera();
 }
 
+// A gem is kept the moment it is touched, even if the slime pops after.
+function checkGems() {
+    gemStreak.time = Math.max(0, gemStreak.time - 1);
+    if (!gemStreak.time) gemStreak.count = 0;
+    gems.forEach((gem, i) => {
+        if (gem.taken || !players.some(p => p.alive && Math.hypot(p.centerX - gem.x, p.centerY - gem.y) < (gem.big ? 34 : 28))) return;
+        gem.taken = true;
+        sound.play(gem.big ? 'biggem' : 'gem', gem.big ? 0 : gemStreak.count * 2);
+        gemStreak = { count: Math.min(7, gemStreak.count + 1), time: 150 };
+        spawnReviveParticles(gem.x, gem.y, gem.big ? '#ff9ad0' : '#ffe27a');
+        if (gem.found) return;
+        gem.found = true;
+        record.collect(levelData, i);
+        if (gems.every(other => other.found)) toast = { text: 'Every gem found!', time: 110 };
+        else if (gem.big) toast = { text: 'A big gem!', time: 90 };
+    });
+}
+
 function levelComplete() {
-    const nextLevel = Math.min(currentLevelIndex + 2, levels.length);
-    if (nextLevel > unlockedLevel) {
+    const nextLevel = Math.min(currentLevelIndex + 2, solo);
+    result = { seconds: levelTime / 60, ...record.finish(levelData, { seconds: levelTime / 60, pops: deaths }) };
+    sound.play('win');
+    if (!levelData.coop && nextLevel > unlockedLevel) {
         unlockedLevel = nextLevel;
         try { localStorage.setItem('slimetales_progress', String(unlockedLevel)); } catch { /* not saved */ }
     }
@@ -1122,7 +1184,12 @@ function levelComplete() {
 }
 
 function moveActors() {
-    for (const { player, what, plate } of gadgets.step(players)) {
+    const before = gadgets.plates.map(plate => plate.down), gates = gadgets.gates.map(gate => gate.open);
+    const news = gadgets.step(players);
+    if (gadgets.plates.some((plate, i) => plate.down && !before[i])) sound.play('plate');
+    if (gadgets.gates.some((gate, i) => gate.open !== gates[i])) sound.play('gate');
+    for (const { player, what, plate } of news) {
+        sound.play(what === 'left' ? 'split' : 'rejoin');
         const { col, row, w } = gadgets.plates[plate];
         const x = (col + w / 2) * TILE_SIZE, y = row * TILE_SIZE - 8;
         spawnReviveParticles(x, y, players[player].colorBase);
@@ -1165,6 +1232,7 @@ function update() {
     updateCamera();
 
     // Game checks
+    checkGems();
     checkWinCondition();
     checkRevivalFlags();
     checkRetry();
@@ -1178,13 +1246,23 @@ function render() {
 
     stage.drawScenery(ctx, camera, frameCount);
     stage.drawWorld(ctx, camera, frameCount, { movers, crumbles, checkpoint, gadgets, creatures, boss, flags: levelData.revivalFlags });
+    gems.forEach((gem, n) => {
+        const x = gem.x - camera.x, y = gem.y - camera.y;
+        if (!gem.taken && x > -40 && x < CANVAS_W + 40 && y > -40 && y < CANVAS_H + 40) drawGem(ctx, x, y, { ...gem, n }, frameCount);
+    });
     drawParticles();
+    dressPlayers();
     for (const p of players) p.draw();
     stage.drawVignette(ctx);
     drawHints();
     drawHUD();
 
     ctx.restore();
+}
+
+// Put the chosen colours on.
+function dressPlayers() {
+    record.data.colors.forEach((color, i) => { SLIME_COLORS[i] = COLORS[color].rainbow ? rainbow(frameCount) : shades(COLORS[color].base); });
 }
 
 function gameLoop(timestamp) {
@@ -1195,6 +1273,11 @@ function gameLoop(timestamp) {
     if (state === 'PLAYING') watchPace(timestamp);
     if (state === 'PLAYING' || state === 'PAUSED') {
         render();
+    } else if (state === 'STORY') {
+        dressPlayers();
+        const { scene, cast } = story.pages[story.page];
+        stage.show(scene);
+        drawScene(ctx, stage, cast, SLIME_COLORS[0], frameCount);
     } else {
         // The cave stays alive behind the menus.
         stage.drawScenery(ctx, { x: frameCount * 0.6, y: 0 }, frameCount);
@@ -1215,6 +1298,10 @@ function setState(newState) {
     levelSelectOverlay.classList.add('hidden');
     levelCompleteOverlay.classList.add('hidden');
     pauseOverlay.classList.add('hidden');
+    colorOverlay.classList.add('hidden');
+    storyOverlay.classList.add('hidden');
+    sound.tune(newState === 'PLAYING' || newState === 'PAUSED' ? (boss ? 'boss' : levelData?.world ?? 0) : 'menu');
+    showSoundButtons();
     pauseButton.classList.add('hidden');
     if (pauseHint) pauseHint.classList.add('hidden');
 
@@ -1230,6 +1317,18 @@ function setState(newState) {
             focusMenu('.level-btn.latest');
             break;
 
+        case 'COLORS':
+            buildColors();
+            colorOverlay.classList.remove('hidden');
+            focusMenu('.swatch.p1');
+            break;
+
+        case 'STORY':
+            document.getElementById('story-text').textContent = story.pages[story.page].text;
+            storyOverlay.classList.remove('hidden');
+            focusMenu('#story-next');
+            break;
+
         case 'PLAYING':
             if (pauseHint) pauseHint.classList.remove('hidden');
             pauseButton.classList.remove('hidden');
@@ -1242,10 +1341,7 @@ function setState(newState) {
             break;
 
         case 'LEVEL_COMPLETE':
-            document.getElementById('next-level').classList.toggle('hidden', currentLevelIndex === levels.length - 1);
-            document.getElementById('complete-subtitle').textContent = currentLevelIndex === levels.length - 1
-                ? 'You finished every level. You are the Slime Master!'
-                : deaths === 0 ? 'Not a single pop. Perfect!' : `Popped ${deaths} time${deaths === 1 ? '' : 's'}`;
+            showResult();
             levelCompleteOverlay.classList.remove('hidden');
             focusMenu('#level-complete-overlay .btn:not(.hidden)');
             break;
@@ -1259,33 +1355,70 @@ function focusMenu(selector) {
     document.querySelector(selector)?.focus({ preventScroll: true });
 }
 
-function buildLevelSelect() {
-    levelGrid.innerHTML = '';
-
-    worlds.forEach((world, w) => {
-        const section = document.createElement('div');
-        section.className = 'world';
-        section.style.setProperty('--world', world.color);
-        const title = document.createElement('h3');
-        title.textContent = world.name;
-        const row = document.createElement('div');
-        row.className = 'world-levels';
-        levels.forEach((level, i) => {
-            if (level.world !== w) return;
-            const open = i < unlockedLevel;
-            const btn = document.createElement('button');
-            btn.className = `level-btn ${open ? 'unlocked' : 'locked'}${level.boss ? ' boss' : ''}`;
-            btn.textContent = !open ? '🔒' : level.boss ? 'Boss' : level.id;
-            btn.setAttribute('aria-label', `${level.boss ? 'Boss' : `Level ${level.id}`}: ${open ? level.name : 'locked'}`);
-            btn.disabled = !open;
-            if (open) btn.onclick = () => window.selectLevel(i);
-            if (i === unlockedLevel - 1) btn.classList.add('latest');
-            row.appendChild(btn);
-        });
-        section.append(title, row);
-        levelGrid.appendChild(section);
+function showResult() {
+    const last = currentLevelIndex === levels.length - 1, next = document.getElementById('next-level');
+    next.classList.toggle('hidden', last);
+    next.textContent = levelData.boss === 'shadow' ? 'What happened next →' : 'Next Level →';
+    document.getElementById('complete-subtitle').textContent =
+        `${clock(result.seconds)}${result.record ? ', a new best!' : ''}${deaths === 0 ? '  ·  Not a single pop' : `  ·  Popped ${deaths} time${deaths === 1 ? '' : 's'}`}`;
+    const list = document.getElementById('complete-stars'), best = record.best(levelData);
+    list.innerHTML = '';
+    goals(levelData).forEach((goal, i) => {
+        const row = document.createElement('li');
+        row.className = `${best.stars[i] ? 'on' : ''}${result.fresh[i] ? ' fresh' : ''}`;
+        row.textContent = goal + (goal === 'Find every gem' ? ` (${record.gemCount(levelData)}/${gems.length})` : '');
+        list.appendChild(row);
+        if (result.fresh[i]) setTimeout(() => sound.play('star', i * 2), 650 + i * 260);
     });
+    const unlocked = document.getElementById('complete-unlock');
+    unlocked.classList.toggle('hidden', !result.colors.length);
+    unlocked.textContent = result.colors.length ? `New slime colour: ${result.colors.map(color => color.name).join(', ')}!` : '';
 }
+
+const isRows = () => innerWidth < innerHeight && innerWidth < 700;
+
+function buildLevelSelect() {
+    dressPlayers();
+    const latest = levels[unlockedLevel - 1];
+    const groups = worlds.map((world, w) => ({ name: world.name, color: world.color, scene: w, levels: levels.filter(level => level.world === w && !level.coop) }));
+    if (playerCount > 1) groups.push({ name: 'Together', color: '#ff9ae6', scene: 0, together: true, levels: levels.slice(solo) });
+    const describe = level => { document.getElementById('level-info').textContent = describeLevel(level, record); };
+    buildMap(levelGrid, { groups, rows: isRows(), record, latest, describe, colors: SLIME_COLORS[0],
+        isOpen: level => level.coop || levels.indexOf(level) < unlockedLevel,
+        choose: level => window.selectLevel(levels.indexOf(level)) });
+    describe(latest);
+    document.getElementById('map-total').textContent = `★ ${record.stars}   ◆ ${record.gems}`;
+}
+
+function buildColors() {
+    const list = document.getElementById('color-list');
+    list.innerHTML = '';
+    document.getElementById('color-stars').textContent = `You have ★ ${record.stars}. Stars open more colours.`;
+    COLORS.forEach((color, i) => {
+        const open = color.stars <= record.stars, wearer = record.data.colors.indexOf(i), worn = wearer >= 0 && (wearer === 0 || playerCount > 1);
+        const button = document.createElement('button');
+        button.className = `swatch${worn ? ` p${wearer + 1}` : ''}`;
+        button.disabled = !open;
+        const picture = paintSlime(color.rainbow ? rainbow(i * 60) : shades(color.base), 120);
+        const label = document.createElement('span');
+        label.textContent = open ? color.name : `★ ${color.stars}`;
+        button.append(picture, label);
+        button.setAttribute('aria-label', open ? `${color.name}${worn ? `, worn by player ${wearer + 1}` : ''}` : `${color.name}, opens at ${color.stars} stars`);
+        if (worn) { const tag = document.createElement('b'); tag.textContent = playerCount > 1 ? `P${wearer + 1}` : '✓'; button.append(tag); }
+        button.onclick = () => {
+            record.wear(colorFor, i);
+            sound.play('tick');
+            buildColors();
+            list.children[i].focus();
+        };
+        list.appendChild(button);
+    });
+    const who = document.getElementById('color-who');
+    who.classList.toggle('hidden', playerCount < 2);
+    who.textContent = `Choosing for player ${colorFor + 1}. Switch`;
+}
+let colorFor = 0;
+window.switchColorPlayer = () => { colorFor = 1 - colorFor; buildColors(); };
 
 function startLevel(index) {
     currentLevelIndex = index;
@@ -1303,6 +1436,8 @@ function startLevel(index) {
     crumbles.reset();
     gadgets = new Gadgets(levelData);
     creatures = (levelData.creatures || []).map(spec => new Creature(spec));
+    gems = gemsOf(levelData).map((gem, i) => ({ ...gem, found: Boolean(record.best(levelData).gems >> i & 1) }));
+    gemStreak = { count: 0, time: 0 };
     boss = levelData.boss ? new Boss(levelData.boss, levelData.arena) : null;
     stage.show(levelData.world, levelData);
 
@@ -1332,12 +1467,52 @@ function startLevel(index) {
 window.selectPlayers = (count) => {
     playerCount = count;
     document.body.classList.toggle('two-players', count > 1);
-    setState('LEVEL_SELECT');
+    if (record.firstTime('start')) tell(STORY.start, () => setState('LEVEL_SELECT'));
+    else setState('LEVEL_SELECT');
 };
 
 window.selectLevel = (index) => {
-    startLevel(index);
+    // The first visit to a world opens with a page of the story.
+    const opening = index < solo && index % 5 === 0 && `world${index / 5}`;
+    if (STORY[opening] && record.firstTime(opening)) tell(STORY[opening], () => startLevel(index));
+    else startLevel(index);
 };
+
+function tell(pages, then) {
+    story = { pages, page: 0, then };
+    setState('STORY');
+}
+
+window.nextPage = () => {
+    sound.play('page');
+    if (++story.page < story.pages.length) setState('STORY');
+    else window.skipStory();
+};
+window.skipStory = () => {
+    story.page = 0;
+    story.then();
+};
+// The whole story so far, from the map.
+window.replayStory = () => {
+    const parts = ['start', 'world1', 'world2', 'world3', 'world4', 'end'].filter(part => record.data.seen.includes(part) || part === 'start');
+    tell(parts.flatMap(part => STORY[part]), () => setState('LEVEL_SELECT'));
+};
+
+window.goToColors = () => { colorFor = 0; setState('COLORS'); };
+window.toggleSound = (name) => {
+    if (name === 'on' || name === 'off') {
+        for (const part of ['effects', 'music']) if (sound.isOn(part) !== (name === 'on')) sound.toggle(part);
+    } else sound.toggle(name);
+    showSoundButtons();
+    sound.play('tick');
+};
+function showSoundButtons() {
+    for (const button of document.querySelectorAll('[data-sound]')) {
+        const on = sound.isOn(button.dataset.sound);
+        button.textContent = `${button.dataset.sound === 'music' ? 'Music' : 'Sound'}: ${on ? 'on' : 'off'}`;
+        button.setAttribute('aria-pressed', String(on));
+    }
+}
 
 window.restartLevel = () => {
     startLevel(currentLevelIndex);
@@ -1345,8 +1520,11 @@ window.restartLevel = () => {
 
 window.nextLevel = () => {
     const next = currentLevelIndex + 1;
-    if (next < levels.length) {
-        startLevel(next);
+    if (levelData.boss === 'shadow') {
+        record.firstTime('end');
+        tell(STORY.end, () => setState('LEVEL_SELECT'));
+    } else if (next < levels.length) {
+        window.selectLevel(next);
     } else {
         setState('LEVEL_SELECT');
     }
@@ -1420,7 +1598,11 @@ function init() {
     // Follow whichever input is actually being used, e.g. a tablet keyboard.
     window.addEventListener('pointerdown', e => { if (e.pointerType === 'touch') setTouchMode(true); }, true);
     window.addEventListener('keydown', e => { if (/^(Arrow|Key[WASD]$)/.test(e.code)) setTouchMode(false); });
-    new ResizeObserver(resize).observe(canvas);
+    new ResizeObserver(() => {
+        resize();
+        // Turning the phone lays the map out afresh.
+        if (state === 'LEVEL_SELECT' && levelGrid.classList.contains('rows') !== isRows()) buildLevelSelect();
+    }).observe(canvas);
     resize();
     setState('MENU');
     requestAnimationFrame(gameLoop);

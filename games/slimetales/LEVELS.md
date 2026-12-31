@@ -45,6 +45,19 @@ came before. Level data lives in `levels/`, built with `level-builder.mjs`.
 The Squeeze Works has no creatures. A gate always stands too far from its plate to
 run through, so it asks for a piece of the slime, or a partner.
 
+## Levels for two
+
+Hand in Hand, Upstairs, Downstairs and Trust Fall use big violet plates that need a
+whole slime, so one player holds the way open while the other goes ahead. There is a
+plate on both sides of every crossing, so nobody is left behind. Both slimes must
+reach the last flag, and a popped one returns by itself.
+
+## Gems
+
+`levels/treasure.mjs` puts ten small gems along the proven route and one big gem off
+it. After changing a level, run `tests/rewards.test.mjs`: it reports any gem that has
+become unreachable and any target time that is too short.
+
 ## Measures for designing
 
 - A jump rises just under 3 tiles; ask for 2. A mushroom rises almost 7; ask for 6.

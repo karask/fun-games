@@ -2,9 +2,12 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
 import { availableParallelism } from 'node:os';
-import { levels, worlds, TILE } from '../levels.js';
+import { levels as all, solo, worlds, TILE } from '../levels.js';
 import { finishLeg, legs, winFight } from './route-finder.mjs';
 import { createHarness } from './harness.mjs';
+
+// The two-player levels have tests of their own.
+const levels = all.slice(0, solo);
 
 // Every stretch must be possible with a weaker jump and run and with wider
 // hazards, so no level asks for a perfect input.
@@ -28,6 +31,7 @@ if (!isMainThread) {
     const numbered = levels.filter(level => !level.boss);
     test('there are five worlds of four levels, numbered in order, each ending with a boss', () => {
         assert.equal(worlds.length, 5);
+        assert(all.slice(solo).every(level => level.coop));
         assert.deepEqual(numbered.map(level => level.id), Array.from({ length: 20 }, (_, i) => i + 1));
         assert.equal(new Set(levels.map(level => level.name)).size, 25);
         levels.forEach((level, i) => assert.equal(Boolean(level.boss), i % 5 === 4));

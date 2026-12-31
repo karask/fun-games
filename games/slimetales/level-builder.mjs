@@ -81,6 +81,14 @@ export class LevelBuilder {
     sticky(dx, up, n) { return this.put(dx, up, TILE.STICKY, n); }
     // A plate opens every gate with the same id while something is on it.
     plate(dx, up = 0, id = 1, w = 2) { this.level.plates.push({ col: this.s + dx, row: this.y - up, w, id }); return this; }
+    // Pieces are too light for this one: it takes a whole slime.
+    bigPlate(dx, up = 0, id = 1) { this.level.plates.push({ col: this.s + dx, row: this.y - up, w: 3, id, whole: true }); return this; }
+    // A bridge that is only there while its plate is held.
+    bridge(dx, up, w, id = 1) {
+        this.put(dx, up, TILE.GATE, w);
+        this.level.gates.push({ col: this.s + dx, row: this.y - up, w, h: 1, id, bridge: true });
+        return this;
+    }
     // `up` is the height of the gate's top, `h` how tall it is.
     gate(dx, up, h, id = 1) {
         for (let i = 0; i < h; i++) this.put(dx, up - i, TILE.GATE);

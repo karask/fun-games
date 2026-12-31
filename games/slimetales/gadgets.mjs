@@ -11,13 +11,14 @@ const key = (col, row) => `${col},${row}`;
 export class Gadgets {
     constructor({ plates = [], gates = [], winds = [] } = {}) {
         this.plates = plates.map(p => ({ ...p, down: false }));
-        this.gates = gates.map(g => ({ ...g, open: false, linger: 0 }));
+        this.gates = gates.map(g => ({ ...g, open: Boolean(g.bridge), linger: 0 }));
         this.winds = winds;
         this.gateAt = new Map();
-        this.gates.forEach(g => { for (let i = 0; i < g.h; i++) this.gateAt.set(key(g.col, g.row + i), g); });
+        this.gates.forEach(g => { for (let i = 0; i < g.h; i++) for (let j = 0; j < (g.w || 1); j++) this.gateAt.set(key(g.col + j, g.row + i), g); });
         this.broken = new Set();
         this.pieces = [null, null]; // one per player: { plate, left }
         this.squeezed = [0, 0];
+        this.held = []; // gate ids held open by a test's imaginary partner
     }
 
     // Broken rock stays broken; pieces come home.
@@ -45,15 +46,18 @@ export class Gadgets {
             const piece = this.pieces[i];
             if (piece && (--piece.left <= 0 || !player.alive)) { this.pieces[i] = null; news.push({ player: i, what: 'back', plate: piece.plate }); }
             this.squeezed[i] = on[i] >= 0 && player.height < 26 ? this.squeezed[i] + 1 : 0;
-            if (this.squeezed[i] === LEAVE) {
+            // A big plate only answers to a whole slime.
+            if (this.squeezed[i] === LEAVE && !this.plates[on[i]].whole) {
                 this.pieces[i] = { plate: on[i], left: PIECE_TIME };
                 news.push({ player: i, what: 'left', plate: on[i] });
             }
         });
         this.plates.forEach((plate, n) => { plate.down = on.includes(n) || this.pieces.some(piece => piece?.plate === n); });
         for (const gate of this.gates) {
-            const held = this.plates.some(plate => plate.id === gate.id && plate.down);
+            const held = this.held.includes(gate.id) || this.plates.some(plate => plate.id === gate.id && plate.down);
             gate.linger = held ? LINGER : Math.max(0, gate.linger - 1);
+            // A bridge is the other way round: solid while its plate is held.
+            if (gate.bridge) { gate.open = !gate.linger; continue; }
             // A gate never closes on a slime.
             gate.open = gate.linger > 0 || (gate.open && players.some(p => p.alive && p.x < (gate.col + 1) * T &&
                 p.x + p.width > gate.col * T && p.y < (gate.row + gate.h) * T && p.bottom > gate.row * T));
