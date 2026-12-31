@@ -16,7 +16,7 @@ const server = createServer(async (req, res) => {
     try {
         let body = await readFile(file);
         // Let the checks read the game's private state.
-        if (file.endsWith(path.join('slimetales', 'game.js'))) body += '\nwindow.__test = { player: i => players[i], state: () => state, view: () => [CANVAS_W, CANVAS_H], camera: () => camera, width: () => levelData.width * TILE_SIZE, win: () => levelComplete(), put(x, y) { players[0].x = x; players[0].y = y; } };';
+        if (file.endsWith(path.join('slimetales', 'game.js'))) body = String(body).replace('            this.slamming = true;', '            this.slamming = true; slams++;') + '\nvar slams = 0;\nwindow.__test = { player: i => players[i], state: () => state, view: () => [CANVAS_W, CANVAS_H], camera: () => camera, width: () => levelData.width * TILE_SIZE, win: () => levelComplete(), slams: () => slams, beat: () => { boss.s.hp = 0; },  put(x, y) { players[0].x = x; players[0].y = y; } };';
         res.writeHead(200, { 'content-type': types[path.extname(file)] || 'application/octet-stream' }).end(body);
     } catch { res.writeHead(404).end(); }
 });
@@ -28,7 +28,7 @@ const browser = await chromium.launch();
 async function open(width, height, url, touch = true) {
     const context = await browser.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch, deviceScaleFactor: touch ? 2 : 1 });
     await context.route(/googleapis|gstatic/, route => route.abort());
-    await context.addInitScript(() => localStorage.setItem('slimetales_unlocked', '20'));
+    await context.addInitScript(() => localStorage.setItem('slimetales_progress', '25'));
     const page = await context.newPage();
     page.errors = [];
     page.on('pageerror', error => page.errors.push(error.message));
@@ -48,7 +48,7 @@ async function center(page, code, id) {
     assert(box, `${code} is visible`);
     return { x: box.x + box.width / 2, y: box.y + box.height / 2, id };
 }
-const player = (page, i = 0) => page.evaluate(i => { const p = __test.player(i); return { x: p.x, y: p.y, h: p.height, vx: p.vx, alive: p.alive }; }, i);
+const player = (page, i = 0) => page.evaluate(i => { const p = __test.player(i); return { x: p.x, y: p.y, h: p.height, vx: p.vx, alive: p.alive, slams: __test.slams() }; }, i);
 
 try {
     for (const [name, w, h] of [['portrait', 412, 860], ['landscape', 860, 400], ['small', 360, 640]]) {
@@ -57,7 +57,7 @@ try {
         await page.tap('#btn-1p');
         await page.waitForTimeout(100);
         await page.shot(`${name}-levels`);
-        const levelButton = await page.locator('.level-btn').nth(19).boundingBox();
+        const levelButton = await page.locator('.level-btn').nth(24).boundingBox();
         assert(levelButton.x >= 0 && levelButton.x + levelButton.width <= w, 'level buttons fit');
         await page.locator('.level-btn').first().tap();
         await page.waitForTimeout(300);
@@ -88,6 +88,14 @@ try {
         await page.waitForTimeout(250);
         assert((await player(page)).h < 25, 'squeeze works');
         await fingers(page);
+
+        // Two taps of squeeze in the air slam.
+        await page.waitForTimeout(400);
+        await down(page, up);
+        await page.waitForTimeout(200);
+        await fingers(page);
+        for (let i = 0; i < 2; i++) { await down(page, squeeze); await page.waitForTimeout(40); await fingers(page); await page.waitForTimeout(40); }
+        assert((await player(page)).slams > 0, 'double tap slams');
 
         await page.tap('#pause-button');
         assert.equal(await page.evaluate(() => __test.state()), 'PAUSED');
@@ -126,7 +134,7 @@ try {
     assert(!await desk.locator('#touch-pads').isVisible(), 'no touch buttons on a computer');
     await desk.shot('desktop-play');
     // Every level draws without errors, from start to finish.
-    for (let level = 0; level < 20; level++) {
+    for (let level = 0; level < 25; level++) {
         await desk.evaluate(async level => {
             selectLevel(level);
             for (const along of [0.3, 0.7, 1]) {
@@ -135,7 +143,7 @@ try {
                 await new Promise(requestAnimationFrame);
             }
         }, level);
-        if (level % 4 === 3) await desk.shot(`world-${(level + 1) / 4}`);
+        if (level % 5 === 4) await desk.shot(`world-${(level + 1) / 5}`);
     }
     await desk.keyboard.press('Escape');
     assert.equal(await desk.evaluate(() => __test.state()), 'PAUSED');
@@ -155,11 +163,11 @@ try {
     await pc.keyboard.press('ArrowUp');
     await pc.keyboard.press('Enter');
     assert.equal(await state(), 'LEVEL_SELECT');
-    assert.equal(await focused(), '20');
+    assert.equal(await focused(), 'Boss');
     await pc.shot('pc-levels');
-    await pc.keyboard.press('ArrowLeft');
     await pc.keyboard.press('ArrowUp');
-    assert.equal(await focused(), '17');
+    await pc.keyboard.press('ArrowRight');
+    assert.equal(await focused(), '20');
     await pc.keyboard.press('Escape');
     assert.equal(await state(), 'MENU');
     await pc.keyboard.press('Enter');
@@ -201,6 +209,16 @@ try {
     assert(Math.abs((await player(pc, 0)).x - pair[0].x) < 2 && (await player(pc, 1)).x > pair[1].x + 30, 'only player 2 moves');
     assert.deepEqual(pc.errors, []);
     await pc.context().close();
+
+    // Beating a boss ends its level.
+    const fight = await open(1280, 800, '/games/slimetales/', false);
+    await fight.evaluate(() => { selectPlayers(1); selectLevel(4); });
+    await fight.waitForTimeout(1500);
+    await fight.shot('boss');
+    await fight.evaluate(() => __test.beat());
+    await fight.waitForFunction(() => __test.state() === 'LEVEL_COMPLETE', null, { timeout: 8000 });
+    assert.deepEqual(fight.errors, []);
+    await fight.context().close();
 
     // From the hub, a computer's keyboard goes straight to the game.
     const desktopHub = await open(1366, 650, '/', false);

@@ -1,6 +1,6 @@
 # The 20 levels
 
-Five worlds of four levels. Each world shows its idea somewhere safe, then
+Five worlds of four levels, each ending with a boss. Each world shows its idea somewhere safe, then
 builds on it, and ends with a test. The third world onward also mixes in what
 came before. Level data lives in `levels/`, built with `level-builder.mjs`.
 
@@ -32,6 +32,19 @@ came before. Level data lives in `levels/`, built with `level-builder.mjs`.
 | 19 The Long Dark | Mushrooms, crystal and a chimney |
 | 20 Slime Master | One short trial for each skill, five stretches |
 
+## Creatures, powers and bosses
+
+| World | New here | Boss, and how it is beaten |
+| --- | --- | --- |
+| Mossy Hollow | Beetles, spiders on threads | Old Thornback stuns itself on the wall; jump on it |
+| Mushroom Caves | Moths, sticky moss to cling to | Duchess Dust flies; bounce up and land on her |
+| Toxic Works | Spitters, rising air, slamming | Big Boiler gets stuck after a drop; slam its lid |
+| Crystal Cavern | Shelled crabs, plates and gates | The Shell King; slam it while its claws are down |
+| Shadow Keep | Wisps that fade in and out | The Shadow Slime tires after hopping, and splits when hit |
+
+The Squeeze Works has no creatures. A gate always stands too far from its plate to
+run through, so it asks for a piece of the slime, or a partner.
+
 ## Measures for designing
 
 - A jump rises just under 3 tiles; ask for 2. A mushroom rises almost 7; ask for 6.
@@ -42,5 +55,5 @@ came before. Level data lives in `levels/`, built with `level-builder.mjs`.
 
 `tests/levels.test.mjs` plays every stretch between flags with the game's real
 movement, but with a jump and run 5% weaker and wider hazards. A level that asks
-for a perfect input fails. `mark()` in a level names a resting place on the
+for a perfect input fails. The same test beats every boss. `mark()` in a level names a resting place on the
 intended route, which only that test uses.
