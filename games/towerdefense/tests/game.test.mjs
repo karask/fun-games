@@ -1,243 +1,210 @@
-import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import test from 'node:test';
-import vm from 'node:vm';
+import assert from "node:assert/strict";
+import test from "node:test";
+import { ENEMIES, SPELLS, TILE, TOWERS, TOWER_ORDER } from "../data.mjs";
+import * as E from "../engine.mjs";
+import { COLS, REALMS, ROWS, buildRealm } from "../realms.mjs";
+import { BOTS, play, seeded } from "../review/balance.mjs";
 
-const source = ['levels.js', 'entities.js', 'renderer.js', 'audio.js', 'ui.js', 'controls.js', 'game.js']
-  .map(file => readFileSync(new URL(`../${file}`, import.meta.url), 'utf8')).join('\n');
+const battle = (realm = 0) => {
+  const s = E.createBattle(realm, "normal", seeded(1));
+  s.gold = 1e5;
+  return s;
+};
+const run = (s, seconds) => {
+  for (let t = 0; t < seconds; t += E.STEP) E.update(s, E.STEP);
+};
+/** Put an enemy on the first road next to a tower's tile. */
+const beside = (s, type, col = 3, row = 3) => {
+  const e = E.spawn(s, type, 0), c = E.centre(col, row);
+  Object.assign(e, { x: c.x, y: c.y - TILE });
+  return e;
+};
+const shot = (s, type, over = {}) => ({ st: { damage: 20, ...over }, tower: { type, kills: 0, path: null, tier: 0 } });
+/** Land one hit of the given kind on an enemy, through a real shot. */
+const land = (s, e, type, over) => {
+  const { st, tower } = shot(s, type, over);
+  E.update(s, 1e-6); // Settles the enemy onto its road.
+  s.shots.push({ x: e.x, y: e.y, sx: e.x, sy: e.y, tx: e.x, ty: e.y, target: e, tower, st, type, path: null, travelled: 0 });
+  E.update(s, 1e-6);
+};
 
-function game(width = 1280, height = 746) {
-  const elements = new Map();
-  const storage = new Map();
-  const context = vm.createContext({
-    console,
-    window: { innerWidth: width, innerHeight: height + 170, addEventListener() {} },
-    document: { getElementById(id) {
-      if (!elements.has(id)) elements.set(id, { innerHTML: '', offsetHeight: id === 'hud' ? 60 : 110 });
-      return elements.get(id);
-    } },
-    performance: { now: () => 0 },
-    requestAnimationFrame() {},
-    setTimeout() {},
-    clearTimeout() {},
-    localStorage: { getItem(key) { return storage.get(key) ?? null; }, setItem(key, value) { storage.set(key, String(value)); } },
+test("every realm is well formed", () => {
+  REALMS.forEach((def, i) => {
+    const r = buildRealm(i);
+    assert.ok(r.tiles.flat().filter((t) => t === null).length >= 35, `${def.name} has room for towers`);
+    for (const road of def.roads) {
+      for (let k = 1; k < road.length; k++) assert.ok(road[k][0] === road[k - 1][0] || road[k][1] === road[k - 1][1], `${def.name} has a slanted road`);
+      assert.deepEqual(road.at(-1), def.roads[0].at(-1), "all roads end at the castle");
+    }
+    for (const wave of def.waves) for (const [type, count, gap, , road = 0] of wave) {
+      assert.ok(ENEMIES[type], type);
+      assert.ok(count > 0 && gap > 0 && def.roads[road]);
+    }
+    assert.ok(def.waves.at(-1).some(([t]) => ENEMIES[t].boss), `${def.name} ends with a boss`);
+    // Scenery must not land on the road, or the map differs from its drawing.
+    for (const item of def.decor.split(" ")) {
+      const [kind, at] = item.split("@"), [x, y] = at.split(",").map(Number);
+      assert.ok(r.decor.some((d) => d.kind === kind && d.x === x && d.y === y), `${def.name}: ${item} is covered up`);
+    }
   });
-  const run = code => vm.runInContext(code, context);
-  run(source);
-  run(`
-    updateHUD = hideOverlay = showVictory = showGameOver = showLevelComplete = showBossBanner = renderFrame = notifyPlayer = function() {};
-    canvas = { width: ${width}, height: ${height}, style: {}, getBoundingClientRect() { return {left: 0, top: 0, width: this.width, height: this.height}; } };
-    viewWidth = ${width}; viewHeight = ${height}; updateOffsets();
-    startLevel(0);
-  `);
-  return { run, elements, storage };
-}
-
-function plain(value) { return JSON.parse(JSON.stringify(value)); }
-
-test('clicking every tile center selects that tile on desktop and phone', () => {
-  for (const width of [1280, 390]) {
-    const { run } = game(width);
-    const mismatches = plain(run(`(() => {
-      const errors = [];
-      for (let row = 0; row < ROWS; row++) for (let col = 0; col < COLS; col++) {
-        const world = gridCenter(col, row);
-        const point = typeof worldToScreen === 'function' ? worldToScreen(world.x, world.y) : world;
-        const hit = screenToGrid(point.x, point.y);
-        if (hit.col !== col || hit.row !== row) errors.push({col, row, hit});
-      }
-      return errors;
-    })()`));
-    assert.equal(mismatches.length, 0, `Incorrect tile hits at width ${width}; first: ${JSON.stringify(mismatches[0])}`);
+});
+test("roads can be walked from end to end without jumps", () => {
+  for (let i = 0; i < REALMS.length; i++) for (const road of buildRealm(i).roads) {
+    let last = road.at(0);
+    for (let d = 2; d <= road.length; d += 2) {
+      const p = road.at(d);
+      assert.ok(Math.hypot(p.x - last.x, p.y - last.y) < 2.01);
+      last = p;
+    }
   }
 });
-
-test('the same opening defense has identical outcomes at different viewport sizes', () => {
-  const outcomes = [1280, 768, 390].map(width => {
-    const { run } = game(width);
-    return plain(run(`(() => {
-      G.selectedTowerType = 'archer'; placeTower(2, 3); placeTower(9, 6);
-      onStartWave();
-      let frames = 0;
-      while (G.phase === 'wave' && frames < 12000) { update(1000 / 60); frames++; }
-      return { phase: G.phase, lives: G.lives, gold: G.gold, kills: G.killScore, frames };
-    })()`));
-  });
-  assert.notEqual(outcomes[0].phase, 'wave', 'The simulated wave must finish');
-  assert.deepEqual(outcomes[1], outcomes[0]);
-  assert.deepEqual(outcomes[2], outcomes[0]);
+test("towers need open ground and enough gold", () => {
+  const s = battle();
+  assert.match(E.build(s, "archer", 2, 1), /road/);
+  assert.match(E.build(s, "archer", 0, 4), /sink/);
+  assert.match(E.build(s, "archer", 6, 12), /castle/);
+  assert.match(E.build(s, "archer", COLS, ROWS), /inside/);
+  assert.equal(E.build(s, "archer", 3, 3), "");
+  assert.match(E.build(s, "archer", 3, 3), /already/);
+  s.gold = 10;
+  assert.match(E.build(s, "archer", 3, 4), /60 more gold/);
+  assert.equal(s.gold, 10);
 });
-
-test('resizing preserves enemy positions and routes aligned with the map', () => {
-  const { run } = game();
-  run(`spawnMonster('goblin'); updateMonsters(1000);`);
-  const before = plain(run(`({x: G.monsters[0].x, y: G.monsters[0].y, route: G.screenWPs, destination: gridCenter(...LEVELS[0].waypoints[1])})`));
-  run('window.innerWidth = 390; window.innerHeight = 770; canvas.width = 390; canvas.height = 600; resizeCanvas();');
-  const after = plain(run(`({x: G.monsters[0].x, y: G.monsters[0].y, route: G.screenWPs, destination: gridCenter(...LEVELS[0].waypoints[1])})`));
-  assert.deepEqual(after, before);
-  assert.deepEqual(after.route[1], after.destination);
-});
-
-for (const upgrades of [0, 1, 2]) test(`selling an archer with ${upgrades} upgrades refunds the displayed amount`, () => {
-  const { run, elements } = game();
-  run(`G.gold = 1000; G.selectedTowerType = 'archer'; placeTower(2, 3); G.inspectedTower = G.towers[0];`);
-  for (let i = 0; i < upgrades; i++) run('upgradeTower();');
-  run('renderTowerInfo();');
-  const sellButton = elements.get('tower-info').innerHTML.match(/<button[^>]*onclick="sellTower\(\)"[^>]*>([\s\S]*?)<\/button>/);
-  assert.ok(sellButton, 'Tower information contains a sell button');
-  const displayed = Number(sellButton[1].replace(/<[^>]*>/g, '').match(/\d+/)?.[0]);
-  const actual = run('(() => { const before = G.gold; sellTower(); return G.gold - before; })()');
-  assert.equal(actual, displayed);
-  assert.equal(run('G.towers.length'), 0);
-});
-
-test('a boss escaping on the final wave causes defeat', () => {
-  const { run } = game();
-  const outcome = plain(run(`startLevel(2); G.waveIdx = LEVELS[2].waves.length - 1; G.bossType = 'dragon';
-    spawnMonster('boss'); G.monsters[0].wpIdx = G.screenWPs.length;
-    G.allSpawned = true; G.phase = 'wave'; update(16);
-    ({phase: G.phase, lives: G.lives, killScore: G.killScore});`));
-  assert.equal(outcome.phase, 'gameover');
-  assert.equal(outcome.lives, 0);
-  assert.equal(outcome.killScore, 0);
-});
-
-test('an in-flight projectile cannot award gold for an escaped enemy', () => {
-  const { run } = game();
-  const reward = run(`spawnMonster('goblin'); const escaped = G.monsters[0]; escaped.reachedEnd = true;
-    G.projectiles.push({x: escaped.x, y: escaped.y, targetId: escaped.id, damage: 9999, speed: 100, dead: false});
-    const before = G.gold; updateProjectiles(16); G.gold - before;`);
-  assert.equal(reward, 0);
-});
-
-test('damage and repeated kills never reward an already dead enemy twice', () => {
-  const { run } = game();
-  const reward = run(`spawnMonster('goblin'); const victim = G.monsters[0];
-    killMonster(victim); const before = G.gold;
-    applyDamage(victim, {damage: 9999}); killMonster(victim); G.gold - before;`);
-  assert.equal(reward, 0);
-});
-
-test('splash damage rewards only living enemies that have not escaped', () => {
-  const { run } = game();
-  const outcome = plain(run(`spawnMonster('goblin'); spawnMonster('goblin');
-    const active = G.monsters[0], escaped = G.monsters[1]; escaped.reachedEnd = true;
-    G.projectiles.push({x: active.x, y: active.y, targetId: active.id, damage: 9999, speed: 100, splashR: 100, dead: false});
-    const before = G.gold; updateProjectiles(16);
-    ({gold: G.gold - before, reward: active.reward, escapedHp: escaped.hp, escapedMaxHp: escaped.maxHp});`));
-  assert.equal(outcome.gold, outcome.reward);
-  assert.equal(outcome.escapedHp, outcome.escapedMaxHp);
-});
-
-test('pausing a wave freezes simulation and resuming advances it', () => {
-  const { run } = game();
-  run(`onStartWave(); spawnMonster('goblin'); renderFrame = function() {}; G.paused = true;`);
-  const before = plain(run('({monster: G.monsters[0], groups: G.spawnGroups, gold: G.gold})'));
-  run('gameLoop(100);');
-  assert.deepEqual(plain(run('({monster: G.monsters[0], groups: G.spawnGroups, gold: G.gold})')), before);
-  run('G.paused = false; gameLoop(200);');
-  assert.ok(run('G.monsters[0].distTraveled') > before.monster.distTraveled);
-});
-
-test('repeated ice hits cannot extend a freeze already in progress', () => {
-  const { run } = game();
-  run(`spawnMonster('goblin'); const frozen = G.monsters[0];
-    const iceHit = {damage: 1, towerType: 'ice', effect: {freeze: 800}};
-    applyDamage(frozen, iceHit); updateMonsters(300);`);
-  const remaining = run('frozen.effects.freezeTimer');
-  assert.equal(remaining, 500);
-  run('applyDamage(frozen, iceHit); applyDamage(frozen, iceHit);');
-  assert.equal(run('frozen.effects.freezeTimer'), remaining);
-  run('updateMonsters(500);');
-  assert.equal(run('frozen.effects.freezeTimer'), 0);
-});
-
-test('enemies can move during the 1200ms freeze recovery before freezing again', () => {
-  const { run } = game();
-  run(`spawnMonster('goblin'); const frozen = G.monsters[0];
-    const iceHit = {damage: 1, towerType: 'ice', effect: {freeze: 800}};
-    applyDamage(frozen, iceHit); updateMonsters(800);
-    applyDamage(frozen, iceHit);`);
-  assert.equal(run('frozen.effects.freezeTimer'), 0);
-  run('updateMonsters(1199); applyDamage(frozen, iceHit);');
-  assert.equal(run('frozen.effects.freezeTimer'), 0);
-  assert.ok(run('frozen.distTraveled') > 0);
-  run('updateMonsters(1); applyDamage(frozen, iceHit);');
-  assert.equal(run('frozen.effects.freezeTimer'), 800);
-});
-
-test('magic bypasses enemy armor while physical shots respect it', () => {
-  const { run } = game();
-  const damage = plain(run(`spawnMonster('orc'); const armored = G.monsters[0]; armored.dodge = 0;
-    const before = armored.hp; applyDamage(armored, {damage: 20, towerType: 'archer'});
-    const physical = before - armored.hp;
-    const afterPhysical = armored.hp; applyDamage(armored, {damage: 20, towerType: 'magic'});
-    ({physical, magic: afterPhysical - armored.hp, armor: armored.armor});`));
-  assert.ok(damage.armor > 0);
-  assert.equal(damage.physical, 20 - damage.armor);
-  assert.equal(damage.magic, 20);
-});
-
-for (const [priority, expectedIndex] of [['first', 0], ['strongest', 1], ['fastest', 2]]) {
-  test(`${priority} target priority chooses the appropriate living enemy in range`, () => {
-    const { run } = game();
-    const result = plain(run(`G.selectedTowerType = 'archer'; placeTower(2, 3);
-      G.inspectedTower = G.towers[0]; setTargetPriority('${priority}');
-      for(let i = 0; i < 5; i++) spawnMonster('goblin');
-      const position = gridCenter(2, 3);
-      G.monsters.forEach(m => { m.x = position.x; m.y = position.y; m.distTraveled = 1; m.hp = 10; m.speed = 10; });
-      G.monsters[0].distTraveled = 100; G.monsters[1].hp = 100; G.monsters[2].speed = 100;
-      Object.assign(G.monsters[3], {hp: 9999, speed: 9999, distTraveled: 9999, x: position.x + 9999});
-      Object.assign(G.monsters[4], {hp: 9999, speed: 9999, distTraveled: 9999, reachedEnd: true});
-      updateTowers(16);
-      ({target: G.projectiles[0]?.targetId, expected: G.monsters[${expectedIndex}].id});`));
-    assert.equal(result.target, result.expected);
-  });
-}
-
-test('pausing blocks tower purchases, upgrades, sales, and starting a wave', () => {
-  const { run } = game();
-  run(`G.gold = 1000; G.selectedTowerType = 'archer'; placeTower(2, 3);
-    G.inspectedTower = G.towers[0]; showPause = function() {}; setPaused(true);`);
-  const before = plain(run('({gold: G.gold, towers: G.towers, phase: G.phase, groups: G.spawnGroups})'));
-  run('placeTower(9, 6); upgradeTower(); sellTower(); onStartWave();');
-  assert.deepEqual(plain(run('({gold: G.gold, towers: G.towers, phase: G.phase, groups: G.spawnGroups})')), before);
-});
-
-test('malformed saved medals are safe to render in realm selection', () => {
-  const { run, storage } = game();
-  const key = run('PROGRESS_KEY');
-  run('presentOverlay = function(html) { globalThis.menuHTML = html; };');
-  for (const saved of ['broken json', 'null', '7', JSON.stringify({0: {stars: 9, lives: 20}}),
-    JSON.stringify({0: {stars: -1, lives: 20}}), JSON.stringify({0: {stars: 1.5, lives: 20}}),
-    JSON.stringify({0: {stars: 3, lives: '<script>'}}), JSON.stringify({0: {stars: 3, lives: 999}})]) {
-    storage.set(key, saved);
-    assert.deepEqual(plain(run('progressFor(0)')), {stars: 0, lives: 0});
-    assert.doesNotThrow(() => run('showMenu();'));
-    assert.match(run('menuHTML'), /Uncharted/);
+test("every tower climbs three levels and then takes one of two paths", () => {
+  for (const type of TOWER_ORDER) for (const path of [0, 1]) {
+    const s = battle();
+    E.build(s, type, 3, 3);
+    const [t] = s.towers, def = TOWERS[type];
+    assert.equal(E.upgrade(s, t), "");
+    assert.equal(E.upgrade(s, t), "");
+    assert.equal(E.upgradesFor(t).length, 2);
+    assert.equal(E.upgrade(s, t, path), "");
+    assert.equal(t.path, path);
+    assert.notEqual(E.upgrade(s, t, 0), "");
+    const paid = def.tiers.reduce((a, x) => a + x.cost, 0) + def.paths[path].cost;
+    assert.equal(s.gold, 1e5 - paid);
+    E.sell(s, t);
+    assert.equal(s.gold, 1e5 - paid + Math.floor(paid * 0.6));
+    assert.match(E.sell(s, t), /gone/);
   }
 });
-
-test('saved medals retain the best stars and lives across stronger and weaker clears', () => {
-  const { run } = game();
-  run('G.lives = 15; bankMedal();');
-  assert.deepEqual(plain(run('progressFor(0)')), {stars: 2, lives: 15});
-  run('G.lives = LEVELS[0].lives; bankMedal();');
-  const best = plain(run('progressFor(0)'));
-  assert.equal(best.stars, 3);
-  run('G.lives = 1; bankMedal();');
-  assert.deepEqual(plain(run('progressFor(0)')), best);
-  assert.equal(run('G.recordSaved'), true);
+test("magic ignores armour and physical shots do not", () => {
+  const s = battle(), a = beside(s, "orc"), b = beside(s, "orc");
+  land(s, a, "archer");
+  land(s, b, "magic");
+  assert.equal(Math.round(a.maxHp - a.hp), 20 - ENEMIES.orc.armor);
+  assert.equal(Math.round(b.maxHp - b.hp), 20);
 });
-
-test('tile hit testing remains accurate after camera zoom and pan', () => {
-  for (const width of [1280, 390]) {
-    const { run } = game(width);
-    const hits = plain(run(`zoomCamera(0.8, {x: 150, y: 200}); cameraPanX += 85; cameraPanY -= 47; updateOffsets();
-      [[0,0], [2,3], [9,6], [COLS-1,ROWS-1]].map(([col,row]) => {
-        const world = gridCenter(col,row), screen = worldToScreen(world.x,world.y);
-        return {expected: {col,row}, actual: screenToGrid(screen.x,screen.y)};
-      });`));
-    for (const hit of hits) assert.deepEqual(hit.actual, hit.expected);
+test("cannons cannot reach flyers and archers can", () => {
+  const s = battle(), e = beside(s, "bat");
+  E.build(s, "cannon", 3, 3);
+  E.build(s, "archer", 4, 3);
+  assert.deepEqual(E.targetsFor(s, s.towers[0]), []);
+  assert.deepEqual(E.targetsFor(s, s.towers[1]), [e]);
+});
+test("target priorities pick the right enemy in range", () => {
+  const s = battle();
+  E.build(s, "archer", 3, 3);
+  const [t] = s.towers, lead = beside(s, "goblin"), strong = beside(s, "troll"), quick = beside(s, "wolf"), away = beside(s, "golem");
+  lead.dist = 300;
+  Object.assign(away, { x: 900, dist: 9999 });
+  for (const [mode, e] of [["first", lead], ["strongest", strong], ["fastest", quick]]) {
+    t.priority = mode;
+    assert.equal(E.targetsFor(s, t)[0], e);
   }
+});
+test("a frozen enemy cannot be frozen again until it has walked", () => {
+  const s = battle(), e = beside(s, "troll");
+  land(s, e, "ice", { freeze: 1 });
+  run(s, 0.5);
+  const left = e.frozen;
+  land(s, e, "ice", { freeze: 1 });
+  assert.ok(Math.abs(e.frozen - left) < 0.001);
+  run(s, 0.6);
+  land(s, e, "ice", { freeze: 1 });
+  assert.equal(e.frozen, 0);
+  run(s, 1.4);
+  land(s, e, "ice", { freeze: 1 });
+  assert.ok(e.frozen > 0);
+});
+test("skeletons rise once, unless they burn", () => {
+  const s = battle(), e = beside(s, "skeleton"), f = beside(s, "skeleton");
+  land(s, e, "archer", { damage: 9999 });
+  assert.ok(e.down > 0 && s.enemies.includes(e));
+  land(s, f, "dragon", { damage: 9999, burn: 5 });
+  assert.ok(!s.enemies.includes(f));
+  run(s, 1.8);
+  assert.ok(e.hp > 0 && !e.down);
+  land(s, e, "archer", { damage: 9999 });
+  assert.ok(!s.enemies.includes(e));
+});
+test("brood spiders leave three spiderlings and pay once", () => {
+  const s = battle(), e = beside(s, "spider"), before = s.gold;
+  land(s, e, "archer", { damage: 9999 });
+  assert.equal(s.enemies.filter((o) => o.type === "spiderling").length, 3);
+  assert.equal(s.gold - before, ENEMIES.spider.gold);
+});
+test("a hoard dragon's kills pay double", () => {
+  const s = battle(), e = beside(s, "goblin"), before = s.gold;
+  E.update(s, 1e-6);
+  s.shots.push({ x: e.x, y: e.y, tx: e.x, ty: e.y, target: e, type: "dragon", path: 1, st: { damage: 999 }, tower: { type: "dragon", path: 1, tier: 2, kills: 0 } });
+  E.update(s, 1e-6);
+  assert.equal(s.gold - before, 2 * ENEMIES.goblin.gold);
+});
+test("an escaped enemy costs a life and an escaped boss ends the battle", () => {
+  const s = battle();
+  E.callWave(s);
+  s.groups = [];
+  E.spawn(s, "goblin", 0).dist = 1e6;
+  E.update(s, E.STEP);
+  assert.equal(s.lives, E.LIVES - 1);
+  E.spawn(s, "chieftain", 0).dist = 1e6;
+  E.update(s, E.STEP);
+  assert.equal(s.result, "lost");
+  assert.equal(s.fallenTo, "chieftain");
+  assert.match(E.build(s, "archer", 3, 3), /over/);
+});
+test("waves can be called early for gold, but not on top of each other", () => {
+  const s = battle();
+  assert.equal(E.callWave(s), "");
+  assert.notEqual(E.callWave(s), "");
+  s.groups = [];
+  const e = E.spawn(s, "goblin", 0), before = s.gold;
+  assert.equal(E.rushBonus(s), 14);
+  assert.equal(E.callWave(s), "");
+  assert.equal(s.gold - before, 14);
+  assert.ok(s.enemies.includes(e));
+});
+test("spells recharge, and a meteor strikes only where it lands", () => {
+  const s = battle(), near = beside(s, "golem"), far = beside(s, "golem");
+  far.dist = 700;
+  assert.equal(E.cast(s, "meteor", near.x, near.y), "");
+  assert.match(E.cast(s, "meteor", 0, 0), /recharging/);
+  near.stun = far.stun = 5;
+  const spot = s.meteors[0];
+  Object.assign(far, { x: spot.x + 300 });
+  run(s, 0.6);
+  assert.ok(near.hp < near.maxHp && far.hp === far.maxHp);
+  assert.equal(E.cast(s, "frost"), "");
+  const at = near.dist;
+  run(s, SPELLS.frost.time - 0.1);
+  assert.equal(near.dist, at);
+  s.enemies = [];
+  s.spells.frost = 0;
+  assert.match(E.cast(s, "frost"), /nobody/);
+});
+test("a stunned tower holds its fire", () => {
+  const s = battle(), e = beside(s, "golem");
+  e.stun = 9;
+  E.build(s, "archer", 3, 3);
+  s.towers[0].stunned = 1;
+  run(s, 0.8);
+  assert.equal(s.shots.length + (e.maxHp - e.hp), 0);
+  run(s, 1.2);
+  assert.ok(e.hp < e.maxHp);
+});
+test("a sensible defence holds the first and last realm on Normal, and no defence does not", () => {
+  assert.equal(play(0, "normal", BOTS.mixed, 1).won, true);
+  assert.equal(play(5, "normal", BOTS.mixed, 1).won, true);
+  assert.equal(play(0, "easy", { order: [], spells: false }, 1).won, false);
 });

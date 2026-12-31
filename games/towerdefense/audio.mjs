@@ -1,5 +1,5 @@
 // Small synthesized sound palette. Audio starts only after a player gesture.
-const Sound = (() => {
+export const Sound = (() => {
   let context, master, enabled = true, active = true, voices = 0;
   const last = new Map();
   try { enabled = localStorage.getItem('kingdom_sound') !== 'off'; } catch {}
@@ -9,6 +9,8 @@ const Sound = (() => {
     hit:[200,65,.06,'triangle',.07], build:[320,640,.16,'triangle',.2], upgrade:[520,1040,.3,'sine',.22],
     select:[440,520,.055,'sine',.1], sell:[620,340,.12,'sine',.15], leak:[160,90,.35,'triangle',.25],
     wave:[220,440,.45,'triangle',.2], boss:[110,55,.8,'sawtooth',.13], victory:[520,1040,.75,'triangle',.25], defeat:[220,55,.8,'triangle',.2],
+    boom:[90,30,.35,'sawtooth',.16], meteor:[70,24,.9,'sawtooth',.28], storm:[1500,180,.2,'sawtooth',.07], frost:[1400,300,.8,'sine',.2],
+    coin:[900,1350,.09,'sine',.07], stomp:[80,28,.5,'triangle',.3], bones:[300,520,.2,'square',.05], deny:[180,140,.12,'triangle',.14],
   };
   function unlock() {
     if(!enabled) return;

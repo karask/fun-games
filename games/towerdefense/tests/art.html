@@ -2,31 +2,30 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="icon" href="../favicon.svg">
-<title>Kingdom Defense · art regression scene</title>
-<style>body{margin:0;background:#14251d;color:#e4dcc3;font:14px system-ui}h1{font-size:18px;margin:20px}p{margin:0 20px 16px;color:#a4b39a}canvas{display:block;width:min(1100px,100%);height:auto;margin:auto}</style>
-<h1>Kingdom Defense · art regression scene</h1>
-<p>All tower tiers, enemy families, and bosses. This fixture is for visual verification, not gameplay.</p>
-<canvas id="art" width="2200" height="1800" aria-label="Tower tiers and enemy artwork"></canvas>
-<script src="../levels.js"></script><script src="../entities.js"></script><script src="../art.js"></script>
-<script>
-const G={visualTime:0,reducedMotion:false};
-const canvas=document.getElementById('art'),ctx=canvas.getContext('2d');
-function frame(time){
- G.visualTime=time;ctx.setTransform(2,0,0,2,0,0);ctx.fillStyle='#263d30';ctx.fillRect(0,0,1100,900);
- for(let level=0;level<3;level++)TOWER_ORDER.forEach((type,i)=>{
-  const x=110+i*220,y=140+level*200;
-  ctx.save();ctx.translate(x,y);ctx.scale(1.5,1.5);drawTowerArt(ctx,{type,level,aim:Math.sin(time/1800),shot:(time%1800)<180?180-time%1800:0},time);ctx.restore();
-  ctx.fillStyle='#d5ccae';ctx.font='12px system-ui';ctx.textAlign='center';ctx.fillText(`${TOWER_DEFS[type].name} · ${level+1}`,x,y+35);
- });
- const defs=[...Object.entries(MONSTER_DEFS),...Object.entries(BOSS_DEFS)];
- defs.forEach(([type,def],i)=>{
-  const x=75+i*155,y=810,isBoss=i>3;
-  drawMonster(ctx,{...def,type,bossType:isBoss?type:null,isBoss,x,y,hp:def.hp,maxHp:def.hp,frame:Math.floor(time/130)%3,distTraveled:time/60,facing:1,effects:{freezeTimer:0,burnTimer:0,slowTimer:0},hitTimer:0});
-  ctx.fillStyle='#d5ccae';ctx.fillText(def.name,x,y+50);
- });
- requestAnimationFrame(frame);
-}
-requestAnimationFrame(frame);
+<title>Kingdom Defense · painted parts</title>
+<style>body{margin:0;background:#2b3a3a}canvas{display:block}</style>
+<canvas id="art" width="1500" height="2050"></canvas>
+<script type="module">
+import { createKit } from "../../tinydungeon/art/kit.mjs";
+import { TOWER_ORDER, TOWERS } from "../data.mjs";
+import { SCENERY, paintCastle, paintGate } from "../art/scenery.mjs";
+import { paintTower } from "../art/towers.mjs";
+import { THEMES } from "../art/themes.mjs";
+const g = document.getElementById("art").getContext("2d");
+const put = (x, y, s, label, paint, t = 0.1, a = 0) => {
+  g.setTransform(s, 0, 0, s, x, y); paint(createKit(g, t, a));
+  g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = "#eee"; g.font = "15px sans-serif"; g.textAlign = "center"; g.fillText(label, x, y + 42);
+};
+TOWER_ORDER.forEach((type, r) => {
+  for (let i = 0; i < 6; i++) {
+    const tier = Math.min(2, i), path = i === 3 ? 0 : i === 4 ? 1 : null;
+    put(130 + i * 250, 220 + r * 270, 1.5, i === 5 ? "firing" : path == null ? `${type} ${tier + 1}` : TOWERS[type].paths[path].name, (k) => paintTower(k, type, i === 5 ? 1 : tier, path), 0.1, i === 5 ? 1 : 0);
+  }
+});
+Object.entries(SCENERY).forEach(([n, p], i) => put(80 + i * 145, 1540, 1, n, (k) => p(k, Object.values(THEMES)[i % 6], 0.3)));
+put(300, 1900, 1.4, "castle", paintCastle);
+put(700, 1900, 1.4, "gate", paintGate);
+Object.values(THEMES).forEach((T, i) => { put(900 + i * 100, 1720, 0.9, "", (k) => SCENERY.pine(k, T, 0.4)); put(900 + i * 100, 1850, 0.9, "", (k) => SCENERY.tree(k, T, 0.7)); put(900 + i * 100, 1930, 0.9, "", (k) => SCENERY.rock(k, T, 0.2)); });
+document.title = "ready";
 </script>
 </html>
