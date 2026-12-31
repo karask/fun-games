@@ -197,14 +197,17 @@ def ancient_shrine():
     # altar with three rings
     ax, ay = 0, 2.6; az = f(0, 2.6)
     lathe([(1.7, 0), (1.7, .16), (1.45, .17), (1.45, .32), (1.2, .33), (1.2, .46)], st, (ax, ay, az - .05), 48, smooth=False); box((1.9, .9, .75), (ax, ay, az + .75), st, bevel=.06, rough=.03); box((2.2, 1.1, .16), (ax, ay, az + 1.2), st, bevel=.05, rough=.02)
-    def dials(m, w):
+    signs = [[((0, .12), (0, -.13)), ((0, -.02), (.1, -.13)), ((0, -.02), (-.1, -.13)), ((0, .12), (.05, .06))], [((math.cos(a) * .13, math.sin(a) * .13), (math.cos(a + 2.513) * .13, math.sin(a + 2.513) * .13)) for a in [math.pi / 2 + q * TAU / 5 for q in range(5)]], [((0, .14), (-.09, -.03)), ((-.09, -.03), (0, -.13)), ((0, -.13), (.09, -.03)), ((.09, -.03), (0, .14)), ((0, .04), (0, -.08))]]
+    chain = lambda p: list(zip(p, p[1:]))
+    closed = [chain([(.05 + math.cos(t) * .13, math.sin(t) * .13) for t in [1.1 + k * 4.1 / 9 for k in range(10)]] + [(.02 + math.cos(t) * .085, math.sin(t) * .1) for t in [4.6 - k * 3. / 7 for k in range(8)]]), [q for j in (-.06, .02, .1) for q in chain([(-.13 + k * .026, j - .02 + .022 * math.sin(k * 1.25)) for k in range(11)])], chain([(-.12, -.09), (-.12, .08), (-.05, 0), (0, .11), (.05, 0), (.12, .08), (.12, -.09), (-.12, -.09)])] # moon, river, crown: what the rings show until they are turned
+    def dials(m, w, faces):
         for i in range(3):
             x = (i - 1) * .58; yy = ay - .5; z = az + .76
             tube([(x + math.cos(t) * .21, yy, z + math.sin(t) * .21) for t in [TAU * k / 32 for k in range(33)]], .028, gold(), 8)
-            L_ = [[((0, .12), (0, -.13)), ((0, -.02), (.1, -.13)), ((0, -.02), (-.1, -.13)), ((0, .12), (.05, .06))], [((math.cos(a) * .13, math.sin(a) * .13), (math.cos(a + 2.513) * .13, math.sin(a + 2.513) * .13)) for a in [math.pi / 2 + q * TAU / 5 for q in range(5)]], [((0, .14), (-.09, -.03)), ((-.09, -.03), (0, -.13)), ((0, -.13), (.09, -.03)), ((.09, -.03), (0, .14)), ((0, .04), (0, -.08))]][i]
+            L_ = faces[i]
             for a, b in L_: tube([(x + a[0], yy - .02, z + a[1]), (x + b[0], yy - .02, z + b[1])], w, m, 6)
-    with group() as off: dials(mat('#5d6a62', '#9fb0a2', rough=.4), .012)
-    with group() as on: dials(glow('#ffb84a', 3), .016); lamp('AREA', (0, ay - .8, az + .8), 14, '#ffc470', .8, (0, ay, az + .8)); lamp('POINT', (0, ay, az + 1.7), 30, '#ffd48a', .3)
+    with group() as off: dials(mat('#5d6a62', '#9fb0a2', rough=.4), .012, closed)
+    with group() as on: dials(glow('#ffb84a', 3), .016, signs); lamp('AREA', (0, ay - .8, az + .8), 14, '#ffc470', .8, (0, ay, az + .8)); lamp('POINT', (0, ay, az + 1.7), 30, '#ffd48a', .3)
     with group() as sh: shard((0, ay, az + 1.85), .3, '#a9f5b5', 45)
     with group() as ky:
         kx = .85; kz = az + 1.0; yy = ay - .62
@@ -597,12 +600,15 @@ def sunken_temple():
     for x, y in ((-3.0, 1.9), (3.0, 1.9)): pass
     box((5.2, .9, .6), (0, 13, 5.55), st, bevel=.05, rough=.03); mesh([(-2.9, 12.6, 5.85), (2.9, 12.6, 5.85), (0, 12.6, 7.2), (-2.9, 13.4, 5.85), (2.9, 13.4, 5.85), (0, 13.4, 7.2)], [(0, 1, 2), (5, 4, 3), (0, 2, 5, 3), (1, 4, 5, 2), (0, 3, 4, 1)], st)
     for x, y, z, a in ((-5.2, 3.4, -.3, .3), (5.0, 7.5, -.4, -.5)): cyl(.42, 2.6, (x, y, z), st, rot=(math.pi / 2, .15, a), seg=30)
-    # carved slab: crowned king above wave, reed and sun
+    # carved slab: crowned king above the three water levels
     with group() as g:
         box((1.7, .35, 2.9), (0, 0, 1.3), st, bevel=.06, rough=.03); em = mat('#c9b27a', '#f0dca0', rough=.5, emit='#ffd98a', power=.7)
         tube([(-.3, -.19, 2.1), (-.3, -.19, 2.42), (-.15, -.19, 2.24), (0, -.19, 2.5), (.15, -.19, 2.24), (.3, -.19, 2.42), (.3, -.19, 2.1), (-.3, -.19, 2.1)], .022, em, 6); tube([(math.cos(t) * .22, -.19, 1.85 + math.sin(t) * .2) for t in [TAU * k / 24 for k in range(25)]], .016, em, 6)
-        [tube([(-.6 + k * .03, -.19, 1.3 - j * .1 + .04 * math.sin(k * .9)) for k in range(13)], .014, em, 5) for j in range(2)]; [tube([(-.06 + k * .06, -.19, 1.1), (-.03 + k * .06 + (k - 1) * .04, -.19, 1.42)], .013, em, 5) for k in range(3)]
-        tube([(.44 + math.cos(t) * .09, -.19, 1.25 + math.sin(t) * .09) for t in [TAU * k / 18 for k in range(19)]], .015, em, 5); [tube([(.44 + math.cos(t) * .12, -.19, 1.25 + math.sin(t) * .12), (.44 + math.cos(t) * .18, -.19, 1.25 + math.sin(t) * .18)], .012, em, 5) for t in [TAU * k / 8 for k in range(8)]]
+        # three measures: the wave lies at the bottom, the sun stands at the top, and the reed between them has been broken away
+        for X in (-.48, 0, .48): [tube([(X - .2, -.185, z), (X - (.13 if z in (.62, 1.42) else .16), -.185, z)], .009, em, 5) for z in (.62, .82, 1.02, 1.22, 1.42)]; tube([(X - .2, -.185, .62), (X - .2, -.185, 1.42)], .009, em, 5)
+        [tube([(-.6 + k * .024, -.19, .73 - j * .08 + .03 * math.sin(k * .9)) for k in range(13)], .014, em, 5) for j in range(2)]
+        tube([(.53 + math.cos(t) * .065, -.19, 1.32 + math.sin(t) * .065) for t in [TAU * k / 18 for k in range(19)]], .014, em, 5); [tube([(.53 + math.cos(t) * .09, -.19, 1.32 + math.sin(t) * .09), (.53 + math.cos(t) * .135, -.19, 1.32 + math.sin(t) * .135)], .011, em, 5) for t in [TAU * k / 8 for k in range(8)]]
+        chip = mat('#1b211c', '#59645a', scale=9, rough=1, bump=1.4); [ball(r, (x, -.165, z), chip, (1, .12, .8), 2) for x, z, r in ((.05, 1.0, .15), (.0, .84, .12), (.1, 1.16, .12), (.12, .9, .1))]; [tube([(x, -.19, .62), (x + .01, -.19, .69)], .012, em, 5) for x in (-.02, .05, .12)]
     place(g.objs, (-1.75, .15, 0), .38)
     with group() as dr: # sluice switches in the right pillar's plinth
         with group() as g:

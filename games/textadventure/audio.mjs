@@ -6,6 +6,9 @@ const CUES = {
   action: [180, 260, 0.15],
   dialogue: [210, 260, 0.09],
   notice: [160, 130, 0.12],
+  low: [147, 146, 0.9],
+  middle: [220, 219, 0.9],
+  high: [330, 329, 0.9],
   ending: [330, 990, 0.8],
 };
 export function createAudio(host = globalThis) {

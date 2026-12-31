@@ -71,6 +71,10 @@
           <article class="story" aria-label="Story">
             <h1 id="location-title"></h1>
             <div id="narrative" aria-live="polite" aria-atomic="false"></div>
+            <form id="command" hidden>
+              <input id="command-input" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go" maxlength="120" aria-label="Type a command" placeholder="What do you do?" />
+              <button id="command-go">Do it</button>
+            </form>
             <div class="story-foot">
               <button id="look-btn" class="quiet">Look around again <kbd>L</kbd></button>
               <button id="reveal-text" class="quiet" hidden>Show all text</button>

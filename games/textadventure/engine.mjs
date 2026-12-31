@@ -14,7 +14,7 @@ import {
 } from "./story.mjs";
 import { GREETINGS, topicsFor, replyFor, caseAgainstAldric } from "./dialogue.mjs";
 const own = (o, k) => Object.hasOwn(o, k);
-const OBJECT_NAMES = { threshold: "Doorstep", rune: "Mark on your wrist" };
+const OBJECT_NAMES = { threshold: "Doorstep", rune: "Mark on your wrist", drain_mechanism: "Sluice wheels", glowing_fungi: "Fungi and reeds" };
 export const nameOf = (id) =>
   items[id]?.name ||
   npcs[id]?.name ||
@@ -49,6 +49,16 @@ function connect(s, a, b) {
   } else if (matches.length) record(s, "You have already followed that thought to its end.", "notice");
   else record(s, "You turn the two over in your mind. They do not explain each other.", "notice");
 }
+const freshPuzzles = () => Object.fromEntries(Object.entries(PUZZLES).map(([id, p]) => [id, [...(p.start || [])]]));
+// The puzzle that can be worked on here and now, if there is one.
+export function puzzleHere(s) {
+  const p = PUZZLES[s.room];
+  if (!p || s.flags[p.flag]) return null;
+  if (s.room === "sunken_temple" && !s.flags.drain_found) return null;
+  if (s.room === "shadow_vale" && !s.evidence.includes("memorial")) return null;
+  if (s.room === "crystal_cavern" && s.taken.includes("shard_3")) return null;
+  return p;
+}
 export function createJourney() {
   const s = {
     version: VERSION,
@@ -62,7 +72,7 @@ export function createJourney() {
     history: [],
     serial: 0,
     actions: 0,
-    puzzles: { ancient_shrine: [], sunken_temple: [] },
+    puzzles: freshPuzzles(),
     hints: {},
     conversation: null,
     ending: null,
@@ -101,6 +111,7 @@ export function reachable(s, id) {
   if (["journal", "shard_5"].includes(id) && !s.flags.chasm_crossed)
     return false;
   if (id === "shard_2" && !s.flags.shrine_awake) return false;
+  if (id === "shard_3" && !s.flags.cavern_quiet) return false;
   if (id === "shard_4" && !s.flags.dragon_permission) return false;
   return true;
 }
@@ -176,7 +187,7 @@ const GATES = {
     south: [
       "citadel_gate",
       "vale_charted",
-      "Use the compass, or read the memorial stones to find the path.",
+      "The mist turns you round. The memorial stones say something about the way.",
     ],
   },
   citadel_gate: {
@@ -280,15 +291,15 @@ export function describe(s) {
     has = (id) => !s.taken.includes(id);
   switch (s.room) {
     case "ancient_shrine":
-      return `${s.flags.shrine_awake ? "The awakened altar glows with warm starlight. The waking word “Hearth” remains on its rim." : "Three silent rings guard the altar. Their root, star and flame symbols await a sequence."}\n\n${has("shard_2") ? "The Root Shard waits above the altar." : "The shard’s resting place is empty."} ${has("ancient_key") ? "An ancient key hangs beside it." : ""}\n\nThe Whispering Woods lie NORTH.`;
+      return `${s.flags.shrine_awake ? "The awakened altar glows with warm starlight. The waking word “Hearth” remains on its rim." : "Three silent rings guard the altar. Each can be turned to any of six signs."}\n\n${has("shard_2") ? "The Root Shard waits above the altar." : "The shard’s resting place is empty."} ${has("ancient_key") ? "An ancient key hangs beside it." : ""}\n\nThe Whispering Woods lie NORTH.`;
     case "sunken_temple":
-      return `${s.flags.chasm_crossed ? (s.flags.temple_drained ? "The sluices stand open. A stone causeway crosses the drained chasm." : "Your rope bridge links the columns to the central island.") : "Dark water separates you from the central island. Pillars could anchor a rope; carvings hint at another crossing."}\n\n${has("shard_5") ? "The Tide Shard rests on the pedestal." : ""} ${has("journal") ? "Elara’s journal lies beside it." : ""}\n\nThe witch’s cabin lies WEST.`;
+      return `${s.flags.chasm_crossed ? (s.flags.temple_drained ? "The sluices stand open. A stone causeway crosses the drained chasm." : "Your rope bridge links the columns to the central island.") : "Dark water separates you from the central island. There are pillars on the far side, where a hook might catch. The carved slab hints at another way."}\n\n${has("shard_5") ? "The Tide Shard rests on the pedestal." : ""} ${has("journal") ? "Elara’s journal lies beside it." : ""}\n\nThe witch’s cabin lies WEST.`;
     case "dragons_lair":
-      return `${s.flags.dragon_permission ? "Pyraxis has agreed to release his charge." : "Pyraxis rests one claw beside the Ember Shard. Talk to him before attempting to take it."} ${has("shard_4") ? "The shard glows among the offerings." : "Its place among the offerings is empty."}\n\nThe mountain pass lies DOWN.`;
+      return `${s.flags.dragon_permission ? "Pyraxis has agreed to release his charge." : "Pyraxis rests one claw on the Ember Shard. Talk to him before attempting to take it."} ${has("shard_4") ? "The shard glows among the offerings." : "Its place among the offerings is empty."}\n\nThe mountain pass lies DOWN.`;
     case "witchs_cabin":
       return `Yarrow tends a copper cauldron in the crooked house above the marsh. ${s.flags.yarrow_intimidated ? "She keeps her distance." : s.flags.yarrow_trust ? "She looks up with cautious hope." : "Her eyes linger on your face."}${s.flags.mira_left ? " The woman from under the beams is here, with a blanket round her shoulders." : ""}\n\n${has("shield") ? "A warded shield rests against the wall." : ""} ${has("compass") ? "A brass compass waits on a shelf." : ""}\n\nThe temple lies EAST. The marsh lies NORTH.`;
     case "shadow_vale":
-      return `${s.flags.vale_charted ? "You have charted a safe path between the memorial stones." : "The valley’s shifting paths turn around memorial stones. A compass or the memorial inscriptions may guide you."}\n\nThe citadel lies SOUTH. The King’s Road lies DOWN; you can still return to the realm.`;
+      return `${s.flags.vale_charted ? "You have charted a safe path between the memorial stones." : "Mist folds the valley’s paths back on themselves. Memorial stones stand among the cypresses, and there is something written on them."}\n\nThe citadel lies SOUTH. The King’s Road lies DOWN; you can still return to the realm.`;
     case "citadel_gate":
       return `${s.flags.citadel_open ? "The ward is quiet and the black gates stand open." : "A pale ward seals the black iron gates. It watches the rune on your wrist."}\n\nThe Great Hall lies SOUTH. The valley lies NORTH.`;
     case "throne_room":
@@ -320,7 +331,11 @@ export function describe(s) {
           ? r.description
           : r.descriptionNoPickaxe;
     case "crystal_cavern":
-      return has("shard_3") ? r.description : r.descriptionNoShard;
+      return !has("shard_3")
+        ? r.descriptionNoShard
+        : s.flags.cavern_quiet
+          ? "The crystals are still humming, very softly, the last note of the dwarves’ song. The Stone Shard hangs in the mist where the column was. Nothing is holding it now.\n\nThe mine tunnels lie WEST."
+          : "Crystals as tall as houses, blue and violet, lit from inside. In the middle of the cavern a shard turns slowly in a column of light. When you reach for it, your hand stops as if at a window.\n\nThe crystals ring when you touch them: some low, some high, some in between.\n\nThe mine tunnels lie WEST.";
     case "dragons_pass":
       return s.flags.heat_survived ? r.descriptionPassable : r.description;
     case "marsh_path":
@@ -361,13 +376,14 @@ function inspect(s, id, read = false) {
         (s.flags.temple_drained
           ? "The old pillars overlook a drained stone causeway."
           : "Your rope is secured between the pillars, forming a safe crossing."),
+      memorial_stones:
+        s.flags.vale_charted && "Oak, hammer, reed, mill. The road runs on behind the last of them. You know all four names now.",
       crown_frame:
         s.flags.crown_assembled &&
         "The whole Crown rests in the EMPTY frame. Its current is contained; no wearer has claimed it.",
     };
     record(s, resolved[id] || r.examine[id], read ? "reading" : "observation");
     if (OBJECT_EVIDENCE[id]) discover(s, OBJECT_EVIDENCE[id]);
-    if (id === "memorial_stones") s.flags.vale_charted = true;
     return;
   }
   if (!own(items, id) || !reachable(s, id)) {
@@ -386,6 +402,7 @@ function inspect(s, id, read = false) {
       : item.examineText || item.description,
     read ? "reading" : "observation",
   );
+  if (id === "dragon_relic") discover(s, "promise");
   if (id === "wanted_poster") discover(s, "portrait");
   if (id === "journal" && read) {
     discover(s, "ritual");
@@ -408,6 +425,10 @@ function take(s, id) {
   s.inventory.push(id);
   s.taken.push(id);
   record(s, items[id].pickupText || `You take the ${nameOf(id)}.`, "pickup");
+  if (id === "dragon_relic") {
+    record(s, items[id].description, "observation");
+    discover(s, "promise");
+  }
   if (SHARDS.includes(id)) {
     s.shards.push(id);
     record(s, MEMORIES[id].text, "memory");
@@ -435,14 +456,15 @@ function search(s, id) {
       s.flags.drain_found = true;
       record(
         s,
-        "Behind a loose facing stone you uncover three sluice switches: wave, reed and sun. The nearby carvings explain their order.",
+        "Behind a loose facing stone you uncover three bronze wheels: wave, reed and sun. Each points to a mark: low, half or high. They are linked somewhere under the stone. When you nudge one, another moves too.",
         "discovery",
       );
     } else
-      record(s, "The three sluice switches are already exposed.", "notice");
+      record(s, "The three sluice wheels are already uncovered.", "notice");
     return;
   }
   if (s.room === "abandoned_mine" && id === "dwarf_skeletons") {
+    inspect(s, id);
     if (!s.flags.relic_found) {
       s.flags.relic_found = true;
       record(
@@ -468,50 +490,37 @@ function search(s, id) {
   );
 }
 function solve(s, symbol) {
-  const p = PUZZLES[s.room];
-  if (
-    !p ||
-    (s.room === "sunken_temple" && !s.flags.drain_found) ||
-    s.flags[p.flag]
-  ) {
-    record(s, "There is no active mechanism to adjust here.", "notice");
+  const p = puzzleHere(s);
+  if (!p) {
+    record(s, "There is nothing here to set or turn.", "notice");
+    return;
+  }
+  const now = s.puzzles[s.room];
+  if (symbol === "again") {
+    s.puzzles[s.room] = [...(p.start || [])];
+    record(s, "You put everything back the way you found it.", "notice");
     return;
   }
   if (!p.options.includes(symbol)) return;
-  const sequence = s.puzzles[s.room];
-  sequence.push(symbol);
-  if (sequence.some((v, i) => v !== p.answer[i])) {
+  let solved;
+  if (p.turns) {
+    for (const i of p.turns[symbol]) now[i] = p.levels[(p.levels.indexOf(now[i]) + 1) % p.levels.length];
+    solved = now.every((v, i) => v === p.answer[i]);
+    const [a, b] = p.turns[symbol].map((i) => `the ${p.options[i]} mark moves to ${now[i]}`);
+    record(s, `You turn the ${symbol} wheel. ${a[0].toUpperCase() + a.slice(1)}, and ${b}.`, "action");
+  } else {
+    now.push(symbol);
+    record(s, p.step(symbol), "action");
+    if (now.length < p.answer.length) return;
+    solved = now.every((v, i) => v === p.answer[i]);
     s.puzzles[s.room] = [];
-    record(
-      s,
-      "The mechanism settles back. Nothing is lost. Its inscriptions describe a sequence, not a test of strength.",
-      "notice",
-    );
-    return;
+    if (!solved) record(s, p.wrong, "notice");
   }
-  if (sequence.length === p.answer.length) {
-    s.flags[p.flag] = true;
-    if (s.room === "ancient_shrine") {
-      discover(s, "shrine");
-      record(
-        s,
-        "Root, star, flame: the altar opens. Beneath the fragment, the word HEARTH glows. Old wards can be calmed by speaking it. A second inscription describes unbinding power in the presence of a willing witness.",
-        "discovery",
-      );
-    } else {
-      s.flags.temple_drained = true;
-      record(
-        s,
-        "The sluices open in sequence. Water drains away, revealing a stone crossing to the shard and journal.",
-        "discovery",
-      );
-    }
-  } else
-    record(
-      s,
-      `The ${symbol} symbol settles into place. ${sequence.length} of 3 rings answer.`,
-      "action",
-    );
+  if (!solved) return;
+  s.flags[p.flag] = true;
+  if (s.room === "sunken_temple") s.flags.temple_drained = true;
+  record(s, p.done, "special");
+  if (p.clue) discover(s, p.clue);
 }
 function consume(s, id) {
   s.inventory = s.inventory.filter((i) => i !== id);
@@ -528,6 +537,7 @@ function use(s, id, on) {
   if (
     !objects(s).includes(on) &&
     !roomNPCs(s).includes(on) &&
+    !s.inventory.includes(on) &&
     !reachable(s, on)
   ) {
     record(s, "That target is not within reach here.", "notice");
@@ -549,6 +559,13 @@ function use(s, id, on) {
     );
     return;
   }
+  if ([id, on].includes("rope") && [id, on].includes("pickaxe")) {
+    consume(s, "rope");
+    consume(s, "pickaxe");
+    s.inventory.push("grapnel");
+    record(s, "You tie the pickaxe to the end of the rope, with a knot your hands know and you do not. Swung hard enough, it would catch on almost anything.", "pickup");
+    return;
+  }
   const combinations = {
     "ancient_key:keyhole": [
       "gate_opened",
@@ -558,7 +575,12 @@ function use(s, id, on) {
     "pickaxe:rubble": [
       "rubble_cleared",
       "Stone gives way. A luminous cavern opens to the EAST.",
-      true,
+      false,
+    ],
+    "grapnel:rubble": [
+      "rubble_cleared",
+      "You swing the pickaxe, rope and all. Stone gives way. A luminous cavern opens to the EAST.",
+      false,
     ],
     "lantern:wisps": [
       "marsh_lit",
@@ -575,19 +597,11 @@ function use(s, id, on) {
       "The shield’s runes turn the heat aside. The lair lies UP.",
       false,
     ],
-    "rope:pillars": [
-      "chasm_crossed",
-      "You tie a rope crossing between the pillars. The shard and journal are now within reach.",
-      true,
-    ],
-    "rope:chasm": [
-      "chasm_crossed",
-      "You anchor the rope to the pillars and cross the chasm safely.",
-      true,
-    ],
-    "compass:dark_sky": [
+    "grapnel:pillars": ["chasm_crossed", "The hook skids, drops, and bites. You make the line fast between the pillars, add a second for your hands, and cross. The pickaxe comes back with you. The rope stays. The shard and the journal are within reach.", true],
+    "grapnel:chasm": ["chasm_crossed", "The hook skids, drops, and bites. You make the line fast between the pillars, add a second for your hands, and cross. The pickaxe comes back with you. The rope stays. The shard and the journal are within reach.", true],
+    "compass:memorial_stones": [
       "vale_charted",
-      "The needle holds steady through the shifting mist. You chart the southern route.",
+      "You set the compass down on the nearest stone and walk away from it, backwards, until the needle loses you. It swings, thinks, and settles on the south. There is a road there, under the mist.",
       false,
     ],
   };
@@ -603,6 +617,7 @@ function use(s, id, on) {
     }
     s.flags[combo[0]] = true;
     if (combo[2]) consume(s, id);
+    if (id === "grapnel" && combo[2]) s.inventory.push("pickaxe");
     record(s, combo[1], "action");
     return;
   }
@@ -619,8 +634,12 @@ function use(s, id, on) {
     return;
   }
   const feedback =
-    on === "chasm" || on === "pillars"
-      ? "The crossing needs an anchorable rope—or a way to drain the water."
+    id === "compass" && on === "dark_sky"
+      ? "The needle swings toward the citadel, past it, and all the way round, and stops at you. You take a step to the left. It follows. It would be more use if it were not in your hand."
+      : id === "rope" && ["chasm", "pillars"].includes(on)
+      ? "You throw the rope across. It slides off the wet stone and into the water, and you haul it back. It needs something on the end that will bite."
+      : on === "chasm" || on === "pillars"
+      ? "Too wide to jump. You need a line that will hold on the far side, or a way to send the water home."
       : on === "rubble"
         ? "The rubble needs a tool that can break stone."
         : on === "keyhole"
@@ -686,6 +705,11 @@ function respond(s, id, topic) {
   for (const item of reply.spend || []) consume(s, item);
   record(s, reply.text, "dialogue", nameOf(id));
   for (const clue of reply.learn || []) discover(s, clue);
+  if (reply.go) {
+    s.room = reply.go;
+    s.conversation = null;
+    if (!s.visited.includes(reply.go)) s.visited.push(reply.go);
+  }
   if (reply.leave) receiveShard(s);
   // Somebody who has just left cannot go on talking.
   else if (s.conversation && !roomNPCs(s).includes(s.conversation)) s.conversation = null;
@@ -800,18 +824,52 @@ const HINTS = {
   ],
   elders_hut: [
     "Notice what Aldric studied before you arrived.",
-    "His charts connect to symbols in the forest shrine. Take the lantern.",
-    "Read the star charts: flame follows root and star. The lantern is for the marsh. Look at the scrolls, the doorstep and Aldric’s ring as well.",
+    "One of his charts is about the altar in the forest. Take the lantern, too.",
+    "Read the star charts, the scrolls and the doorstep, and look at Aldric’s ring. The lantern is for the marsh.",
+  ],
+  whispering_woods: [
+    "The oldest tree has something to say about the shrine to the south.",
+    "Read the silver bark. It tells you which sign goes first, and which one does not belong.",
+    "What drinks in the dark is the ROOT. The rest is in Aldric’s star charts. The blue herb is for somebody on the King’s Road.",
   ],
   ancient_shrine: [
-    "The altar’s symbols recur elsewhere.",
-    "Read the forest bark and Aldric’s star charts.",
-    "Set ROOT, then STAR, then FLAME. Take the shard and key.",
+    "Two people wrote about these rings, long apart and in different places.",
+    "The silver bark in the woods tells you what goes first. Aldric’s star charts tell you how flame behaves. There are only three rings.",
+    "ROOT, then STAR, then FLAME. Take the shard and the key.",
   ],
-  sunken_temple: [
+  dwarven_gate: [
+    "The lock wants its key. The runes want to be read.",
+    "The key hangs in the forest shrine. The runes are a song: remember the order of its lines.",
+    "Use the ANCIENT KEY on the KEYHOLE. Read the GATE RUNES, because you will need the song inside.",
+  ],
+  abandoned_mine: [
+    "The dead here can still tell you something.",
+    "Look at the skeletons, and at what they carry. Then search them.",
+    "Each helmet sign has a pipe: mountain is low, lamp is high, door is in the middle. The dragon’s seal is under the breastplate. Use the PICKAXE on the RUBBLE.",
+  ],
+  crystal_cavern: [
+    "The dwarves sang to keep something shut.",
+    "The gate outside has the lines of the song. The dead in the mine have the notes.",
+    "Mountain, lamp, door, mountain: LOW, HIGH, MIDDLE, LOW.",
+  ],
+  marsh_path: [
+    "The lights do not like a steadier light.",
+    "Aldric’s lantern will move the wisps. And look at where the living reeds stand.",
+    "Use the LANTERN on the WISPS. The living reeds stand HALF in the water. Remember that in the temple.",
+  ],
+  crossroads_inn: [
+    "The innkeeper knows more than he says, and he likes the truth.",
+    "Ask him about the poster, and about the dragon. The rope is useful, but not by itself.",
+    "He knows what the king swore to the dragon. Take the ROPE and use it with the PICKAXE from the mine.",
+  ],
+  sunken_temple: (s) => s.flags.drain_found ? [
+    "Every wheel moves two marks. The slab shows where two of the three belong.",
+    "The wave belongs at the bottom, and the sun at the top. The reed’s mark is broken off, but living reeds on the marsh path stand where they should.",
+    "Set wave LOW, reed HALF, sun HIGH. From the start: turn WAVE twice, REED once and SUN twice.",
+  ] : [
     "There are two ways across the water.",
-    "A rope from the inn can anchor to the pillars. Alternatively, search the pillars and read the carvings.",
-    "Use ROPE on PILLARS, or search PILLARS and press WAVE, REED, SUN. Then read Elara’s journal.",
+    "A hook on a rope would catch on the pillars. Or search the pillars for the old sluices.",
+    "Use the ROPE with the PICKAXE, then use the hook on the PILLARS. Or search the PILLARS and set the three wheels.",
   ],
   dragons_pass: [
     "The heat is held by an old ward.",
@@ -819,14 +877,14 @@ const HINTS = {
     "Use SHIELD on HEAT SHIMMER, or choose SPEAK HEARTH after awakening the shrine.",
   ],
   dragons_lair: [
-    "Pyraxis wants a reason to trust you.",
-    "Talk about memories, return his lost seal, or offer a promise.",
-    "Tell Pyraxis what you remember, once you have two shards, or return the seal hidden among the mine’s skeletons. He will not take a promise from somebody who has just broken faith with a person.",
+    "Pyraxis has three questions. The answers are things you have found, or things you have worked out.",
+    "What the king swore is on the dragon’s own seal, lost in the mine, and in the innkeeper’s rhyme. Who broke the oath is something your journal can tell you, if you compare the mark on your wrist with the fire.",
+    "“No more burning villages.” “I did.” “A silver star.” The second answer appears once you have connected your mark to the fire in the journal. Bringing back the seal answers the first question for you.",
   ],
   shadow_vale: [
-    "These shifting paths have landmarks.",
-    "The compass finds darkness. The memorials record a route.",
-    "Use COMPASS on DARK SKY, or examine MEMORIAL STONES. Then travel SOUTH.",
+    "The stones want to be passed in an order.",
+    "It is the order in which the places burned. Your shard memories are in that order, and Yarrow knows when her village fell. Or you could try a compass that is not in your hand.",
+    "OAK, HAMMER, REED, MILL. Or use the COMPASS on the MEMORIAL STONES.",
   ],
   citadel_gate: [
     "The gate recognizes authority.",
@@ -853,7 +911,8 @@ export function hint(s) {
     "Connect a carried tool to the obstacle it can physically solve. Use the map to revisit explored places.",
     "Key opens the dwarven lock; pickaxe clears rubble; lantern disperses wisps. Search the mine’s skeletons for an optional gift to the dragon.",
   ];
-  record(s, (HINTS[s.room] || fallback)[level], "hint");
+  const steps = HINTS[s.room] || fallback;
+  record(s, (typeof steps === "function" ? steps(s) : steps)[level], "hint");
   if (openConnections(s).length)
     record(s, "Two of the clues in your journal explain each other.", "hint");
   return level + 1;
@@ -1001,30 +1060,30 @@ export function restore(text) {
       !ids(s.shards, MEMORIES, 5) ||
       !ids(s.visited, rooms, 18) ||
       !s.visited.includes(s.room) ||
-      !ids(s.evidence, EVIDENCE, 30)
+      !ids(s.evidence, EVIDENCE, 60)
     )
       return null;
     if (
       !s.flags ||
       Object.getPrototypeOf(s.flags) !== Object.prototype ||
-      Object.keys(s.flags).length > 90 ||
+      Object.keys(s.flags).length > 140 ||
       Object.entries(s.flags).some(
         ([key, v]) => !/^\w{1,40}$/.test(key) || typeof v !== "boolean",
       )
     )
       return null;
     if (!s.shards.includes("shard_1") && !s.flags.opening) return null;
-    if (
-      !s.puzzles ||
-      Object.keys(s.puzzles).length !== 2 ||
-      Object.entries(PUZZLES).some(
-        ([id, p]) =>
-          !Array.isArray(s.puzzles[id]) ||
-          s.puzzles[id].length > 3 ||
-          s.puzzles[id].some((v) => !p.options.includes(v)),
-      )
-    )
-      return null;
+    if (!s.puzzles || typeof s.puzzles !== "object") return null;
+    // Journeys from before a puzzle existed, or from before it changed, find it untouched.
+    const kept = freshPuzzles();
+    for (const [id, p] of Object.entries(PUZZLES)) {
+      const v = own(s.puzzles, id) && s.puzzles[id];
+      if (!Array.isArray(v)) continue;
+      if (p.levels ? v.length === p.start.length && v.every((x) => p.levels.includes(x)) : v.length < p.answer.length && v.every((x) => p.options.includes(x))) kept[id] = v;
+    }
+    s.puzzles = kept;
+    // The pickaxe used to break on the rubble. Now it is needed again.
+    if (s.taken.includes("pickaxe") && !s.inventory.includes("pickaxe") && !s.inventory.includes("grapnel")) s.inventory.push("pickaxe");
     if (
       !s.hints ||
       Object.entries(s.hints).some(
