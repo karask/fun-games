@@ -64,3 +64,21 @@ export function calm(s) {
     !s.enemies.some((e) => s.visible[e.y * WIDTH + e.x])
   );
 }
+/** Whether holding a direction key may take this step without a fresh press. */
+export function easyStep(s, dx, dy) {
+  const next = { x: s.player.x + dx, y: s.player.y + dy };
+  return (
+    calm(s) &&
+    walkable(s, next) &&
+    !s.hazards.some((h) => same(h, next)) &&
+    !s.traps.some((t) => t.known && !t.sprung && same(t, next))
+  );
+}
+/** The Latin letter on the pressed key, so shortcuts work in any language. */
+export function keyName(e) {
+  if (e.key.length !== 1) return e.key;
+  const letter = /^Key([A-Z])$/.exec(e.code || "")?.[1];
+  // Latin layouts such as AZERTY keep their own letters.
+  if (letter && !/^[a-z]$/i.test(e.key)) return letter.toLowerCase();
+  return e.key.toLowerCase();
+}

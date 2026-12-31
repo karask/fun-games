@@ -27,7 +27,7 @@ import {
 } from "./engine.mjs";
 import { createRenderer } from "./renderer.mjs";
 import { createSound } from "./audio.mjs";
-import { calm, stepToward, toDirection } from "./input.mjs";
+import { calm, easyStep, keyName, stepToward, toDirection } from "./input.mjs";
 import { paintItem, paintPortrait } from "./art/items.mjs";
 import { paintSplash } from "./art/splash.mjs";
 import {
@@ -38,6 +38,8 @@ import {
 const $ = (id) => document.getElementById(id),
   renderer = createRenderer($("gameCanvas"), $("minimap")),
   sound = createSound();
+// Hints match the way this device is played.
+const mouse = matchMedia("(hover: hover) and (pointer: fine)");
 const SAVE = "tinydungeon_run_v1",
   PROGRESS = "tinydungeon_progress_v1",
   DIFFICULTY = "tinydungeon_difficulty";
@@ -521,7 +523,7 @@ function update() {
     (e) => e.intent?.tiles.length && run.visible[e.y * 30 + e.x],
   );
   $("action-hint").textContent = aim
-    ? `${{ ability: CLASSES[p.class].ability, power: power.name }[aim] || "Weapon attack"}: tap a direction, or the button again to cancel.`
+    ? `${{ ability: CLASSES[p.class].ability, power: power.name }[aim] || "Weapon attack"}: ${mouse.matches ? "press a direction key or click one. Escape cancels." : "tap a direction, or the button again to cancel."}`
     : threats.length
       ? "Marked tiles are struck next turn. Move to safety."
       : stairs
@@ -536,7 +538,9 @@ function update() {
               ? "Cracked wall: walk into it to break through."
               : p.empowered
                 ? "Your next attack is empowered."
-                : "Tap a tile to walk there, or swipe to step.";
+                : mouse.matches
+                  ? "Click a tile to walk there, or use WASD or the arrow keys."
+                  : "Tap a tile to walk there, or swipe to step.";
   const ailments = [
     p.poison && ["poison", `Poison ${p.poison}`],
     p.web && ["web", "Webbed"],
@@ -777,6 +781,18 @@ const directions = {
   ArrowRight: [1, 0],
   d: [1, 0],
 };
+// After a mouse click the keyboard goes back to the dungeon, so Space waits
+// instead of pressing the same button again.
+$("adventure").addEventListener("click", (e) => {
+  if (
+    e.detail &&
+    run?.status === "playing" &&
+    e.target.closest("button") &&
+    !document.querySelector("dialog[open]")
+  )
+    $("gameCanvas").focus({ preventScroll: true });
+});
+let heldAt = 0;
 document.addEventListener("keydown", (e) => {
   if (
     !run ||
@@ -796,7 +812,7 @@ document.addEventListener("keydown", (e) => {
     }
     return;
   }
-  const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+  const k = keyName(e);
   if ($("inventory-screen").open) {
     if (k === "i") {
       e.preventDefault();
@@ -804,7 +820,22 @@ document.addEventListener("keydown", (e) => {
     }
     return;
   }
-  if (e.repeat) return;
+  if (e.repeat) {
+    if (!directions[k] && k !== " ") return;
+    e.preventDefault();
+    // Holding a direction walks on while nothing is in the way or in sight.
+    if (
+      directions[k] &&
+      !aim &&
+      e.timeStamp - heldAt > 110 &&
+      easyStep(run, ...directions[k])
+    ) {
+      heldAt = e.timeStamp;
+      direction(...directions[k]);
+    }
+    return;
+  }
+  heldAt = e.timeStamp;
   if (k === "Escape") {
     aim = null;
     update();

@@ -17,7 +17,7 @@ A ten-floor, turn-based dungeon crawler. Open `index.html` through the repositor
 | Wait | Space | Wait |
 | Cancel targeting | Escape or repeat Q/F | Repeat Ability/Aim |
 
-Opening inventory and choosing a perk are free. Moving, attacking, guarding, drinking, equipping, dropping and using a room feature spend a turn. Invalid actions do not. Held keys do not repeat turns. Walk beside room features and press E; stand **on** stairs to descend. Items are collected by walking over them; dropped items stay at your feet until E or a later visit.
+Opening inventory and choosing a perk are free. Moving, attacking, guarding, drinking, equipping, dropping and using a room feature spend a turn. Invalid actions do not. Holding a direction key keeps walking over open floor; it stops when an enemy is in view or a known trap, marked tile or obstacle is next, and never repeats an attack. Letter shortcuts follow the physical key on non-Latin keyboard layouts such as Greek. Walk beside room features and press E; stand **on** stairs to descend. Items are collected by walking over them; dropped items stay at your feet until E or a later visit.
 
 A tapped walk takes real turns one at a time and uses only explored tiles. It stops as soon as an enemy comes into view, the hero is hurt, or a choice opens. While an enemy is in view, each tap is a single step.
 
