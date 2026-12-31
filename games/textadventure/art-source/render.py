@@ -51,7 +51,7 @@ def scene(name):
         df = np.abs(arr(img(lk).filter(ImageFilter.GaussianBlur(1.5))) - a).max(2) > 7
         ys, xs = np.where(df); x0, x1 = max(0, xs.min() - 6), min(400, xs.max() + 7); y0, y1 = max(0, ys.min() - 6), min(225, ys.max() + 7)
         kit.setup(W, H, max(8, SAMPLES // 2), d['exp']); pk = f'{TMP}/{name}-{k}.png'; kit.render(pk, (x0 / 400, y0 / 225, x1 / 400, y1 / 225))
-        json.dump([x0 * 4, y0 * 4], open(f'{TMP}/{name}-{k}.box', 'w')); meta['patches'][k] = cut(name, k)
+        json.dump([int(x0) * 4, int(y0) * 4], open(f'{TMP}/{name}-{k}.box', 'w')); meta['patches'][k] = cut(name, k)
     json.dump(meta, open(f'{TMP}/{name}.json', 'w')); print(name, round(time.time() - t0), flush=True)
 
 def portrait(name):

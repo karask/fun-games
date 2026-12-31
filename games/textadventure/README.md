@@ -17,6 +17,22 @@ Tap or click the rings in the picture, or use the list beside it. Everything in 
 - What you did there, and how you answer people later, changes who helps you, what they say, and the epilogue.
 - The journal's Evidence page holds the clues you have found. Choose two that belong together to draw a conclusion. Enough conclusions let you face Aldric with what he did. The game can be finished without them.
 
+## Puzzles
+
+The clues to a puzzle are never all in one place, and a sequence is judged only when it is complete, so guessing step by step does not work. `PUZZLES` in `story.mjs` holds the answers.
+
+- **Shrine:** six signs, three rings. The bark in the woods and Aldric's star charts each give half of the rule.
+- **Crystal Cavern:** the gate's runes give the lines of a song, and the pipes in the mine give the notes.
+- **Sunken Temple:** three linked wheels. Two marks are on the slab, and the third stands in the marsh. A rope tied to the pickaxe is another way across.
+- **Shadow Vale:** the stones in the order the places burned, or the compass, once it is out of your hand.
+- **Pyraxis:** three questions. The answers come from clues and from conclusions drawn in the journal. A bad answer sends you back to the pass. He can be threatened instead, which costs the shield.
+
+Every place has three hints, and the last one gives the answer.
+
+## Typed commands
+
+Off by default. Turn them on in Settings, or press `/` on a keyboard. `parser.mjs` turns a line such as "tie rope to pickaxe" or "ask Yarrow about the shield" into the same actions the buttons use. Endings cannot be typed.
+
 ## Structure
 
 - `dialogue.mjs` holds the greetings, topics and replies of everyone you can talk to, and when each one is offered.
@@ -53,11 +69,14 @@ node games/textadventure/tests/engine.test.mjs
 node games/textadventure/tests/audio.test.mjs
 node games/textadventure/tests/art.test.mjs
 node games/textadventure/tests/saves.test.mjs
+node games/textadventure/tests/parser.test.mjs
 node games/textadventure/review/audit.mjs
 ```
 
-Engine coverage includes all 24 orders of collecting shards 2–5, each of the three endings, both choices in the opening, connecting clues early, late or never, the unbound release, four dragon branches, both temple solutions, optional tool omissions, knight assistance, save restoration after every action in the route fixture, partial mechanisms, reachability, safe dialogue, terminal guards, hint limits and content references. Audio tests check gesture creation, repeated-cue limits, regional transition cleanup, mute and unsupported browsers.
+Engine coverage includes all 24 orders of collecting shards 2–5, each of the three endings, both choices in the opening, connecting clues early, late or never, the unbound release, four dragon branches, his bad answers, both temple solutions from every wheel position, optional tool omissions, knight assistance, save restoration after every action in the route fixture, partial mechanisms, reachability, safe dialogue, terminal guards, hint limits and content references. Audio tests check gesture creation, repeated-cue limits, regional transition cleanup, mute and unsupported browsers.
 
 Art tests check that every place, patch and face has its file, that everything a traveller can act on can be tapped, and that tap targets do not overlap on a phone. Save tests cover older saves, three separate journeys, damaged data and blocked storage.
+
+Parser tests cover ordinary sentences, puzzles typed in one line, and nonsense.
 
 The historical findings are in `GAMEPLAY_REVIEW.md`. Journeys and endings stay in this browser; there is no cloud synchronization.

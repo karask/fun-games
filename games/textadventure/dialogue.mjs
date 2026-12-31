@@ -1,5 +1,5 @@
 // Everything the characters say. What they say, and what can be asked, depends on what the traveller has done.
-// This file only reads the journey. A reply returns { text, set, clear, learn, leave } and the engine applies it.
+// This file only reads the journey. A reply returns { text, set, clear, learn, spend, leave, go } and the engine applies it.
 import { ALDRIC_DEDUCTIONS } from "./story.mjs";
 
 const knows = (s, id) => s.evidence.includes(id);
@@ -57,7 +57,8 @@ export const GREETINGS = {
     const f = s.flags;
     if (f.dragon_intimidated) return "Pyraxis does not lift his head. “You have what you demanded,” he says. “Go.”";
     if (f.dragon_permission) return "“You came back without wanting anything,” Pyraxis says. “That is new.”";
-    if (f.vow_refused) return "“You are still here,” Pyraxis rumbles. “Have you brought me something better than a promise?”";
+    if (f.dragon_asked) return ASKS[nextQuestion(f)];
+    if (f.dragon_dismissed) return "“You came back up,” says Pyraxis. “Did you bring a better answer, or only better boots?”";
     if (wronged(f)) return "Pyraxis breathes in slowly. “Ash,” he says. “And fear, not your own. Someone called out to you, little one, and you went on walking.”";
     return "“You climb like someone who has been here before,” Pyraxis rumbles. “Have you come with a burden, or a promise?”";
   },
@@ -69,6 +70,21 @@ export const GREETINGS = {
     return "“You did it.” Aldric’s eyes are wet. “By the stars, you did it. Let an old man take the last of the weight.”";
   },
 };
+
+// Pyraxis asks three things, and then a fourth that has no wrong answer. A bad answer to the first three sends the traveller back down the path.
+const ASKS = {
+  dragon_q1: "“First,” says Pyraxis. “A king stood in this place and swore me an oath. What did he swear?”",
+  dragon_q2: "“Second. That oath was broken. Who broke it?”",
+  dragon_q3: "“Third. The old man who gave me this shard to keep had cold hands. What did he wear on one of them?”",
+  last: "“That is all three,” says Pyraxis. He sounds almost sorry. “This one is not a test. When you have it, what will you do with it?”",
+};
+const nextQuestion = (f) => ["dragon_q1", "dragon_q2", "dragon_q3"].find((q) => !f[q]) || "last";
+const asking = (q) => ({ flags: f }) => f.dragon_asked && !f.dragon_permission && nextQuestion(f) === q;
+const right = (q, text) => ({ flags: f }) => ({ set: [q], text: `${text}\n\n${ASKS[nextQuestion({ ...f, [q]: true })]}` });
+const wrong = (text) => ({ flags: f }) => ({
+  set: ["dragon_dismissed"], clear: ["dragon_asked", "dragon_q2", "dragon_q3", ...(f.dragon_repaid ? [] : ["dragon_q1"])], go: "dragons_pass",
+  text: `${text}\n\nHe breathes out. It is not fire. It is only breath, but when it stops you are sitting on the mountain path with gravel in your palms.`,
+});
 
 const ALDRIC_ANSWERS = {
   d_face: "“I wanted to spare you that poster.”",
@@ -208,7 +224,7 @@ const TALK = {
   ],
   innkeeper: [
     ["roads", "Ask about the roads", null, () => ({
-      text: "“Forest to the west. Mine to the east, if you’ve a key. Marsh to the south, if you’ve a good lamp. The rope’s been on that wall for years, if you need one.”",
+      text: "“Forest to the west. Mine to the east, if you’ve a key. Marsh to the south, if you’ve a good lamp. The rope’s been on that wall for years, if you need one. It’s no use without a hook.”",
     })],
     ["face", "Ask about the face on the poster", (s) => knows(s, "portrait") && !s.flags.face_asked, () => ({
       set: ["face_asked"],
@@ -228,13 +244,14 @@ const TALK = {
       ? { text: "“Nobody I know,” says the innkeeper." }
       : { learn: ["pinned"], text: "“Old man in grey, a week or so before the fire. He paid for the space. Then he tore the face off himself, before I’d had a proper look.” He scratches his beard. “Who pays to hang up half a poster?”" }],
     ["rumors", "Ask about the dragon", null, () => ({
-      text: "“He had a seal, bronze, big as a plate. Some king gave his word on it. Then the dwarves went up and stole it, and they never came home. I’d look in the mine, if I wanted to be friends with a dragon.”",
+      learn: ["promise"],
+      text: "“My gran had a rhyme for it. No fire from the mountain, no fire from the king. Some king gave his word on that, no more burning villages, and had it put in bronze, big as a plate.” He shrugs. “Then the dwarves went up and stole the thing, and they never came home. I’d look in the mine, if I wanted to be friends with a dragon.”",
     })],
   ],
   yarrow: [
     ["warning", "Ask why she knows your face", null, () => ({
       learn: ["yarrow"],
-      text: "“I saw it over a burning village. Mine. Years back.” She stirs. “I saw another one, too. There was always somebody standing behind that chair. He never raised his voice. But the orders only came after he’d leaned down and spoken.”",
+      text: "“I saw it over a burning village. Mine. The winter after the dwarves stopped singing.” She stirs. “I saw another one, too. There was always somebody standing behind that chair. He never raised his voice. But the orders only came after he’d leaned down and spoken.”",
     })],
     ["honest", "Tell her you are afraid of the answer", ({ flags: f }) => !f.yarrow_trust && !f.yarrow_intimidated, ({ flags: f }) => wronged(f)
       ? { text: "“Don’t tell me,” Yarrow says. She points the spoon at Mira. “Tell her. Then come and be afraid at my fire.”" }
@@ -248,30 +265,49 @@ const TALK = {
       text: "She reads Elara’s page twice, with her lips moving. “Root to remember. Star to witness. Flame to let go. It was never a spell for one person.” She looks up. “Say it at the empty frame. I’ll say it here, at the same time. Then nobody has to wear the thing, and nobody has to break it.”",
     })],
     ["directions", "Ask about the shield and the compass", null, () => ({
-      text: "“The shield’s for heat. Dragon heat, if you’re going up there. The compass points at whatever’s darkest, so don’t hold it near yourself just now. And you can cross the temple with a rope, or you can find the old sluices.”",
+      text: "“The shield’s for heat. Dragon heat, if you’re going up there. The compass points at whatever’s darkest, so don’t hold it near yourself just now. Set it down and step away. And for the temple, find the old sluices, or bring a rope with something on the end that bites.”",
     })],
   ],
   pyraxis: [
-    ["burden", "Ask why he guards the shard", null, () => ({
-      text: "“A king stood where you stand, and set his seal in bronze, and swore: no more burning villages.” The great eye does not move from you. “I kept my half. I was given this to hold by an old man with cold hands. He said the king would come for it one day, and would not know me.”",
+    ["burden", "Ask why he guards the shard", ({ flags: f }) => !f.dragon_asked, () => ({
+      text: "“A king stood where you stand, and set his seal in bronze, and swore me an oath.” The great eye does not move from you. “I kept my half. Later, an old man with cold hands gave me this to hold. He said the king would come for it one day, and would not know me.”",
     })],
-    ["memory", ({ flags: f }) => (f.d_fire ? "Tell him the fire was yours" : "Tell him what little you remember"), (s) => !s.flags.dragon_permission && s.shards.length >= 2, ({ flags: f }) => ({
+    ["ask", "Ask him for the shard", ({ flags: f }) => !f.dragon_permission && !f.dragon_asked, ({ flags: f }) => ({
+      set: ["dragon_asked"],
+      text: `“Three questions,” says Pyraxis. “I have had a long time to choose them. Answer me badly and you may think about it on the walk down.”${f.dragon_q1 ? " He looks at the bronze seal between his claws. “You have answered the first already.”" : ""}\n\n${ASKS[nextQuestion(f)]}`,
+    })],
+    ["q1_crown", "“To restore the Crown.”", asking("dragon_q1"), wrong("“That is what the old man said you would say,” says Pyraxis.")],
+    ["q1_villages", "“No more burning villages.”", (s) => asking("dragon_q1")(s) && knows(s, "promise"), right("dragon_q1", "“No more burning villages,” Pyraxis repeats, slowly, like someone putting a foot on old ice. “Yes. Those were the words.”")],
+    ["q1_guard", "“To keep the dwarves off your mountain.”", asking("dragon_q1"), wrong("“I liked the dwarves,” says Pyraxis. “They sang.”")],
+    ["q1_forgot", "“I don’t remember.”", asking("dragon_q1"), wrong("“No,” says Pyraxis. “But it was cut in bronze, and people make rhymes. Somebody remembers it for you. Go and find them.”")],
+    ["q2_me", "“I did.”", (s) => asking("dragon_q2")(s) && (s.flags.d_fire || s.flags.d_oath || s.flags.d_name), right("dragon_q2", "He is silent for so long that the coins stop sliding.\n\n“He never once said that,” says Pyraxis. “In all those years. Not even here.”")],
+    ["q2_malachar", "“Malachar. The Dark Lord.”", asking("dragon_q2"), wrong("“You say that name as if it belonged to somebody who is not in the room,” says Pyraxis.")],
+    ["q2_adviser", "“The man who stood behind his throne.”", (s) => asking("dragon_q2")(s) && knows(s, "yarrow"), wrong("“He spoke,” says Pyraxis. “He never burned so much as a letter. Come back when you have finished pointing.”")],
+    ["q2_unknown", "“I don’t know.”", asking("dragon_q2"), wrong("“Then look at your wrist,” says Pyraxis, “and look at the wall it was burned into, and put the two together. I can wait. I am very good at it.”")],
+    ["q3_crown", "“A signet, with a crown on it.”", asking("dragon_q3"), wrong("“You are thinking of your own hand,” says Pyraxis.")],
+    ["q3_mark", "“A line with two branches.”", asking("dragon_q3"), wrong("“You are thinking of your own hand,” says Pyraxis.")],
+    ["q3_star", "“A silver star.”", asking("dragon_q3"), right("dragon_q3", "“A silver star,” Pyraxis agrees. “He turned it round and round. I have wondered ever since what he was so afraid of.”")],
+    ["q3_bare", "“Nothing. His hands were bare.”", asking("dragon_q3"), wrong("“Then you were not looking,” says Pyraxis. “He has been counting on that.”")],
+    ["vow", "“There will be no more villages. I promise.”", (s) => asking("last")(s) && !s.flags.vow_refused, ({ flags: f }) => wronged(f) || f.yarrow_intimidated
+      ? { set: ["vow_refused"], text: `“A promise,” says Pyraxis. “I had one of those.” Smoke curls from his jaw. “${f.yarrow_intimidated ? "There is a witch in the marsh who is afraid of you tonight." : "There is a woman who called out to you from under a roof."} Begin there. Do not swear to me about the realm. Tell me something smaller, and true.”` }
+      : { set: ["dragon_permission", "dragon_vow"], text: `“I have heard that before, in a better voice.” The eye narrows. “But ${f.mira_saved ? "there is brick dust on your shoulder, and somebody else’s soot on your hands" : "you say it as if it might be refused"}. Take the shard. I will be watching the roads.”` }],
+    ["memory", "“I don’t know yet. I’m afraid of it.”", asking("last"), () => ({
       set: ["dragon_permission", "dragon_truth"],
-      text: f.d_fire
-        ? "You tell him: the mark, the scorched wall, the shape in the fire. He is silent for so long that the coins stop sliding.\n\n“He never once said that,” says Pyraxis. “In all those years. Not even here.” The claw lifts. “Take it. Not because you are forgiven. Because you said it without being asked.”"
-        : "“Pieces,” Pyraxis says when you have finished. “You bring me pieces, and you do not pretend they are whole.” The claw lifts. “Take this one. It is yours. I think you will not like it.”",
+      text: "“Good,” says Pyraxis. The claw lifts. “Take it. Not because you are forgiven. Because you have stood here all this time and not told me one comfortable thing.”",
     })],
-    ["return_relic", "Return the stolen dragon seal", (s) => !s.flags.dragon_permission && s.inventory.includes("dragon_relic"), () => ({
-      set: ["dragon_permission", "dragon_repaid"], spend: ["dragon_relic"],
-      text: "He turns the bronze over with one claw, so gently that it does not ring. “My seal,” says Pyraxis. “Everyone who comes here takes something. You are the first to carry something up.” The claw lifts from the shard. “Take your charge.”",
+    ["return_relic", "Return the stolen dragon seal", (s) => !s.flags.dragon_permission && s.inventory.includes("dragon_relic"), ({ flags: f }) => ({
+      set: ["dragon_repaid", "dragon_q1"], spend: ["dragon_relic"], learn: ["promise"],
+      text: `He turns the bronze over with one claw, so gently that it does not ring. “My seal,” says Pyraxis. “Everyone who comes here takes something. You are the first to carry something up.” He reads the back of it for a long time.${f.dragon_asked ? ` “I will let this answer for the oath.”\n\n${ASKS[nextQuestion({ ...f, dragon_q1: true })]}` : ""}`,
     })],
-    ["vow", "Promise to protect the realm", ({ flags: f }) => !f.dragon_permission && !f.vow_refused, ({ flags: f }) => wronged(f) || f.yarrow_intimidated
-      ? { set: ["vow_refused"], text: `“A promise,” says Pyraxis. “I had one of those.” Smoke curls from his jaw. “${f.yarrow_intimidated ? "There is a witch in the marsh who is afraid of you tonight." : "There is a woman who called out to you from under a roof."} Begin there. Do not swear to me about the realm.”` }
-      : { set: ["dragon_permission", "dragon_vow"], text: `“I have heard that before, in a better voice.” The eye narrows. “But ${f.mira_saved ? "there is brick dust on your shoulder, and somebody else’s soot on your hands" : "you ask it as if it might be refused"}. Take the shard. I will be watching the roads.”` }],
-    ["demand", "Raise the shield and demand the shard", (s) => !s.flags.dragon_permission && s.inventory.includes("shield"), () => ({
-      set: ["dragon_permission", "dragon_intimidated"],
-      text: "The dragon’s eyes narrow to a line. “There,” he says. “That is the voice.” He could end you, and you both know it. He lifts the claw. “Take it. I will not burn a valley to win an argument with you. One of us should have learned something.”",
-    })],
+    ["demand", "Raise the shield and demand the shard", (s) => !s.flags.dragon_permission && s.inventory.includes("shield"), (s) => knows(s, "shrine")
+      ? {
+          set: ["dragon_permission", "dragon_intimidated"], clear: ["dragon_asked"], spend: ["shield"],
+          text: "This time it is fire. The shield goes red, then white, and then it begins to run. You shout the word from the shrine into the middle of it: “Hearth!” The fire stops as if it had been slapped.\n\n“There,” says Pyraxis, very quietly. “That is the voice.” He lifts the claw. “Take it. I will not burn a valley to win an argument with you. One of us should have learned something.” What is left of the shield drips between your feet.",
+        }
+      : {
+          set: ["dragon_dismissed"], clear: ["dragon_asked", "dragon_q2", "dragon_q3", ...(s.flags.dragon_repaid ? [] : ["dragon_q1"])], spend: ["shield"], go: "dragons_pass",
+          text: "This time it is fire. The shield goes red, then white, and then it begins to run. You throw it away and yourself after it, and you do not stop until you are out on the path, with your sleeves smoking. You will not frighten him like that again. You will have to talk to him.",
+        }],
     ["farewell", "Ask what he hopes you will do", ({ flags: f }) => f.dragon_permission && !f.dragon_intimidated, () => ({
       text: "“I hope to be surprised,” says Pyraxis. “It has been a long time.”",
     })],

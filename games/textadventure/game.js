@@ -1,11 +1,12 @@
 import {
   createJourney, act, availableItems, roomNPCs, objects, exits, describe, nameOf,
-  dialogueTopics, travel, restore, snapshot, endingLines, epilogue, openConnections,
+  dialogueTopics, travel, restore, snapshot, endingLines, epilogue, openConnections, puzzleHere,
 } from "./engine.mjs";
 import {
-  rooms, items, SHARDS, MEMORIES, EVIDENCE, QUESTIONS, PUZZLES, ENDINGS, REGIONS, DEDUCTIONS, ALDRIC_DEDUCTIONS,
+  rooms, items, SHARDS, MEMORIES, EVIDENCE, QUESTIONS, ENDINGS, REGIONS, DEDUCTIONS, ALDRIC_DEDUCTIONS,
 } from "./story.mjs";
 import { picture, pictureData, patches, hotspots, spread, face } from "./art.mjs";
+import { parse } from "./parser.mjs";
 import { createSaves, SLOTS } from "./saves.mjs";
 import { createWeather } from "./weather.mjs";
 import { createAudio } from "./audio.mjs";
@@ -29,7 +30,7 @@ const REGION_LIGHT = ["#e2a06f", "#a9c98d", "#a9c4e4", "#86cdbf", "#c0a2ea"];
 const icon = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
 
 let settings = {
-  sound: true, volume: 0.3, fontSize: 18, textSpeed: "instant", motion: "system",
+  sound: true, volume: 0.3, fontSize: 18, textSpeed: "instant", motion: "system", typing: false,
   ...saves.json("settings_v1", {}),
 };
 let chronicle = saves.json("chronicle_v1", []);
@@ -84,6 +85,7 @@ function applySettings() {
   settings.volume = Math.max(0, Math.min(1, Number(settings.volume) || 0));
   document.documentElement.style.setProperty("--narrative-size", settings.fontSize + "px");
   document.body.dataset.motion = settings.motion === "off" ? "off" : "system";
+  $("command").hidden = !settings.typing;
   audio.configure(settings);
   moveWeather();
 }
@@ -228,7 +230,8 @@ function perform(action) {
   save();
   render();
   const kind = s.history.at(-1)?.kind;
-  audio.play({ arrival: "step", memory: "discovery", special: "discovery", reading: "dialogue" }[kind] || kind || "action");
+  if (action.type === "puzzle" && before === "crystal_cavern" && !s.flags.cavern_quiet) audio.play(action.target);
+  else audio.play({ arrival: "step", memory: "discovery", special: "discovery", reading: "dialogue" }[kind] || kind || "action");
   if (s.conversation) conversation();
   else if ($("dialog").open) closeDialog();
   const target = $(focusedId) || (s.conversation ? $("dialog-close") : $("narrative"));
@@ -242,6 +245,29 @@ function lookAround() {
   stopText();
   renderStory();
 }
+/* Typed commands, for those who like them */
+const typed = [];
+let recall = 0;
+function command(line) {
+  if (!line.trim()) return;
+  typed.push(line);
+  recall = typed.length;
+  const answer = parse(s, line), from = s.serial, room = s.room;
+  if (answer.open === "look") lookAround();
+  else if (answer.open) ({ map, pack, journal: () => journal() })[answer.open]();
+  else if (answer.say) {
+    page = { describe: false, from: s.serial, say: answer.say };
+    stopText();
+  }
+  // Several signs can be named at once. Stop when the place has changed.
+  for (const action of answer.actions || []) {
+    if (s.ending || s.room !== room) break;
+    perform(action);
+  }
+  if (s.ending || answer.open) return;
+  page = { ...page, from, typed: line };
+  renderStory();
+}
 const carried = () => s.inventory.filter((id) => !SHARDS.includes(id));
 function useOn(target) {
   const body = modal(roomNPCs(s).includes(target) ? `Give or show ${nameOf(target)}…` : `Use on ${nameOf(target)}…`, "choose");
@@ -253,7 +279,7 @@ function useOn(target) {
 function useFrom(id) {
   const body = modal(`Use ${nameOf(id)} on…`, "choose");
   const list = element("div", undefined, "topic-list");
-  for (const on of [...objects(s), ...roomNPCs(s)])
+  for (const on of [...objects(s), ...roomNPCs(s), ...carried().filter((x) => x !== id)])
     list.append(button(nameOf(on), () => { closeDialog(); perform({ type: "use", target: id, on }); }, "on-" + on));
   body.append(list);
 }
@@ -342,6 +368,8 @@ function renderStory() {
     for (const line of describe(s).split(/\n+/)) if (line.trim()) place.append(element("p", line.trim()));
     log.append(place);
   }
+  if (page.typed) log.prepend(element("p", page.typed, "typed"));
+  if (page.say) log.append(element("p", page.say, "log-entry fresh notice"));
   for (const h of s.history.filter((h) => h.id > page.from && !/^You (arrive at|return to) /.test(h.text))) {
     const p = element("p", undefined, `log-entry fresh ${h.kind}`);
     if (h.speaker) p.append(element("span", h.speaker, "speaker"));
@@ -441,6 +469,49 @@ function render() {
     : !s.flags.d_name ? "What was your name?"
     : "You know what you were, and what he is. What will you do about it?";
 }
+const SIGNS = {
+  moon: "M15.5 4a8.5 8.5 0 100 16A7 7 0 0115.5 4z", river: "M3 7c3-3 6 3 9 0s6 3 9 0M3 12c3-3 6 3 9 0s6 3 9 0M3 17c3-3 6 3 9 0s6 3 9 0",
+  crown: "M4 18V7l4 5 4-7 4 7 4-5v11z", root: "M12 3v11M12 9l-6 10M12 9l6 10M12 14l-2 7M12 14l2 7", star: "M12 3l2.6 6 6.4.6-4.9 4.2 1.5 6.3L12 16.8l-5.6 3.3 1.5-6.3L3 9.6 9.4 9z",
+  flame: "M12 3c1 4 6 6 6 11a6 6 0 01-12 0c0-3 2-4 2.5-6 1 .6 1.7 1.6 1.9 3C12 9 12.5 6 12 3z", wave: "M3 10c3-4 6 4 9 0s6 4 9 0M3 16c3-4 6 4 9 0s6 4 9 0", reed: "M8 21V9M12 21V5M16 21v-9M12 5a1.5 2.5 0 010 5M8 9a1.5 2.5 0 010 4",
+  sun: "M12 8a4 4 0 100 8 4 4 0 000-8zM12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2",
+  low: "M3 6h18M3 12h18M3 18h5M16 18h5M12 14.5a3.5 3.5 0 100 7 3.5 3.5 0 000-7z", middle: "M3 6h18M3 12h5M16 12h5M3 18h18M12 8.5a3.5 3.5 0 100 7 3.5 3.5 0 000-7z", high: "M3 6h5M16 6h5M3 12h18M3 18h18M12 2.5a3.5 3.5 0 100 7 3.5 3.5 0 000-7z", mill: "M12 12L6 4M12 12l8-6M12 12l6 8M12 12l-8 6M12 12v9", oak: "M12 21v-8M12 13a5 5 0 01-4-8 5 5 0 018 0 5 5 0 01-4 8z", hammer: "M7 4h9v5H7zM11.5 9v12",
+};
+function drawPuzzle() {
+  const puzzle = puzzleHere(s), panel = clear("puzzle-panel");
+  panel.hidden = !puzzle;
+  if (!puzzle) return;
+  const now = s.puzzles[s.room], signs = element("div", undefined, "symbols");
+  const turn = (id) => () => perform({ type: "puzzle", target: id });
+  panel.append(element("h2", puzzle.name));
+  if (puzzle.levels) {
+    signs.classList.add("wheels");
+    puzzle.options.forEach((id, i) => {
+      const at = puzzle.levels.indexOf(now[i]), b = button(undefined, turn(id), "symbol-" + id);
+      b.innerHTML = icon(SIGNS[id]) + `<span class="gauge" aria-hidden="true">${[2, 1, 0].map((n) => `<i class="${n === at ? "on" : ""}"></i>`).join("")}</span>`;
+      b.append(element("strong", nameOf(id)), element("small", now[i]));
+      b.setAttribute("aria-label", `Turn the ${id} wheel. Its mark is at ${now[i]}.`);
+      signs.append(b);
+    });
+    panel.append(element("p", "Turn a wheel to move its mark up a step. After high comes low."), signs);
+  } else {
+    const row = element("div", undefined, "chosen");
+    puzzle.answer.forEach((_, i) => {
+      const slot = element("span", undefined, now[i] ? "set" : "");
+      if (now[i]) slot.innerHTML = icon(SIGNS[now[i]]);
+      row.append(slot);
+    });
+    row.setAttribute("role", "img");
+    row.setAttribute("aria-label", now.length ? "So far: " + now.join(", ") : "Nothing chosen yet");
+    for (const id of puzzle.options) {
+      const b = button(undefined, turn(id), "symbol-" + id);
+      b.innerHTML = icon(SIGNS[id]);
+      b.append(element("span", nameOf(id)));
+      signs.append(b);
+    }
+    panel.append(row, signs);
+  }
+  if (now.join() !== (puzzle.start || []).join()) panel.append(button("Start again", turn("again"), "symbol-again", "quiet"));
+}
 function renderSpecial() {
   const special = clear("special-actions");
   if (s.room === "dragons_pass" && !s.flags.heat_survived && s.evidence.includes("shrine"))
@@ -448,18 +519,7 @@ function renderSpecial() {
   if (s.room === "citadel_gate" && !s.flags.citadel_open && s.evidence.includes("wrist"))
     special.append(button("Acknowledge the mark", () => perform({ type: "ward" }), "ward", "primary"));
 
-  const puzzle = PUZZLES[s.room], panel = clear("puzzle-panel");
-  panel.hidden = !puzzle || !!s.flags[puzzle.flag] || (s.room === "sunken_temple" && !s.flags.drain_found);
-  if (!panel.hidden) {
-    const symbols = element("div", undefined, "symbols");
-    for (const symbol of puzzle.options)
-      symbols.append(button(nameOf(symbol), () => perform({ type: "puzzle", target: symbol }), "symbol-" + symbol));
-    panel.append(
-      element("h2", puzzle.name),
-      element("p", s.puzzles[s.room].map(nameOf).join(", then ") || "Choose the first symbol."),
-      symbols,
-    );
-  }
+  drawPuzzle();
   const final = clear("finale-panel");
   final.hidden = s.room !== "throne_room";
   if (final.hidden) return;
@@ -671,6 +731,14 @@ function options() {
     audio.unlock().then(() => audio.play("discovery"));
   };
   row("Sound", sound, "sound");
+  const typing = element("input");
+  typing.type = "checkbox";
+  typing.checked = !!settings.typing;
+  typing.onchange = () => {
+    settings.typing = typing.checked;
+    changeSettings();
+  };
+  row("Type commands as well", typing, "typing");
   const volume = element("input");
   Object.assign(volume, { type: "range", min: 0, max: 1, step: 0.05, value: settings.volume });
   volume.oninput = () => {
@@ -750,6 +818,23 @@ $("pack-btn").onclick = pack;
 $("hint-btn").onclick = () => perform({ type: "hint" });
 $("look-btn").onclick = lookAround;
 $("reveal-text").onclick = stopText;
+$("command").onsubmit = (e) => {
+  e.preventDefault();
+  const input = $("command-input"), line = input.value;
+  input.value = "";
+  command(line);
+  if ($("dialog").open || s.ending) return;
+  // On a phone the keyboard would cover the answer.
+  if (matchMedia("(pointer: coarse)").matches) input.blur();
+  else input.focus({ preventScroll: true });
+};
+$("command-input").onkeydown = (e) => {
+  if (e.key === "Escape") e.target.blur();
+  if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
+  e.preventDefault();
+  recall = Math.max(0, Math.min(typed.length, recall + (e.key === "ArrowUp" ? -1 : 1)));
+  e.target.value = typed[recall] || "";
+};
 $("dialog-close").onclick = closeDialog;
 $("dialog").addEventListener("cancel", (e) => {
   e.preventDefault();
@@ -793,7 +878,12 @@ addEventListener("keydown", (e) => {
     if ({ m: "map", j: "journal", i: "pack" }[key] === $("dialog").dataset.mode && $("dialog").dataset.mode) closeDialog();
     return;
   }
-  if (SHORTCUTS[key]) {
+  if (key === "/") {
+    e.preventDefault();
+    settings.typing = true;
+    changeSettings();
+    $("command-input").focus({ preventScroll: true });
+  } else if (SHORTCUTS[key]) {
     e.preventDefault();
     SHORTCUTS[key]();
   } else if (DIRECTIONS[key]) {

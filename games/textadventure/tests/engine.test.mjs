@@ -12,7 +12,7 @@ import {
   dialogueTopics,
   travel,
 } from "../engine.mjs";
-import { rooms, SHARDS, DEDUCTIONS, EVIDENCE } from "../story.mjs";
+import { rooms, SHARDS, DEDUCTIONS, EVIDENCE, PUZZLES } from "../story.mjs";
 import { journey, awake } from "./routes.mjs";
 const doAct = (s, type, target, extra = {}) =>
   act(s, { type, target, ...extra });
@@ -70,11 +70,15 @@ test("temple supports rope and hidden sluices; shrine uses learned symbols", () 
     const s = awake();
     s.room = "sunken_temple";
     if (method === "rope") {
-      s.inventory.push("rope");
+      s.inventory.push("rope", "pickaxe");
       doAct(s, "use", "rope", { on: "chasm" });
+      assert.ok(!s.flags.chasm_crossed, "a bare rope slides off");
+      doAct(s, "use", "pickaxe", { on: "rope" });
+      doAct(s, "use", "grapnel", { on: "chasm" });
+      assert.deepEqual(s.inventory.filter((id) => ["rope", "pickaxe", "grapnel"].includes(id)), ["pickaxe"]);
     } else {
       doAct(s, "search", "pillars");
-      for (const symbol of ["wave", "reed", "sun"]) doAct(s, "puzzle", symbol);
+      for (const symbol of ["wave", "sun", "reed", "wave", "sun"]) doAct(s, "puzzle", symbol);
     }
     assert.ok(s.flags.chasm_crossed);
   }
@@ -206,7 +210,9 @@ test("what you did to Mira follows you", () => {
   t.room = "dragons_lair";
   say(t, "pyraxis", "vow");
   assert.ok(!t.flags.dragon_permission, "Pyraxis refuses the promise");
-  t.shards.push("shard_2");
+  Object.assign(t.flags, { dragon_asked: true, dragon_q1: true, dragon_q2: true, dragon_q3: true });
+  say(t, "pyraxis", "vow");
+  assert.ok(!t.flags.dragon_permission && t.flags.vow_refused);
   say(t, "pyraxis", "memory");
   assert.ok(t.flags.dragon_permission, "the truth still works");
   const saved = awake();
@@ -276,4 +282,85 @@ test("no line anywhere is missing or broken", () => {
     const { state: s } = journey(undefined, options);
     for (const h of s.history) assert.ok(h.text && !/undefined|NaN|\[object|=>/.test(h.text), h.text);
   }
+});
+test("a wrong sequence gives nothing away until it is finished", () => {
+  const s = awake();
+  s.room = "ancient_shrine";
+  doAct(s, "puzzle", "moon");
+  doAct(s, "puzzle", "star");
+  assert.deepEqual(s.puzzles.ancient_shrine, ["moon", "star"]);
+  assert.equal(s.history.at(-1).kind, "action");
+  doAct(s, "puzzle", "flame");
+  assert.deepEqual(s.puzzles.ancient_shrine, []);
+  assert.equal(s.history.at(-1).kind, "notice");
+  assert.ok(!s.flags.shrine_awake);
+});
+test("the sluices can be solved from every position they can be left in", () => {
+  const p = PUZZLES.sunken_temple, seen = new Map([[p.start.join(), 0]]), queue = [p.start];
+  while (queue.length) {
+    const now = queue.shift();
+    for (const wheel of p.options) {
+      const s = awake();
+      s.room = "sunken_temple";
+      s.flags.drain_found = true;
+      s.puzzles.sunken_temple = [...now];
+      doAct(s, "puzzle", wheel);
+      const next = s.puzzles.sunken_temple, key = next.join();
+      assert.equal(!!s.flags.chasm_crossed, key === p.answer.join());
+      if (!seen.has(key)) seen.set(key, seen.get(now.join()) + 1), queue.push(next);
+    }
+  }
+  assert.equal(seen.size, 27);
+  assert.equal(seen.get(p.answer.join()), 5);
+});
+test("Pyraxis sends a bad answer down the mountain, and lets a better one back up", () => {
+  const s = awake();
+  s.visited.push("dragons_pass", "dragons_lair");
+  s.flags.heat_survived = true;
+  s.room = "dragons_lair";
+  say(s, "pyraxis", "ask");
+  assert.ok(!dialogueTopics(s, "pyraxis").some((t) => t.id === "q1_villages"), "an oath you never heard of cannot be named");
+  say(s, "pyraxis", "q1_crown");
+  assert.equal(s.room, "dragons_pass");
+  assert.equal(s.conversation, null);
+  assert.deepEqual(restore(snapshot(s)), s);
+  s.inventory.push("dragon_relic");
+  doAct(s, "move", "up");
+  say(s, "pyraxis", "return_relic");
+  say(s, "pyraxis", "ask");
+  assert.ok(!dialogueTopics(s, "pyraxis").some((t) => t.id === "q2_me"), "not before the journal says so");
+  say(s, "pyraxis", "q2_malachar");
+  assert.equal(s.room, "dragons_pass");
+  s.evidence.push("burns");
+  doAct(s, "connect", "wrist", { on: "burns" });
+  doAct(s, "move", "up");
+  for (const topic of ["ask", "q2_me", "q3_star", "memory"]) say(s, "pyraxis", topic);
+  assert.ok(s.flags.dragon_permission && s.flags.dragon_repaid);
+});
+test("frightening the dragon costs the shield, and fails without the word", () => {
+  for (const word of [false, true]) {
+    const s = awake();
+    s.room = "dragons_lair";
+    s.inventory.push("shield");
+    if (word) s.evidence.push("shrine");
+    say(s, "pyraxis", "demand");
+    assert.equal(!!s.flags.dragon_permission, word);
+    assert.ok(!s.inventory.includes("shield"));
+    assert.equal(s.room, word ? "dragons_lair" : "dragons_pass");
+  }
+});
+test("a journey saved before the new puzzles loads, with its tools and its progress", () => {
+  const old = JSON.parse(snapshot(awake()));
+  old.room = "sunken_temple";
+  old.visited.push("sunken_temple");
+  old.taken.push("pickaxe", "rope");
+  old.inventory.push("rope");
+  old.flags.rubble_cleared = old.flags.drain_found = true;
+  old.puzzles = { ancient_shrine: ["root"], sunken_temple: ["wave", "reed"] };
+  const s = restore(JSON.stringify(old));
+  assert.deepEqual(s.puzzles.ancient_shrine, ["root"]);
+  assert.deepEqual(s.puzzles.sunken_temple, PUZZLES.sunken_temple.start);
+  doAct(s, "use", "rope", { on: "pickaxe" });
+  doAct(s, "use", "grapnel", { on: "pillars" });
+  assert.ok(s.flags.chasm_crossed);
 });
