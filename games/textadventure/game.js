@@ -7,6 +7,7 @@ import {
 } from "./story.mjs";
 import { picture, pictureData, patches, hotspots, spread, face } from "./art.mjs";
 import { parse } from "./parser.mjs";
+import { SCENES, ACHIEVEMENTS, endingOf, note, openBook } from "./secrets.mjs";
 import { createSaves, SLOTS } from "./saves.mjs";
 import { createWeather } from "./weather.mjs";
 import { createAudio } from "./audio.mjs";
@@ -37,6 +38,7 @@ let settings = {
 let chronicle = saves.json("chronicle_v1", []);
 if (!Array.isArray(chronicle)) chronicle = [];
 chronicle = chronicle.filter((r) => r && Object.hasOwn(ENDINGS, r.ending)).slice(-12);
+const book = openBook(saves.json("book_v1", null), chronicle);
 
 let s = null, page = null, timer = null, reveal = null, shownRoom = "", spotFor = null;
 const asked = new Set();
@@ -164,7 +166,7 @@ function resume(slot) {
 function begin(slot) {
   saves.select(slot);
   saves.saveCheckpoint(null);
-  const fresh = createJourney();
+  const fresh = createJourney({ again: book.finished > 0 });
   saves.saveRun(fresh);
   start(fresh);
 }
@@ -230,6 +232,7 @@ function perform(action) {
   }
   save();
   render();
+  announce(discovered());
   audio.play(...cuesFor(was, s, action));
   if (s.conversation) conversation();
   else if ($("dialog").open) closeDialog();
@@ -238,6 +241,27 @@ function perform(action) {
     if (target.tagName !== "BUTTON") target.tabIndex = -1;
     target.focus({ preventScroll: true });
   }
+}
+// Writes new finds into the book, and says so without getting in the way.
+function discovered() {
+  const news = note(book, s);
+  if (news.length || s.ending) saves.setJson("book_v1", book);
+  return news;
+}
+let fading = null;
+function announce(news) {
+  if (!news.length) return;
+  const box = clear("found");
+  for (const { kind, title } of news) {
+    const line = element("p");
+    line.append(element("small", kind), element("strong", title));
+    box.append(line);
+  }
+  // An open dialog covers everything outside it.
+  ($("dialog").open ? $("dialog") : document.body).append(box);
+  box.hidden = false;
+  clearTimeout(fading);
+  fading = setTimeout(() => (box.hidden = true), 5000);
 }
 function lookAround() {
   page = { describe: true, from: s.serial };
@@ -538,9 +562,10 @@ function renderSpecial() {
     ["dark", "Let Aldric wear the Crown"],
     ["true", "Shatter the bound Crown"],
     ["domination", "Strike Aldric and claim the Crown"],
+    ...(s.inventory.includes("chalk") && s.flags.aldric_broken ? [["chalk", "Take out the chalk, and draw a circle around Aldric"]] : []),
   ]) {
     const b = button(label, () => perform({ type: "finish", target: id }), "finish-" + id);
-    b.disabled = id !== "dark" && !s.inventory.includes("sword");
+    b.disabled = !["dark", "chalk"].includes(id) && !s.inventory.includes("sword");
     final.append(b);
   }
   if (!s.inventory.includes("sword"))
@@ -762,7 +787,8 @@ function decisions({ flags: f }) {
     f.yarrow_trust ? "You earned Yarrow’s trust." : f.yarrow_intimidated ? "You threatened Yarrow." : "Yarrow remained a stranger.",
     f.dragon_repaid ? "You returned the dragon’s seal."
       : f.dragon_truth ? "You shared your memories with Pyraxis."
-      : f.dragon_intimidated ? "You demanded the dragon’s shard." : "You gave Pyraxis your promise.",
+      : f.dragon_intimidated ? "You demanded the dragon’s shard."
+      : f.dragon_permission ? "You gave Pyraxis your promise." : "You never earned the dragon’s trust.",
     f.aldric_confronted ? "You exposed Aldric’s design." : "Aldric’s design remained unchallenged.",
   ].filter(Boolean);
 }
@@ -776,10 +802,15 @@ function complete() {
   chronicle = chronicle.slice(-12);
   saves.setJson("chronicle_v1", chronicle);
   saves.saveRun(null);
+  const isNew = !book.endings.includes(endingOf(s));
+  book.finished++;
+  const news = discovered();
+  $("found").hidden = true;
   screen("ending-screen");
   drawPicture($("ending-art"), s);
-  $("ending-title").textContent = ENDINGS[s.ending].title;
-  $("ending-subtitle").textContent = ENDINGS[s.ending].subtitle;
+  const end = ENDINGS[endingOf(s)];
+  $("ending-title").textContent = end.title;
+  $("ending-subtitle").textContent = end.subtitle;
   const narrative = clear("ending-narrative");
   for (const line of endingLines(s).filter((l) => l.trim() && !/^[-═=*_\s]+$/.test(l) && !l.includes("GAME OVER")))
     narrative.append(element("p", line));
@@ -788,21 +819,37 @@ function complete() {
   $("journey-recap").textContent =
     `${s.visited.length} places explored, ${s.evidence.length} clues recorded, ${s.actions} actions.${s.flags.unbound ? " The Crown was never restored." : ""}`;
   for (const choice of decisions(s)) $("journey-recap").append(element("p", choice));
+  const finds = clear("ending-finds");
+  if (isNew) news.unshift({ kind: "New ending", title: end.title });
+  for (const { kind, title } of news) {
+    const line = element("p");
+    line.append(element("small", kind), element("strong", title));
+    finds.append(line);
+  }
+  finds.append(element("p", `${book.endings.length} of ${Object.keys(ENDINGS).length} endings, ${book.scenes.length} of ${Object.keys(SCENES).length} hidden scenes, ${book.awards.length} of ${Object.keys(ACHIEVEMENTS).length} achievements.`, "muted"));
   $("ending-replay").hidden = !saves.checkpoint();
   scrollTo(0, 0);
   audio.setScene(null, ENDING_MUSIC[s.ending]);
 }
-function endings() {
-  const body = modal("Endings", "endings");
-  for (const [id, end] of Object.entries(ENDINGS)) {
-    const reached = chronicle.filter((r) => r.ending === id), last = reached.at(-1);
-    body.append(
-      last
-        ? entry(end.title, `${last.places} places, ${last.clues} clues, ${last.actions} actions${last.unbound ? ", Crown never restored" : ""}`,
-            Array.isArray(last.decisions) ? last.decisions.join(" ") : end.subtitle)
-        : entry("An unwritten ending", "", "You have not reached this one."),
-    );
-  }
+function discoveries() {
+  const body = modal("Discoveries", "discoveries");
+  const part = (title, table, found, draw) => {
+    const ids = Object.keys(table);
+    body.append(element("h3", `${title}: ${found.length} of ${ids.length}`));
+    for (const id of ids) {
+      const e = draw(id, table[id], found.includes(id));
+      e.classList.add(found.includes(id) ? "found" : "unfound");
+      body.append(e);
+    }
+  };
+  part("Endings", ENDINGS, book.endings, (id, end, got) => {
+    const last = chronicle.filter((r) => endingOf({ ending: r.ending, flags: r }) === id).at(-1);
+    if (!got) return entry("An unwritten ending", "", end.hint);
+    return entry(end.title, last ? `${last.places} places, ${last.clues} clues, ${last.actions} actions` : "",
+      Array.isArray(last?.decisions) ? last.decisions.join(" ") : end.subtitle);
+  });
+  part("Hidden scenes", SCENES, book.scenes, (id, scene, got) => entry(got ? scene.title : "Not found yet", "", scene.hint));
+  part("Achievements", ACHIEVEMENTS, book.awards, (id, award) => entry(award.title, "", award.text));
 }
 
 /* Wiring */
@@ -814,7 +861,7 @@ $("journeys-btn").onclick = () => journeys();
 for (const id of ["menu-checkpoint", "ending-replay"]) $(id).onclick = () => saves.checkpoint() && start(saves.checkpoint());
 for (const id of ["menu-btn", "ending-menu"]) $(id).onclick = menu;
 for (const id of ["menu-settings", "settings-btn"]) $(id).onclick = options;
-$("chronicle-btn").onclick = endings;
+for (const id of ["chronicle-btn", "ending-book"]) $(id).onclick = discoveries;
 $("map-btn").onclick = map;
 $("journal-btn").onclick = () => journal();
 $("question").onclick = () => journal();

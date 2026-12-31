@@ -313,7 +313,17 @@ def crossroads_inn():
     lamp('AREA', (.6, -2.4, 2.9), 230, '#ffe0bf', 2.5, (.5, 3, 1.2)); lamp('AREA', (.8, 2.9, 3.0), 70, '#ffd9a8', 2.2, (.8, 3.9, 1.4)); world('#0b0806', '#15100c', .3)
     camera((.35, -2.6, 1.55), (.45, 4, 1.38), 25)
     with group() as mi: P.standing(P.mira, 'wary', (2.85, 1.6, .06), -.45, ('#5a5348', '#94897a'), arms=((.13, -.36, 1.1), (-.13, -.38, 1.12)), hem=.36)
-    return dict(exp=.5, spots={'notice_board': (nx - .35, 4, 1.65), 'wanted_poster': (nx + .03, 3.95, 1.95), 'rope': (rx, 3.8, 1.72), 'innkeeper': (.75, 2.7, 1.7), 'mira': (2.8, 1.5, 1.5), 'exit:south': (dx, 3.95, 1.2)}, layers={'mira': (mi.objs, [], None), 'rope': (rp.objs, [], None), 'wanted_poster': (po.objs, [], None)})
+    # everyone who has heard the truth, and five shards on the bar
+    with group() as ga:
+        P.standing(P.knight, 'calm', (-.72, 1.32, .06), .42, ('#1f242e', '#4a5361'), arms=((.16, -.38, 1.12), (-.16, -.38, 1.12)), hem=.29)
+        sl = mat('#4c515a', '#9aa1ab', scale=7, rough=.42, bump=.25, metal=.35); r = .42; c, q = math.cos(r), math.sin(r); K = lambda x, y, z: (-.72 + x * c - y * q, 1.32 + x * q + y * c, .06 + z)
+        ball(.25, K(0, -.03, 1.22), sl, (.98, .78, 1.0), 5); [ball(.125, K(k * .235, 0, 1.36), sl, (1.05, 1, .85), 5) for k in (-1, 1)]
+        for k in range(3): tube([K(math.cos(t) * (.245 + k * .015), math.sin(t) * (.19 + k * .012), 1.0 - k * .07) for t in [TAU * j / 40 for j in range(41)]], .04, sl, 8)
+        mesh([K(-.13, -.235, .9), K(.13, -.235, .9), K(.15, -.27, .42), K(0, -.28, .34), K(-.15, -.27, .42)], [(0, 1, 2, 3, 4)], cloth('#22406a', '#4a74a8'))
+        P.standing(P.yarrow, 'kind', (1.95, 1.42, .06), -.36, ('#2c3b30', '#4d5f48'), arms=((.22, -.36, 1.1), (-.22, -.36, 1.1)), hem=.38)
+        for i, c in enumerate(('#ffd27a', '#a9f5b5', '#bcd4ff', '#ff9a5a', '#7fe8ff')): shard((.12 + i * .26, 1.86, 1.24), .13, c, 5)
+        lamp('POINT', (.65, 1.45, 1.6), 26, '#ffe6c0', .2)
+    return dict(exp=.5, spots={'notice_board': (nx - .35, 4, 1.65), 'wanted_poster': (nx + .03, 3.95, 1.95), 'rope': (rx, 3.8, 1.72), 'innkeeper': (.75, 2.7, 1.7), 'mira': (2.8, 1.5, 1.5), 'exit:south': (dx, 3.95, 1.2)}, layers={'mira': (mi.objs, [], None), 'rope': (rp.objs, [], None), 'wanted_poster': (po.objs, [], None), 'gathered': (ga.objs, [], None)})
 
 def dwarven_gate():
     cl = stone('#3e444a', '#8d9296', '#c9ced2', .35, 1.1, topmin=.8); st = stone('#4b5054', '#a3a49c', None, 1.8); ir = mat('#23272a', '#5a5550', scale=5, rough=.42, bump=.35, metal=.85); gd = mat('#6b4a1c', '#c2934a', scale=6, rough=.35, bump=.2, metal=1)
@@ -800,7 +810,16 @@ def throne_room():
         tube(curve_pts([(X - .27, Y, 1.52), (X, Y, 1.44), (X + .27, Y, 1.52)], 10), .028, gold(), 8); cyl(.024, .3, (X, Y, 1.6), cloth('#2a0f14', '#4a1c24')); ball(.05, (X, Y, 1.79), mat('#050308', '#3a1a5a', rough=.05, bump=0, coat=1, emit='#7a30ff', power=.8), sub=4); tube([(X, Y - .03, 1.35), (X, Y - .025, .8)], .007, glow('#9a60ff', 4), 5); lamp('POINT', (X - .2, Y - .7, 1.5), 16, '#d8c8ff', .1)
     fog(.009, '#b8a8d8', (13, 17, 11), (0, 4, 5)); world('#05040c', '#0c0816', .3); lamp('AREA', (-2.5, -3, 5), 520, '#ffe6c8', 3, (0, 5, 1.5)); lamp('AREA', (4, 8, 7), 500, '#ffb070', 1.5, (0, 5, 1))
     camera((0, -3.4, 1.65), (0, 6, 2.35), 25)
-    return dict(exp=.7, spots={'throne': (.0, 6.6, 3.2), 'crown_frame': (0, 3, 1.35), 'sword': (-1.6, 3.9, 1.3), 'aldric_throne': (1.35, 3.4, 1.55), 'exit:north': (0, -.6, .1)}, base=emp.objs, layers={'assembled': (ful.objs + ald.objs, emp.objs, None), 'sword': (sw.objs, [], None)})
+    # Aldric in the chalk circle, and a Crown that nobody wants
+    with group() as cir:
+        crown((0, 3.2, 1.2), .9, True); lamp('POINT', (0, 2.7, 1.9), 60, '#ffe0c0', .3)
+        P.standing(P.aldric, 'kind', (1.5, 3.1, 0), -.5, arms=((.2, -.34, 1.0), (-.2, -.34, 1.0))); ch = glow('#f2ead8', 1.1)
+        for r, w in ((.80, .009), (.62, .006)): tube([(1.5 + math.cos(t) * r * (1 + .012 * math.sin(t * 7)), 3.1 + math.sin(t) * r * (1 + .012 * math.sin(t * 5)), .012) for t in [TAU * k / 80 for k in range(80)] + [0]], w, ch, 4)
+        for i in range(9):
+            t = TAU * i / 9; X, Y = 1.5 + math.cos(t) * .71, 3.1 + math.sin(t) * .71
+            [tube([(X + a, Y + b, .012), (X + c, Y + d, .012)], .005, ch, 4) for a, b, c, d in ((-.05, -.05, .05, .05), (-.05, .05, .02, -.05))[:1 + i % 2]]
+        tube([(.55, 1.75, .04), (2.3, 1.95, .04)], .03, wood('#3a2614', '#8a6238'), 8, bark=.6); lamp('POINT', (1.2, 1.9, 1.5), 45, '#ffe2c4', .4)
+    return dict(exp=.7, spots={'throne': (.0, 6.6, 3.2), 'crown_frame': (0, 3, 1.35), 'sword': (-1.6, 3.9, 1.3), 'aldric_throne': (1.35, 3.4, 1.55), 'exit:north': (0, -.6, .1)}, base=emp.objs, layers={'assembled': (ful.objs + ald.objs, emp.objs, None), 'sword': (sw.objs, [], None), 'circled': (cir.objs, emp.objs, None)})
 
 def cover():
     d = shadow_vale.__globals__; f = lambda x, y: .2 * fbm(x, y, .3) + .015 * y

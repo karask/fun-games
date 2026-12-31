@@ -30,6 +30,16 @@ export const items = {
     name: "Rope and hook",
     description: "The pickaxe, tied fast to the end of the rope. It would bite into wood or stone, and hold.",
   },
+  miniature: {
+    id: "miniature",
+    name: "Small portrait",
+    description: "A village green, painted on a piece of roof slate no bigger than your hand. Children are running. A big man in a white apron is laughing at whoever held the brush.",
+  },
+  chalk: {
+    id: "chalk",
+    name: "Stub of chalk",
+    description: "White chalk, worn down to a stub by one careful hand. It drew the line around the hut. Once, it drew a circle around you.",
+  },
 };
 export const npcs = { ...structuredClone(originalNPCs), mira: { id: "mira", name: "Mira" } };
 export const REGIONS = {
@@ -265,17 +275,74 @@ export const ENDINGS = {
   dark: {
     title: "The Shadow Falls",
     subtitle: "You entrusted the ritual to Aldric.",
+    hint: "He has only ever asked you for one thing.",
     lines: DARK_ENDING,
   },
   true: {
     title: "The Dawn Breaks",
     subtitle: "You released the realm from the Crown.",
+    hint: "What the maker’s hand has made, the maker’s blade can cut.",
     lines: TRUE_ENDING,
   },
   domination: {
     title: "The Shadow Endures",
     subtitle: "You chose to claim the Crown’s power.",
+    hint: "There is a throne, and it is your size.",
     lines: DOMINATION_ENDING,
+  },
+  unbound: {
+    title: "The Quiet Morning",
+    subtitle: "You let the shards go. There was never a Crown again.",
+    hint: "Elara thought there was a gentler way. It takes the shrine’s words, her book, and somebody who trusts you.",
+    lines: [],
+  },
+  keepers: {
+    title: "The Five Keepers",
+    subtitle: "You gave the Crown away, one piece at a time.",
+    hint: "Five shards do not have to go to the citadel. Ask the innkeeper what he would do, when everybody you have met has heard the truth from you.",
+    lines: [
+      "They come in over two days. The knight is first, because he is early for everything. Yarrow brings soup. Mira sits by the door, where she can leave.",
+      "The last guest does not fit. He lies down across the yard, and one great gold eye looks in at the window. The innkeeper polishes the same cup for an hour.",
+      "You put five shards on the bar, and you tell them your name.",
+      "Nobody shouts. That is the worst of it. You tell them all of it, in order, village by village, and when you forget one, Mira says it for you.",
+      "“It only works whole,” you say. “And it only works for one person. So I would like it to be five.”",
+      "The knight takes the first, for the road. Yarrow takes the second and drops it in her pocket with the string. Pyraxis closes a claw around the third. The innkeeper says he is not that sort of man, and then puts the fourth under the bar, with the good glasses.",
+      "Mira looks at the last one for a long time. “And who watches you?” she asks.",
+      "“You do,” you say. “If you’re willing.”",
+      "That night a light burns in the citadel, high up, where an old man is waiting for somebody to bring him a Crown. It burns the next night, too. After a month or so, it goes out.",
+      "There is a trial in the spring, in the open air, because no hall is big enough for everyone you wronged. It takes eleven days. You are there for all of them. Afterwards they hand you a shovel, and point at the mill.",
+    ],
+  },
+  chalk: {
+    title: "An Old Man by the Road",
+    subtitle: "You did to Aldric what he did to you.",
+    hint: "Aldric took your memory with a line of chalk. He left some behind. Break his last answer first.",
+    lines: [
+      "You take the chalk out of your pocket. Aldric looks at it, and for the first time since you met him, he does not have a sentence ready.",
+      "“You don’t know the words,” he says.",
+      "But you do. You were there. You heard every one of them, sitting on that throne, crying, while your name went first.",
+      "You draw the circle slowly, because it has to be right. He could step over it. You both watch his feet. He does not step over it. Perhaps he is tired. Perhaps he wants to know what it was like.",
+      "“Will it hurt?” he asks.",
+      "“No,” you tell him. “That was the cruel part.”",
+      "His name goes first. Then the court, the chair, the seventeen years of notes. Last of all goes the small slanted hand that crossed its sevens. The ring slides off a finger that no longer knows to hold it.",
+      "Without anyone who wants it, the Crown burns lower, and lower, and is only metal. You take the blade down and cut it in five. It is not even difficult.",
+      "“Forgive me,” says the old man on the floor. He is looking at the dawn in the tall window. “I seem to have lost my way. Do you live near here?”",
+      "You help him up. It is a long way down, and he leans on you. He asks what your name is. You find that you have to think about what to tell him. Now you know exactly what was done to you, and what it is to have done it.",
+    ],
+  },
+  inn: {
+    title: "The Innkeeper’s Hand",
+    subtitle: "You stopped, and put the shards on a shelf.",
+    hint: "Nobody ever said you had to go on. An honest traveller can ask for a room, for good.",
+    lines: [
+      "“For good,” you say.",
+      "The innkeeper looks at you, and at the road, and at you. Then he throws you a cloth.",
+      "There is a great deal to learn. Which stair creaks. How long to leave the stew. Which of the carters pays, and which one has a daughter who is ill and should not be asked to.",
+      "The shards go on the top shelf, behind the vinegar. Some nights they hum. You get up, and wash glasses until they stop.",
+      "Nobody saves the realm that winter. Nobody ends it, either. Travellers come in with snow on their shoulders, and say that it is bad to the south, and you put a bowl in front of them.",
+      "Once, an old man in grey stands outside in the dark for most of an evening. He does not come in. In the morning there is a line of chalk across the step.",
+      "You fetch a bucket, and scrub it off, and open for breakfast.",
+    ],
   },
 };
 export const MAP_POS = {

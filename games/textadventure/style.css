@@ -109,6 +109,7 @@ button.danger { border-color: #a4574a; color: #f2b7a8; }
 .log-entry .speaker { display: block; font: 600 13px/1.6 var(--sans); color: var(--gold); }
 .log-entry.memory { color: #cfd9f5; font-style: italic; }
 .log-entry.discovery { font: 15px/1.5 var(--sans); color: #b9dcae; }
+.log-entry.secret { color: #ecdcff; border-left: 2px solid #a98bd6; padding-left: 14px; }
 .log-entry.notice { color: #c4bfb0; }
 .log-entry.special { color: #f3dfb4; }
 .log-entry.hint { background: #25271f; border-radius: 9px; padding: 12px 15px; }
@@ -292,16 +293,23 @@ p.credit { font-size: 13px; margin: 14px 0 0; }
 
 /* Ending */
 #ending-screen { max-width: 860px; margin: 0 auto; padding-bottom: 40px; }
-#ending-art { position: relative; aspect-ratio: 16 / 9; }
+#ending-art { position: relative; isolation: isolate; aspect-ratio: 16 / 9; }
 #ending-art img { position: absolute; }
 #ending-art .base { inset: 0; width: 100%; height: 100%; }
-#ending-art::after { content: ""; position: absolute; inset: 55% 0 0; background: linear-gradient(transparent, var(--bg)); }
+#ending-art::after { content: ""; z-index: 4; position: absolute; inset: 55% 0 0; background: linear-gradient(transparent, var(--bg)); }
 .ending-body { padding: 0 24px; margin-top: -44px; position: relative; }
 .ending-body h1 { font-size: clamp(36px, 6vw, 54px); color: var(--gold); margin-bottom: 8px; }
 .ending-body h2 { font-size: 27px; margin: 32px 0 12px; }
 #ending-narrative, #epilogue { font: var(--narrative-size) / 1.7 var(--serif); max-width: 68ch; }
 #journey-recap { margin: 26px 0; padding-top: 16px; border-top: 1px solid var(--line); color: var(--muted); }
 #journey-recap p { margin: 5px 0 0; }
+#found { position: fixed; z-index: 60; left: 50%; top: max(66px, calc(env(safe-area-inset-top) + 58px)); transform: translateX(-50%); width: max-content; max-width: calc(100vw - 32px); padding: 9px 18px; background: #221e14f2; border: 1px solid #7d6a3c; border-radius: 10px; pointer-events: none; animation: fresh 0.5s; }
+#found p, #ending-finds p { margin: 3px 0; }
+#found small, #ending-finds small { color: var(--muted); margin-right: 9px; }
+#found strong, #ending-finds strong { font: 500 18px/1.3 var(--serif); color: var(--gold); }
+#ending-finds { margin: 0 0 24px; }
+.entry.found h4 { color: var(--gold); }
+.entry.unfound h4, .entry.unfound p { color: var(--muted); }
 .ending-actions { display: flex; gap: 10px; flex-wrap: wrap; }
 
 @media (max-width: 640px) {

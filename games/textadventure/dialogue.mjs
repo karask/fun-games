@@ -1,5 +1,5 @@
 // Everything the characters say. What they say, and what can be asked, depends on what the traveller has done.
-// This file only reads the journey. A reply returns { text, set, clear, learn, spend, leave, go } and the engine applies it.
+// This file only reads the journey. A reply returns { text, set, clear, learn, spend, leave, go, ending } and the engine applies it.
 import { ALDRIC_DEDUCTIONS } from "./story.mjs";
 
 const knows = (s, id) => s.evidence.includes(id);
@@ -120,6 +120,10 @@ const TALK = {
       set: ["told_enough", "aldric_careful"],
       text: "“Enough for what?” he asks, very softly. Then the kindness comes back, like a lamp being turned up. “Forgive me. You are the last of the King’s champions, and I am a frightened old man.”",
     })],
+    ["rem_again", "“We have done this before.”", ({ flags: f }) => f.opening && f.again && !f.told_nothing && !f.told_fire && !f.told_enough, () => ({
+      set: ["told_enough", "aldric_careful", "scene_again"],
+      text: "The staff stops moving. For the length of one breath there is nobody kind in that face at all.\n\n“No,” Aldric says. “We have not.” He bends down and looks into your eyes, first the left and then the right, the way one checks a lock. “I would remember,” he says. “That is rather the point.” Then somebody turns the lamp back up. “You are the last of the King’s champions, friend. You have had a knock on the head.”",
+    })],
     ["under_beam", "Point to the woman under the beams", ({ flags: f }) => f.opening && !f.mira_saved && !f.mira_left, () => ({
       text: "“That roof is about to come down, and the realm with it.” He does not look at her. “One life, friend, or all of them. We have to go.”",
     })],
@@ -217,6 +221,10 @@ const TALK = {
       learn: ["knight"],
       text: "“A shape, burning in the air, as if someone had signed it. A line, and two branches.” He draws it in the dust with one finger. “And afterwards, somebody weeping. I’ve never known who.”",
     })],
+    ["name", "Ask him his name", ({ flags: f }) => f.knight_honest && !f.scene_name, () => ({
+      set: ["scene_name"],
+      text: "He has to think about it, which makes both of you smile. “Corin,” he says. “Nobody’s asked me that in a year. It’s been ‘Knight’, and ‘you there’, and ‘please, sir’.”\n\nHe takes a flat stone out of his glove. There are eleven scratches on it. “My company. I was the one who was sent to fetch water.” He turns it over, to the clean side. “I’ve been wondering what I’d put here, if there was ever something to put.” He scratches one short line, and does not tell you what it stands for.",
+    })],
     ["pledge", "Ask for his help at the citadel", ({ flags: f }) => f.knight_healed, () => ({
       set: ["knight_pledged"],
       text: "“My seal opens the King’s gates, and the citadel was the King’s once. I’ll meet you there.” He tries standing, and nearly manages it. “I’ll need a head start.”",
@@ -246,6 +254,27 @@ const TALK = {
     ["rumors", "Ask about the dragon", null, () => ({
       learn: ["promise"],
       text: "“My gran had a rhyme for it. No fire from the mountain, no fire from the king. Some king gave his word on that, no more burning villages, and had it put in bronze, big as a plate.” He shrugs. “Then the dwarves went up and stole the thing, and they never came home. I’d look in the mine, if I wanted to be friends with a dragon.”",
+    })],
+    ["stay", "Ask if he has a room", ({ flags: f }) => f.inn_honest && !f.stay_asked, () => ({
+      set: ["stay_asked"],
+      text: "“There’s one over the bar. Nobody’s slept in it since the autumn.” He looks you over. “Is that for tonight,” he says, “or for good? I could use somebody who can carry a barrel and doesn’t mind being looked at.”",
+    })],
+    ["tonight", "“Just for tonight.”", ({ flags: f }) => f.stay_asked && !f.scene_dream, (s) => ({
+      set: ["scene_dream"],
+      text: `You sleep, and you dream of a kitchen. Somebody small is standing on a chair to reach the table. There is flour everywhere. A woman says a name, twice, laughing, and the child turns round.\n\n${s.flags.d_name ? "It is not the name on the banners. It is shorter, and it was there first. You lie awake holding on to it until it is light." : "You wake with your mouth already open to answer. The name is gone. But there was one, before all the others, and somebody was glad to say it."}\n\nWhen you come down, the innkeeper has left an egg on the bar. He does not mention it.`,
+    })],
+    ["for_good", "“For good.” (This ends the journey.)", ({ flags: f }) => f.stay_asked && !f.crown_assembled, () => ({
+      ending: "inn", text: "“Well,” says the innkeeper. “You’d better learn where things are.”",
+    })],
+    ["five", "Ask what he would do with five shards", (s) => s.shards.length === 5 && !s.flags.crown_assembled && !s.flags.keepers_idea, () => ({
+      set: ["keepers_idea"],
+      text: "“Me?” He puts the cup down. “I’ve run a bar for thirty years. You never leave all the keys with one man. Doesn’t matter how good he is. It’s not fair on him.” He shrugs. “But you’d need five people who’d take one from your hand, knowing whose hand it is.”",
+    })],
+    ["gather", "“Send for them. All of them.” (This ends the journey.)", (s) => s.flags.keepers_idea && !s.flags.crown_assembled && !missingKeepers(s).length, () => ({
+      set: ["gathered"], ending: "keepers", text: "The innkeeper wipes his hands, slowly, one finger at a time. “All of them,” he says. “Even him on the mountain?” He looks up at his roof. “I’ll move the carts.”",
+    })],
+    ["who_would", "Ask who would come, if you called", (s) => s.flags.keepers_idea && !s.flags.crown_assembled && missingKeepers(s).length > 0, (s) => ({
+      text: `“Honestly? Not all of them.” He counts on his fingers. ${missingKeepers(s).join(" ")}`,
     })],
   ],
   yarrow: [
@@ -308,6 +337,10 @@ const TALK = {
           set: ["dragon_dismissed"], clear: ["dragon_asked", "dragon_q2", "dragon_q3", ...(s.flags.dragon_repaid ? [] : ["dragon_q1"])], spend: ["shield"], go: "dragons_pass",
           text: "This time it is fire. The shield goes red, then white, and then it begins to run. You throw it away and yourself after it, and you do not stop until you are out on the path, with your sleeves smoking. You will not frighten him like that again. You will have to talk to him.",
         }],
+    ["sit", "Sit down for a while", ({ flags: f }) => f.dragon_permission && !f.dragon_intimidated && !f.scene_dragon, () => ({
+      set: ["scene_dragon"],
+      text: "You sit down with your back against a shield. Neither of you says anything for about an hour.\n\n“They sang in the evenings,” says Pyraxis at last. “The dwarves. It came up through the floor. I never told them that I listened. I thought there would be time.” A coin slides down the heap and rings on the stone. “If you should ever meet somebody you are pleased about, little one, I would mention it.”\n\nYou stay until your legs go to sleep. When you stand up, he has moved one wing, a little, to keep the draught off you.",
+    })],
     ["farewell", "Ask what he hopes you will do", ({ flags: f }) => f.dragon_permission && !f.dragon_intimidated, () => ({
       text: "“I hope to be surprised,” says Pyraxis. “It has been a long time.”",
     })],
@@ -339,6 +372,18 @@ const TALK = {
     })],
   ],
 };
+// Replies that end the journey. They cannot be typed, so that nobody ends one by accident.
+export const ENDS_JOURNEY = ["for_good", "gather"];
+// Who would not take a shard from this traveller's hand, and why.
+export function missingKeepers({ flags: f }) {
+  return [
+    f.mira_told ? "" : f.mira_saved || f.mira_amends ? "“Mira likes you. But she doesn’t know it was your fire, does she? Or she’s waiting for you to say so.”" : "“Mira wouldn’t cross the road for you. You know why.”",
+    f.knight_honest ? "" : f.knight_healed ? "“The knight thinks you hurt your wrist.”" : "“There’s a man dying by the milestone, and you walked past him.”",
+    f.yarrow_trust ? "" : "“Yarrow won’t. Not until you’ve been straight with her.”",
+    f.dragon_intimidated ? "“And that dragon has met you.”" : "",
+    f.inn_honest ? "" : "“And I’d want to hear about that poster first.”",
+  ].filter(Boolean);
+}
 const value = (v, s) => (typeof v === "function" ? v(s) : v);
 export const topicsFor = (s, id) =>
   (TALK[id] || []).filter(([, , when]) => !when || when(s)).map(([key, label]) => ({ id: key, label: value(label, s) }));

@@ -40,18 +40,20 @@ def scene(name):
         if on:
             for o in layers[on][0]: o.hide_render = False
             for o in layers[on][1]: o.hide_render = True
+    only = os.environ.get('ONLY', '').split(',') if os.environ.get('ONLY') else list(layers)  # with KEEP=1, ONLY=a,b redraws just those patches
     w, h = d.get('size', (W, H)); state(None); kit.setup(w, h, SAMPLES, d['exp']); kit.bpy.context.view_layer.update(); base = f'{TMP}/{name}.png'
     if not (os.environ.get('KEEP') and os.path.exists(base)): kit.render(base)  # KEEP=1 redraws only the patches
     img(base).save(f'{OUT}/{name}.webp', quality=84, method=6)
     meta = {'spots': {k: kit.spot2d(v) for k, v in d['spots'].items()}, 'patches': {}}
     if layers:
         kit.setup(400, 225, 24, d['exp']); lo = f'{TMP}/{name}-lo.png'; kit.render(lo); a = arr(img(lo).filter(ImageFilter.GaussianBlur(1.5)))
-    for k in layers:
+    for k in only:
         state(k); kit.setup(400, 225, 24, d['exp']); lk = f'{TMP}/{name}-{k}-lo.png'; kit.render(lk)
         df = np.abs(arr(img(lk).filter(ImageFilter.GaussianBlur(1.5))) - a).max(2) > 7
         ys, xs = np.where(df); x0, x1 = max(0, xs.min() - 6), min(400, xs.max() + 7); y0, y1 = max(0, ys.min() - 6), min(225, ys.max() + 7)
         kit.setup(W, H, max(8, SAMPLES // 2), d['exp']); pk = f'{TMP}/{name}-{k}.png'; kit.render(pk, (x0 / 400, y0 / 225, x1 / 400, y1 / 225))
         json.dump([int(x0) * 4, int(y0) * 4], open(f'{TMP}/{name}-{k}.box', 'w')); meta['patches'][k] = cut(name, k)
+    if len(only) < len(layers): meta['patches'] = {**json.load(open(f'{TMP}/{name}.json'))['patches'], **meta['patches']}
     json.dump(meta, open(f'{TMP}/{name}.json', 'w')); print(name, round(time.time() - t0), flush=True)
 
 def portrait(name):

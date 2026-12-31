@@ -6,7 +6,7 @@ import { exits, objects, roomNPCs, availableItems, nameOf } from "./engine.mjs";
 const STATES = {
   ruined_village: { mira: (f) => f.opening && !f.mira_saved && !f.mira_left, aldric: (f) => f.opening && f.aldric_here },
   elders_hut: { gone: (f) => f.aldric_gone },
-  crossroads_inn: { mira: (f) => f.mira_saved },
+  crossroads_inn: { mira: (f) => f.mira_saved || f.gathered, gathered: (f) => f.gathered },
   witchs_cabin: { mira: (f) => f.mira_left },
   ancient_shrine: { awake: (f) => f.shrine_awake },
   kings_road: { healed: (f) => f.knight_healed },
@@ -21,7 +21,7 @@ const STATES = {
   },
   shadow_vale: { charted: (f) => f.vale_charted },
   citadel_gate: { open: (f) => f.citadel_open },
-  throne_room: { assembled: (f) => f.crown_assembled },
+  throne_room: { assembled: (f) => f.crown_assembled && !f.circled, circled: (f) => f.circled },
 };
 // Somebody arriving or leaving goes over everything else.
 const FIGURES = ["mira", "aldric", "gone"];
@@ -40,7 +40,7 @@ export function patches(s, room = s.room) {
   const states = STATES[room] || {};
   const seen = visibleItems(s, room);
   const on = Object.keys(all).filter((id) =>
-    states[id] ? states[id](s.flags) : seen.includes(id),
+    states[id] ? states[id](s.flags) : seen.includes(id) && !s.flags.gathered, // the guests stand in front of the rest
   );
   // Changes to the place itself sit beneath the things lying in it.
   return on
