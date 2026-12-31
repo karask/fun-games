@@ -9,7 +9,11 @@ import { fitView, clampAxis } from './viewport.mjs';
 import { TouchControls } from './touch.mjs';
 import { Stage, drawBadge } from './art/stage.mjs';
 import { drawSlime, SLIME_COLORS } from './art/slime.mjs';
+import { drawHearts } from './art/bosses.mjs';
 import { MovingPlatform, CrumbleTiles } from './moving-parts.mjs';
+import { Gadgets } from './gadgets.mjs';
+import { Creature } from './creatures.mjs';
+import { Boss } from './bosses.mjs';
 
 // ═══════════════════════════════════════════════════════════════
 // CONSTANTS
@@ -36,6 +40,10 @@ const SLIME_H = 38;
 const SLIME_SHRINK_W = 48;
 const SLIME_SHRINK_H = 22;
 const SLIME_NARROW_W = 24;
+const SLAM_SPEED = 13;
+const CREATURE_MARGIN = 5;
+const CREATURE_COLORS = { beetle: '#8fe05a', crab: '#7fdcff', moth: '#ffd49a', spider: '#c9a0ff', wisp: '#d79bff', spitter: '#c4f34f' };
+const BOSS_COLORS = { thornback: '#8fe05a', duchess: '#ffb27a', boiler: '#a6f23c', shellking: '#8fe6ff', shadow: '#8a4bd6' };
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
 // ═══════════════════════════════════════════════════════════════
@@ -65,7 +73,11 @@ let playerCount = 1;
 let currentLevelIndex = -1;
 let unlockedLevel = 1;
 // Storage can be blocked, e.g. in a private window; play on without it.
-try { unlockedLevel = parseInt(localStorage.getItem('slimetales_unlocked')) || 1; } catch { /* not saved */ }
+try {
+    // Older saves counted 20 levels, before each world gained a boss.
+    const old = parseInt(localStorage.getItem('slimetales_unlocked')) || 1;
+    unlockedLevel = parseInt(localStorage.getItem('slimetales_progress')) || old + Math.floor((old - 1) / 4);
+} catch { /* not saved */ }
 unlockedLevel = Math.max(1, Math.min(unlockedLevel, levels.length || 1));
 let players = [];
 let camera = { x: 0, y: 0 };
@@ -80,6 +92,9 @@ let shakeX = 0, shakeY = 0;
 let retryTimer = 0;
 let movers = [];
 let crumbles = new CrumbleTiles();
+let gadgets = new Gadgets();
+let creatures = [];
+let boss = null;
 let checkpoint = -1; // index into levelData.revivalFlags, or -1 for the start
 let levelTime = 0;
 let deaths = 0;
@@ -99,7 +114,7 @@ function clearInput() {
     for (const player of players) {
         player.jumpHeld = false;
         player.jumpBuffer = 0;
-        player.jumpPressed = false;
+        player.jumpPressed = player.downPressed = false;
     }
     physicsClock.reset();
 }
@@ -116,6 +131,7 @@ function pressKey(code) {
     if (!keys[code]) {
         for (const player of players) {
             if (code === player.controls.up) player.jumpPressed = true;
+            if (code === player.controls.down) player.downPressed = true;
         }
     }
     keys[code] = true;
@@ -212,7 +228,7 @@ function getTile(col, row) {
 
 function isSolid(col, row) {
     const tile = getTile(col, row);
-    return tile === TILE.SOLID || tile === TILE.BOUNCE;
+    return tile === TILE.SOLID || tile === TILE.BOUNCE || (tile >= TILE.CRACKED && gadgets.solid(col, row, tile));
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -242,6 +258,11 @@ class Slime {
         this.gripping = false;
         this.bouncing = false; // letting go of jump must not cut a mushroom's launch short
         this.ride = null;      // the moving platform underfoot
+        this.hanging = false;  // clinging to a sticky ceiling
+        this.slamming = false;
+        this.downPressed = false;
+        this.downHeld = false;
+        this.downTap = 0;      // time left for the second tap of a slam
         this.body = new SlimeBody(this.width, this.height);
 
         // Face animation
@@ -320,7 +341,25 @@ class Slime {
             spawnLandParticles(this.centerX, this.bottom, this.colorBase);
         }
 
+        // Two quick taps of down in the air slam the slime into the ground.
+        const tapped = this.downPressed || (wantDown && !this.downHeld);
+        this.downPressed = false;
+        this.downHeld = Boolean(wantDown);
+        this.downTap = Math.max(0, this.downTap - 1);
+        if (this.grounded) { this.slamming = false; this.downTap = 0; }
+        else if (tapped && this.downTap) {
+            this.slamming = true;
+            this.downTap = 0;
+            this.vy = Math.max(this.vy, SLAM_SPEED);
+            this.bouncing = false;
+        } else if (tapped) this.downTap = 18;
+
         this.reshape(Boolean(wantDown));
+    }
+
+    stickyAbove() {
+        const row = Math.floor((this.y - 2) / TILE_SIZE);
+        return getTile(Math.floor(this.centerX / TILE_SIZE), row) === TILE.STICKY;
     }
 
     shapeFits(width, height) {
@@ -383,6 +422,15 @@ class Slime {
     applyPhysics() {
         this.vy += GRAVITY;
         if (this.vy > MAX_FALL_SPEED) this.vy = MAX_FALL_SPEED;
+        const wind = !this.slamming && gadgets.windAt(this.centerX, this.centerY);
+        // Rising air lifts gently, and cushions a fall quickly.
+        if (wind && this.vy > -5) this.vy = Math.max(-5, this.vy - (this.vy > 0 ? 1.5 : 1));
+        // Holding up keeps hold of a sticky ceiling.
+        if (this.hanging) {
+            this.hanging = Boolean(keys[this.controls.up]) && this.stickyAbove();
+            this.vy = this.hanging ? -1 : 0;
+        }
+        if (this.slamming) { this.vy = Math.max(this.vy, SLAM_SPEED); this.vx *= 0.6; }
 
         const wantLeft = keys[this.controls.left];
         const wantRight = keys[this.controls.right];
@@ -407,6 +455,7 @@ class Slime {
             }
         }
 
+        if (this.hanging) this.vx = Math.max(-3, Math.min(3, this.vx));
         if (this.vx > MAX_H_SPEED) this.vx = MAX_H_SPEED;
         if (this.vx < -MAX_H_SPEED) this.vx = -MAX_H_SPEED;
         if (Math.abs(this.vx) < 0.08) this.vx = 0;
@@ -482,8 +531,9 @@ class Slime {
             for (let c = c1; c <= c2; c++) {
                 const tile = getTile(c, r);
 
-                if (tile === TILE.SOLID || tile === TILE.BOUNCE) {
+                if (isSolid(c, r)) {
                     if (this.vy > 0) {
+                        if (this.slamming && this.slamInto(r, c1, c2)) return;
                         // Landing: squash effect
                         if (this.vy > 3) {
                             this.body.impact(this.vy);
@@ -496,6 +546,7 @@ class Slime {
                         this.body.impact(this.vy * 0.5);
                         this.y = (r + 1) * TILE_SIZE;
                         this.vy = 0;
+                        if (keys[this.controls.up] && !this.shrunk && this.stickyAbove()) { this.hanging = true; this.bouncing = false; }
                     }
                 } else if (tile === TILE.PLATFORM || (tile === TILE.CRUMBLE && !crumbles.isGone(c, r))) {
                     if (this.vy > 0) {
@@ -512,6 +563,34 @@ class Slime {
                 }
             }
         }
+    }
+
+    // The end of a slam: breaks cracked rock, or shakes the ground. Returns
+    // true if the way down is now open and the slam carries on.
+    slamInto(row, c1, c2) {
+        let broke = false;
+        for (let c = c1; c <= c2; c++) {
+            if (getTile(c, row) !== TILE.CRACKED || !isSolid(c, row)) continue;
+            gadgets.break(c, row);
+            spawnRubble(c * TILE_SIZE + 16, row * TILE_SIZE + 16);
+            broke = true;
+        }
+        screenShake = Math.max(screenShake, 9);
+        for (let c = c1; c <= c2; c++) if (isSolid(c, row)) broke = false;
+        if (broke) return true;
+        const floor = row * TILE_SIZE;
+        for (const creature of creatures) if (creature.shaken(this.centerX, floor)) squash(creature);
+        for (let i = 0; i < 8; i++) spawnLandParticles(this.centerX + (i - 3.5) * 14, floor, '#ffe9c4');
+        return false;
+    }
+
+    // Thrown up again after landing on a creature; hold jump to go higher.
+    boing() {
+        this.vy = keys[this.controls.up] ? JUMP_FORCE : -7.5;
+        this.bouncing = true;
+        this.slamming = this.grounded = false;
+        this.coyoteTime = this.jumpBuffer = 0;
+        this.body.impact(12);
     }
 
     // A slime half on a mushroom and half on rock follows its middle.
@@ -549,6 +628,13 @@ class Slime {
                 }
             }
         }
+        for (const other of boss ? [boss, ...creatures] : creatures) {
+            const result = other.meet(this, CREATURE_MARGIN);
+            if (result === 'pop') { this.pop(); return; }
+            if (!result) continue;
+            if (result === 'squash' && other !== boss) squash(other);
+            this.boing();
+        }
     }
 
     // ── Death ────────────────────────────────────────────────
@@ -574,7 +660,10 @@ class Slime {
         this.jumpHeld = Boolean(keys[this.controls.up]);
         this.jumpPressed = false;
         this.jumpBuffer = this.coyoteTime = this.wallJumpTime = this.wallSide = 0;
-        this.gripping = this.bouncing = false;
+        this.gripping = this.bouncing = this.hanging = this.slamming = false;
+        this.downHeld = Boolean(keys[this.controls.down]);
+        this.downPressed = false;
+        this.downTap = 0;
         this.ride = null;
         this.body = new SlimeBody(this.width, this.height);
         spawnReviveParticles(this.centerX, this.centerY);
@@ -584,7 +673,7 @@ class Slime {
 
     animate() {
         this.body.step({ width: this.width, height: this.height, vx: this.vx, vy: this.vy,
-            grounded: this.grounded, wall: this.gripping ? this.wallSide : 0, time: frameCount,
+            grounded: this.grounded || this.hanging, wall: this.gripping ? this.wallSide : 0, time: frameCount,
             reducedMotion: reducedMotion.matches }, point => this.projectBodyPoint(point));
         // Blinking
         this.blinkTimer--;
@@ -607,9 +696,10 @@ class Slime {
     projectBodyPoint(point) {
         // Trace from inside the clear collider to each outline point. Contact
         // flattens only that part of the skin, including under a low ceiling.
-        const originY = -this.height / 2;
+        // Hanging, the same shape rests on the ceiling, upside down.
+        const originY = -this.height / 2, base = this.hanging ? this.y : this.bottom, way = this.hanging ? -1 : 1;
         const count = Math.max(1, Math.ceil(Math.hypot(point.x, point.y - originY) / 2));
-        const blocked = p => isSolid(Math.floor((this.centerX + p.x) / TILE_SIZE), Math.floor((this.bottom + p.y) / TILE_SIZE));
+        const blocked = p => isSolid(Math.floor((this.centerX + p.x) / TILE_SIZE), Math.floor((base + p.y * way) / TILE_SIZE));
         let previous = { x: 0, y: originY };
         for (let i = 1; i <= count; i++) {
             const t = i / count;
@@ -635,12 +725,16 @@ class Slime {
     draw() {
         if (!this.alive) return;
 
-        const beside = side => isSolid(Math.floor((this.centerX + side * (this.width / 2 + 5)) / TILE_SIZE), Math.floor((this.bottom - 4) / TILE_SIZE));
-        const under = side => isSolid(Math.floor((this.centerX + side * (this.width / 2 + 3)) / TILE_SIZE), Math.floor((this.bottom + 4) / TILE_SIZE));
+        const base = this.hanging ? this.y : this.bottom, way = this.hanging ? -1 : 1;
+        const beside = side => isSolid(Math.floor((this.centerX + side * (this.width / 2 + 5)) / TILE_SIZE), Math.floor((base - 4 * way) / TILE_SIZE));
+        const under = side => isSolid(Math.floor((this.centerX + side * (this.width / 2 + 3)) / TILE_SIZE), Math.floor((base + 4 * way) / TILE_SIZE));
         ctx.save();
-        ctx.translate(this.centerX - camera.x, this.bottom - camera.y);
+        ctx.translate(this.centerX - camera.x, base - camera.y);
+        // A slime that left a piece behind is smaller until it comes back.
+        const size = gadgets.pieces[this.playerNum - 1] ? 0.8 : 1;
+        ctx.scale(size, size * way);
         drawSlime(ctx, this.body, SLIME_COLORS[this.playerNum - 1], {
-            time: frameCount, facing: this.facing, vy: this.vy, grounded: this.grounded, blink: this.isBlinking,
+            time: frameCount, facing: this.facing, vy: this.hanging ? 0 : this.vy, grounded: this.grounded || this.hanging, blink: this.isBlinking,
             gripping: this.gripping ? this.wallSide : 0, mood: this.mood(),
             wallLeft: beside(-1) || !under(-1), wallRight: beside(1) || !under(1)
         });
@@ -649,7 +743,7 @@ class Slime {
 
     // What the face should show.
     mood() {
-        if (this.gripping) return 'effort';
+        if (this.gripping || this.slamming) return 'effort';
         if (this.vy > 5) {
             const col = Math.floor(this.centerX / TILE_SIZE), row = Math.floor(this.bottom / TILE_SIZE);
             for (let r = row; r < row + 5; r++) {
@@ -686,6 +780,13 @@ function spawnDeathParticles(x, y, color) {
             0.01 + Math.random() * 0.015,
             0.18
         );
+    }
+}
+
+function spawnRubble(x, y, color = '#9a93b8') {
+    for (let i = 0; i < 9; i++) {
+        addParticle(x + (Math.random() - 0.5) * 24, y + (Math.random() - 0.5) * 20,
+            (Math.random() - 0.5) * 6, -1 - Math.random() * 4, 2.5 + Math.random() * 4, color, 1, 0.02, 0.28);
     }
 }
 
@@ -847,7 +948,7 @@ function drawHUD() {
     ctx.fillStyle = 'rgba(255,255,255,0.88)';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
-    ctx.fillText(`Level ${levelData.id}: ${levelData.name}`, 12, 10);
+    ctx.fillText(boss ? levelData.name : `Level ${levelData.id}: ${levelData.name}`, 12, 10);
 
     if (deaths > 0) {
         ctx.font = '13px Fredoka, system-ui, sans-serif';
@@ -862,6 +963,8 @@ function drawHUD() {
         ctx.fillText(toast.text, CANVAS_W / uiScale / 2, 62);
         ctx.globalAlpha = 1;
     }
+
+    if (boss) drawHearts(ctx, CANVAS_W / uiScale / 2, 24, boss);
 
     // Player indicators
     // Leave the corner free for the pause button.
@@ -888,6 +991,8 @@ function drawHUD() {
 // ═══════════════════════════════════════════════════════════════
 
 function cameraTarget(centerX, centerY) {
+    // A boss room stays still so that everything in it can be seen.
+    if (boss) centerX = (levelData.arena.left + levelData.arena.right) / 2;
     return {
         x: clampAxis(centerX - CANVAS_W / 2, levelData.width * TILE_SIZE, CANVAS_W),
         y: clampAxis(centerY - CANVAS_H / 2, levelData.height * TILE_SIZE, CANVAS_H, true)
@@ -918,8 +1023,35 @@ function updateCamera() {
 // GAME LOGIC
 // ═══════════════════════════════════════════════════════════════
 
+function squash(creature) {
+    creature.dead = true;
+    spawnReviveParticles(creature.x, creature.y - creature.h / 2, CREATURE_COLORS[creature.kind]);
+}
+
+// Turn what a boss just did into shaking and splashes.
+function showBossEvents() {
+    for (const { type, x, y } of boss.events) {
+        if (type === 'slam') { screenShake = Math.max(screenShake, 12); spawnRubble(x, y); spawnRubble(x, y); }
+        else if (type === 'splash' || type === 'thud') spawnLandParticles(x, y, BOSS_COLORS[boss.kind]);
+        else if (type === 'throw') spawnRubble(x, y, BOSS_COLORS[boss.kind]);
+        else if (type === 'hurt') {
+            screenShake = Math.max(screenShake, 8);
+            spawnReviveParticles(x, y, '#ffffff');
+            // Hurting a boss brings back a popped partner.
+            const { col, row } = levelData.spawnP1;
+            for (const p of players) if (!p.alive) p.respawn(col * TILE_SIZE, row * TILE_SIZE - SLIME_H);
+        }
+        else if (type === 'beaten') { screenShake = 22; for (let i = 0; i < 4; i++) spawnDeathParticles(x, y, BOSS_COLORS[boss.kind]); }
+    }
+    boss.events.length = 0;
+}
+
 function checkWinCondition() {
     if (!levelData) return;
+    if (boss) {
+        if (boss.s.over > 110) levelComplete();
+        return;
+    }
     const flagX = levelData.endFlag.col * TILE_SIZE;
     const flagY = levelData.endFlag.row * TILE_SIZE;
 
@@ -961,9 +1093,17 @@ function checkRetry() {
     placePlayers();
 }
 
+// Put back everything that a retry should find again.
+function resetActors() {
+    crumbles.reset();
+    gadgets.recall();
+    for (const creature of creatures) creature.dead = false;
+    boss?.reset();
+}
+
 function placePlayers() {
     const flag = levelData.revivalFlags[checkpoint];
-    crumbles.reset();
+    resetActors();
     players.forEach((player, i) => {
         const spot = flag || (i === 0 ? levelData.spawnP1 : levelData.spawnP2);
         player.respawn(spot.col * TILE_SIZE - 2, spot.row * TILE_SIZE - SLIME_H);
@@ -976,9 +1116,20 @@ function levelComplete() {
     const nextLevel = Math.min(currentLevelIndex + 2, levels.length);
     if (nextLevel > unlockedLevel) {
         unlockedLevel = nextLevel;
-        try { localStorage.setItem('slimetales_unlocked', String(unlockedLevel)); } catch { /* not saved */ }
+        try { localStorage.setItem('slimetales_progress', String(unlockedLevel)); } catch { /* not saved */ }
     }
     setState('LEVEL_COMPLETE');
+}
+
+function moveActors() {
+    for (const { player, what, plate } of gadgets.step(players)) {
+        const { col, row, w } = gadgets.plates[plate];
+        const x = (col + w / 2) * TILE_SIZE, y = row * TILE_SIZE - 8;
+        spawnReviveParticles(x, y, players[player].colorBase);
+        if (what === 'back') spawnReviveParticles(players[player].centerX, players[player].centerY, players[player].colorBase);
+    }
+    for (const creature of creatures) creature.place(levelTime);
+    boss?.step(players);
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -1003,7 +1154,9 @@ function update() {
     if (toast.time > 0) toast.time--;
     for (const m of movers) m.step(levelTime);
     crumbles.step();
+    moveActors();
     for (const p of players) p.update();
+    if (boss) showBossEvents();
 
     // Particles
     updateParticles();
@@ -1024,7 +1177,7 @@ function render() {
     ctx.translate(Math.round(shakeX), Math.round(shakeY));
 
     stage.drawScenery(ctx, camera, frameCount);
-    stage.drawWorld(ctx, camera, frameCount, { movers, crumbles, checkpoint, flags: levelData.revivalFlags });
+    stage.drawWorld(ctx, camera, frameCount, { movers, crumbles, checkpoint, gadgets, creatures, boss, flags: levelData.revivalFlags });
     drawParticles();
     for (const p of players) p.draw();
     stage.drawVignette(ctx);
@@ -1121,9 +1274,9 @@ function buildLevelSelect() {
             if (level.world !== w) return;
             const open = i < unlockedLevel;
             const btn = document.createElement('button');
-            btn.className = `level-btn ${open ? 'unlocked' : 'locked'}`;
-            btn.textContent = open ? i + 1 : '🔒';
-            btn.setAttribute('aria-label', `Level ${i + 1}: ${open ? level.name : 'locked'}`);
+            btn.className = `level-btn ${open ? 'unlocked' : 'locked'}${level.boss ? ' boss' : ''}`;
+            btn.textContent = !open ? '🔒' : level.boss ? 'Boss' : level.id;
+            btn.setAttribute('aria-label', `${level.boss ? 'Boss' : `Level ${level.id}`}: ${open ? level.name : 'locked'}`);
             btn.disabled = !open;
             if (open) btn.onclick = () => window.selectLevel(i);
             if (i === unlockedLevel - 1) btn.classList.add('latest');
@@ -1148,6 +1301,9 @@ function startLevel(index) {
     toast = { text: '', time: 0 };
     movers = (levelData.movers || []).map(m => new MovingPlatform(m, TILE_SIZE));
     crumbles.reset();
+    gadgets = new Gadgets(levelData);
+    creatures = (levelData.creatures || []).map(spec => new Creature(spec));
+    boss = levelData.boss ? new Boss(levelData.boss, levelData.arena) : null;
     stage.show(levelData.world, levelData);
 
     // Create players
@@ -1241,7 +1397,7 @@ function resize() {
     const width = canvas.clientWidth || 800, height = canvas.clientHeight || 560;
     // Very large screens get at most about four million pixels.
     const ratio = Math.min(sharpness, window.devicePixelRatio || 1, Math.sqrt(4e6 / (width * height)));
-    const view = fitView(width, height, playerCount);
+    const view = fitView(width, height, playerCount, Boolean(boss));
     canvas.width = Math.round(width * ratio);
     canvas.height = Math.round(height * ratio);
     ctx.setTransform(view.scale * ratio, 0, 0, view.scale * ratio, 0, 0);

@@ -9,7 +9,7 @@ export class LevelBuilder {
         this.y = floor;
         this.s = 0;
         this.columns = [];
-        this.level = { hints: [], revivalFlags: [], movers: [], marks: [] };
+        this.level = { hints: [], revivalFlags: [], movers: [], marks: [], creatures: [], plates: [], gates: [], winds: [] };
         this.level.spawnP1 = { col: 3, row: floor };
         this.level.spawnP2 = { col: 5, row: floor };
     }
@@ -72,6 +72,28 @@ export class LevelBuilder {
         this.level.movers.push({ col: this.s + dx, row: this.y - up, w, dx: mx, dy: -my, period, phase });
         return this;
     }
+    // Cracked rock, broken by a slam. `up` is its top, as for box().
+    cracked(dx, up, width, height = 1) {
+        for (let i = 0; i < height; i++) this.put(dx, up - i, TILE.CRACKED, width);
+        return this;
+    }
+    // Sticky moss under rock: hold up to cling to it.
+    sticky(dx, up, n) { return this.put(dx, up, TILE.STICKY, n); }
+    // A plate opens every gate with the same id while something is on it.
+    plate(dx, up = 0, id = 1, w = 2) { this.level.plates.push({ col: this.s + dx, row: this.y - up, w, id }); return this; }
+    // `up` is the height of the gate's top, `h` how tall it is.
+    gate(dx, up, h, id = 1) {
+        for (let i = 0; i < h; i++) this.put(dx, up - i, TILE.GATE);
+        this.level.gates.push({ col: this.s + dx, row: this.y - up, h, id });
+        return this;
+    }
+    // Rising air, `h` tiles tall from `up`.
+    wind(dx, up, w, h) { this.level.winds.push({ col: this.s + dx, row: this.y - up - h, w, h }); return this; }
+    creature(kind, dx, up, more = {}) {
+        const { dy = 0, ...rest } = more;
+        this.level.creatures.push({ kind, col: this.s + dx, row: this.y - up, dy: -dy, ...rest });
+        return this;
+    }
     spawn(dx, up = 0) {
         this.level.spawnP1 = { col: this.s + dx, row: this.y - up };
         this.level.spawnP2 = { col: this.s + dx + 2, row: this.y - up };
@@ -80,8 +102,9 @@ export class LevelBuilder {
     flag(dx, up = 0) { this.level.revivalFlags.push({ col: this.s + dx, row: this.y - up }); return this; }
     // A resting place on the intended route. Players never see it; the level
     // tests use it to follow the way through.
-    mark(dx, up = 0) {
-        this.level.marks.push({ col: this.s + dx, row: this.y - up, flag: this.level.revivalFlags.length });
+    // With `piece`, a part of the slime must be left on a plate by then.
+    mark(dx, up = 0, piece = false) {
+        this.level.marks.push({ col: this.s + dx, row: this.y - up, flag: this.level.revivalFlags.length, piece });
         return this;
     }
     end(dx, up = 0) { this.level.endFlag = { col: this.s + dx, row: this.y - up }; return this; }

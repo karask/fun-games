@@ -27,6 +27,10 @@ away. With two players, touching any flag also brings back a popped partner.
   phone sideways for the widest view.
 - Press Escape or P, or tap the pause button, to pause, restart or leave a level.
   R restarts at once, and F fills the screen. Switching window also pauses.
+- Tap down twice in the air to slam. A slam breaks cracked rock and shelled
+  creatures. Hold up under pink sticky moss to cling to it. Squeeze on a plate to
+  leave a piece of yourself there, which holds its gate open for ten seconds.
+- Land on creatures to squash them. Touching them any other way pops the slime.
 - Menus work with the arrow keys, Enter and Escape as well as the mouse.
 
 ## How it works
@@ -54,6 +58,11 @@ the springs provide softness. Both players share the same physics.
 `moving-parts.mjs` holds the moving platforms and the crystal that breaks and
 grows back. Mushrooms are ordinary tiles handled by the controller.
 
+`gadgets.mjs` holds cracked rock, plates, gates and rising air. `creatures.mjs`
+has the six creatures; where each is depends only on level time. `bosses.mjs` has
+the five bosses. Nothing in a fight is random, and a boss keeps its whole state
+as plain data, so tests can replay it.
+
 ## Graphics
 
 Everything in play is drawn by code in `art/`; there are no image files to load.
@@ -63,6 +72,7 @@ Everything in play is drawn by code in `art/`; there are no image files to load.
 - `terrain.mjs`: rock, brick and steel, painted in pieces as the camera reaches them.
 - `props.mjs`: thorns, goo, mushrooms, crystal, platforms and flags.
 - `slime.mjs`: the slimes and their moods.
+- `creatures.mjs` and `bosses.mjs`: everything that lives in the levels.
 - `stage.mjs`: puts it all together for `game.js`. `kit.mjs` has the shared brushes.
 
 Background art stays hazy and dull so that it is never mistaken for a platform or
@@ -71,7 +81,7 @@ a hazard. If a device cannot keep up, the game lowers its drawing resolution.
 ## Verification
 
 ```sh
-for t in physics moving-parts squeeze-works viewport levels; do
+for t in physics moving-parts squeeze-works powers viewport levels; do
   node games/slimetales/tests/$t.test.mjs
 done
 node games/slimetales/tests/touch.browser.mjs   # needs Playwright with Chromium
@@ -79,6 +89,7 @@ node games/slimetales/tests/touch.browser.mjs   # needs Playwright with Chromium
 
 The tests run the shipped controller. They cover movement, squeezing, gripping,
 bouncing, moving platforms, crystal, checkpoints and screen fitting. The level
-test finishes all 20 levels with an automatic player and takes about 30 seconds.
+test finishes all 20 levels and beats all five bosses with an automatic player. It
+takes about 40 seconds.
 The browser test uses emulated touch at phone sizes, and a keyboard
 at computer sizes, on the game's own page and inside the hub.

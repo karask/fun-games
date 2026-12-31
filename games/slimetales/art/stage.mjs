@@ -2,7 +2,11 @@ import { ellipse, makeCanvas, vertical } from './kit.mjs';
 import { themes } from './themes.mjs';
 import { Scenery } from './scenery.mjs';
 import { Terrain } from './terrain.mjs';
-import { drawBouncer, drawBrittle, drawFall, drawFlag, drawLift, drawPool, drawTrack } from './props.mjs';
+import { drawBouncer, drawBrittle, drawCracked, drawFall, drawFlag, drawGate, drawLift, drawPiece, drawPlate, drawPool, drawSticky, drawTrack, drawWind } from './props.mjs';
+import { drawCreature } from './creatures.mjs';
+import { drawBoss } from './bosses.mjs';
+import { SLIME_COLORS } from './slime.mjs';
+import { PIECE_TIME } from '../gadgets.mjs';
 import { TILE } from '../tiles.js';
 
 const T = 32;
@@ -39,9 +43,9 @@ export class Stage {
         this.scenery.draw(ctx, camera, width, height, climb, time);
     }
 
-    drawWorld(ctx, camera, time, { movers, crumbles, flags, checkpoint }) {
+    drawWorld(ctx, camera, time, { movers, crumbles, flags, checkpoint, gadgets, creatures, boss }) {
         const { width, height, scale } = this.view, { theme, shapes, level } = this;
-        this.terrain ||= new Terrain(level.map, theme, scale);
+        this.terrain ||= new Terrain(plainMap(level.map), theme, scale);
         const seen = (x, y, w, h) => x + w > -40 && x < width + 40 && y + h > -40 && y < height + 40;
 
         for (const { col, row, n } of shapes.pools) {
@@ -53,6 +57,10 @@ export class Stage {
         for (const { col, row, n } of shapes.falls) {
             const x = col * T - camera.x, bottom = (row + 1) * T - camera.y;
             if (seen(x, 0, n * T, 1) && bottom > -70) drawFall(ctx, x, Math.min(-10, -camera.y), n * T, bottom, col * T, time);
+        }
+        for (const w of gadgets.winds) {
+            const x = w.col * T - camera.x, y = w.row * T - camera.y;
+            if (seen(x, y, w.w * T, w.h * T)) drawWind(ctx, x, y, w.w * T, w.h * T, time, theme);
         }
         for (const m of movers) {
             const x = m.baseX + m.width / 2 - camera.x, y = m.baseY + 10 - camera.y;
@@ -77,8 +85,41 @@ export class Stage {
             const x = flag.col * T + 12 - camera.x, y = flag.row * T - camera.y;
             if (seen(x, y - 70, 50, 70)) drawFlag(ctx, x, y, i <= checkpoint ? 'saved' : 'waiting', time, theme);
         });
+        this.drawGadgets(ctx, camera, time, gadgets, seen);
+        for (const creature of creatures) {
+            creature.thread = creature.kind === 'spider' ? creature.y - creature.homeY - Math.min(0, creature.rangeY) + 14 : 0;
+            if (seen(creature.x - camera.x - 300, creature.y - camera.y - 40, 600, 40)) drawCreature(ctx, creature, camera, time, theme);
+        }
+        if (boss) drawBoss(ctx, boss, camera, time);
         const home = level.endFlag;
-        drawFlag(ctx, home.col * T + 12 - camera.x, home.row * T - camera.y, 'home', time, theme);
+        if (home) drawFlag(ctx, home.col * T + 12 - camera.x, home.row * T - camera.y, 'home', time, theme);
+    }
+
+    drawGadgets(ctx, camera, time, gadgets, seen) {
+        const { theme, shapes } = this;
+        for (const { col, row, n } of shapes.sticky) {
+            const x = col * T - camera.x, y = (row + 1) * T - camera.y;
+            if (seen(x, y, n * T, 12)) drawSticky(ctx, x, y, n * T, time);
+        }
+        for (const { col, row } of shapes.cracked) {
+            const x = col * T - camera.x, y = row * T - camera.y;
+            if (seen(x, y, T, T) && !gadgets.broken.has(`${col},${row}`)) drawCracked(ctx, x, y, col, row, theme);
+        }
+        for (const gate of gadgets.gates) {
+            // The gate slides rather than vanishing.
+            gate.drawn = (gate.drawn ?? 0) + ((gate.open ? 0.93 : 0) - (gate.drawn ?? 0)) * 0.2;
+            const x = gate.col * T - camera.x, y = gate.row * T - camera.y;
+            if (seen(x, y, T, gate.h * T)) drawGate(ctx, x, y, gate.h * T, gate.drawn, theme);
+        }
+        for (const plate of gadgets.plates) {
+            const x = plate.col * T - camera.x, y = plate.row * T - camera.y;
+            if (seen(x, y - 10, plate.w * T, 12)) drawPlate(ctx, x, y, plate.w * T, plate, theme, time);
+        }
+        gadgets.pieces.forEach((piece, i) => {
+            if (!piece) return;
+            const plate = gadgets.plates[piece.plate];
+            drawPiece(ctx, (plate.col + plate.w / 2) * T - camera.x, plate.row * T - 4 - camera.y, SLIME_COLORS[i], piece.left / PIECE_TIME, time);
+        });
     }
 
     bounced(col, row, time) {
@@ -100,9 +141,14 @@ export class Stage {
     }
 }
 
+// The painted rock leaves out anything that can move or break.
+function plainMap(map) {
+    return map.map(row => row.map(tile => tile === TILE.STICKY ? TILE.SOLID : tile === TILE.CRACKED || tile === TILE.GATE ? TILE.AIR : tile));
+}
+
 // Group tiles into the shapes that are drawn as one.
 function findShapes(map) {
-    const shapes = { pools: [], falls: [], bouncers: [], brittle: [] }, width = map[0].length;
+    const shapes = { pools: [], falls: [], bouncers: [], brittle: [], sticky: [], cracked: [] }, width = map[0].length;
     const fallEnd = col => {
         if (map[0][col] !== TILE.TOXIC) return -1;
         let row = 0;
@@ -127,7 +173,11 @@ function findShapes(map) {
     map.forEach((tiles, row) => {
         runs(row, col => tiles[col] === TILE.TOXIC && row > fallEnd(col), shapes.pools);
         runs(row, col => tiles[col] === TILE.BOUNCE, shapes.bouncers);
-        tiles.forEach((tile, col) => { if (tile === TILE.CRUMBLE) shapes.brittle.push({ col, row }); });
+        runs(row, col => tiles[col] === TILE.STICKY, shapes.sticky);
+        tiles.forEach((tile, col) => {
+            if (tile === TILE.CRUMBLE) shapes.brittle.push({ col, row });
+            if (tile === TILE.CRACKED) shapes.cracked.push({ col, row });
+        });
     });
     return shapes;
 }

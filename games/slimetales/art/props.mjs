@@ -199,3 +199,78 @@ export function drawFlag(ctx, x, y, kind, time, theme) {
     for (let d = 4; d < long; d += 9) { ctx.fillStyle = `rgba(0,0,0,${0.1 + Math.sin(time * 0.09 - d * 0.17) * 0.08})`; ctx.fillRect(x + 4 + d, top - 6, 4, deep + 14); }
     ctx.restore();
 }
+
+// ── Things to work ───────────────────────────────────────────
+
+export function drawPlate(ctx, x, y, width, plate, theme, time) {
+    const dip = plate.down ? 3 : 0, light = plate.down ? '#9dff7a' : '#ff9a4a';
+    glow(ctx, x + width / 2, y - 3, width * 0.7, light, 0.55 + Math.sin(time * 0.08) * 0.15);
+    softPoly(ctx, [[x - 4, y + 1], [x + 3, y - 4], [x + width - 3, y - 4], [x + width + 4, y + 1]], 2);
+    ctx.fillStyle = vertical(ctx, y - 4, y + 1, lighten(theme.stone, 0.35), darken(theme.stone, 0.3)); ctx.fill();
+    softPoly(ctx, [[x + 5, y - 8 + dip], [x + width - 5, y - 8 + dip], [x + width - 4, y - 3], [x + 4, y - 3]], 3);
+    ctx.fillStyle = vertical(ctx, y - 8 + dip, y - 3, lighten(light, 0.55), light, darken(light, 0.35)); ctx.fill();
+}
+
+export function drawGate(ctx, x, y, tall, open, theme) {
+    const cut = tall * open;
+    ctx.save();
+    ctx.beginPath(); ctx.rect(x - 6, y, T + 12, tall); ctx.clip();
+    ctx.translate(0, -cut);
+    for (const dx of [4, 13, 22]) {
+        const bar = ctx.createLinearGradient(x + dx, 0, x + dx + 6, 0);
+        bar.addColorStop(0, '#f1dca0'); bar.addColorStop(0.4, '#b98a3c'); bar.addColorStop(1, '#4d3213');
+        ctx.fillStyle = bar; ctx.fillRect(x + dx, y, 6, tall - 8);
+        poly(ctx, [[x + dx - 1, y + tall - 9], [x + dx + 7, y + tall - 9], [x + dx + 3, y + tall]]); ctx.fill();
+    }
+    for (let d = 14; d < tall - 10; d += 34) {
+        ctx.fillStyle = vertical(ctx, y + d, y + d + 8, '#ffe9b0', '#a87830', '#4d3213'); ctx.fillRect(x + 1, y + d, T - 2, 8);
+        ctx.fillStyle = '#5b3b14'; for (const dx of [7, 16, 25]) { ellipse(ctx, x + dx, y + d + 4, 1.8, 1.8); ctx.fill(); }
+    }
+    ctx.restore();
+    ctx.fillStyle = vertical(ctx, y - 3, y + 7, lighten(theme.stone, 0.3), darken(theme.stone, 0.4)); ctx.fillRect(x - 5, y - 3, T + 10, 9);
+}
+
+export function drawCracked(ctx, x, y, col, row, theme) {
+    const n = noise(col, row, 4);
+    softPoly(ctx, [[x + 0.5, y + 0.5], [x + T - 0.5, y + 0.5], [x + T - 0.5, y + T - 0.5], [x + 0.5, y + T - 0.5]], 4);
+    ctx.fillStyle = vertical(ctx, y, y + T, lighten(theme.stone, 0.42), lighten(theme.stone, 0.16), darken(theme.stone, 0.15)); ctx.fill();
+    ctx.strokeStyle = lighten(theme.rim, 0.3); ctx.lineWidth = 1.3; ctx.stroke();
+    ctx.strokeStyle = theme.crack; ctx.lineWidth = 2.4; ctx.lineJoin = 'round';
+    ctx.beginPath(); ctx.moveTo(x + 10 + n * 8, y + 1); ctx.lineTo(x + 14, y + 11); ctx.lineTo(x + 7, y + 19); ctx.lineTo(x + 13, y + 31);
+    ctx.moveTo(x + 14, y + 11); ctx.lineTo(x + 24, y + 15); ctx.lineTo(x + 31, y + 10 + n * 6); ctx.moveTo(x + 24, y + 15); ctx.lineTo(x + 21, y + 25); ctx.lineTo(x + 26, y + 31); ctx.moveTo(x + 7, y + 19); ctx.lineTo(x + 1, y + 17); ctx.stroke();
+}
+
+// Glistening moss under a ceiling, to cling to.
+export function drawSticky(ctx, x, y, width, time) {
+    glow(ctx, x + width / 2, y + 4, Math.min(width * 0.6, 90), '#ff7ae0', 0.35);
+    const drip = d => 7 + Math.sin(d * 0.21) * 3 + Math.sin(d * 0.47 + 1) * 2.5 + Math.sin(time * 0.05 + d * 0.1) * 1.2;
+    ctx.beginPath(); ctx.moveTo(x, y - 5); ctx.lineTo(x + width, y - 5);
+    for (let d = width; d >= 0; d -= 4) ctx.lineTo(x + d, y + drip(d));
+    ctx.closePath(); ctx.fillStyle = vertical(ctx, y - 5, y + 12, '#8a2a86', '#ff6ad2', '#ffb6f0'); ctx.fill();
+    ctx.strokeStyle = '#ffd6f8'; ctx.lineWidth = 1.5; ctx.beginPath(); for (let d = 0; d <= width; d += 4) ctx.lineTo(x + d, y + drip(d)); ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,0.85)'; for (let d = 9; d < width; d += 23) { ellipse(ctx, x + d, y + 2.5, 3.6, 1.3); ctx.fill(); }
+}
+
+export function drawWind(ctx, x, y, width, tall, time, theme) {
+    ctx.fillStyle = vertical(ctx, y, y + tall, alpha(theme.glow, 0.03), alpha(theme.glow, 0.34)); ctx.fillRect(x, y, width, tall);
+    ctx.lineCap = 'round';
+    for (let i = 0; i < width / 6; i++) {
+        const n = noise(i, 8), t = (time * (0.009 + n * 0.006) + n * 5) % 1, px = x + 6 + (i * 6 + n * 7) % (width - 10), long = 22 + n * 22;
+        const py = y + tall * (1 - t);
+        ctx.globalAlpha = Math.sin(t * Math.PI) * 0.9; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.6 + n * 1.4;
+        ctx.beginPath(); ctx.moveTo(px, py); ctx.quadraticCurveTo(px + Math.sin(time * 0.06 + i) * 6, py - long / 2, px, py - long); ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+}
+
+// The bit of slime left behind, with a ring that shows how long it will stay.
+export function drawPiece(ctx, x, y, colors, left, time) {
+    const wobble = Math.sin(time * 0.13) * 1.2;
+    glow(ctx, x, y - 7, 30, colors.glow, 0.6);
+    ctx.beginPath(); ctx.moveTo(x - 15, y); ctx.bezierCurveTo(x - 14, y - 19 + wobble, x + 14, y - 19 + wobble, x + 15, y); ctx.closePath();
+    ctx.fillStyle = vertical(ctx, y - 15, y, colors.light, colors.base, colors.dark); ctx.fill(); ctx.strokeStyle = colors.rim; ctx.lineWidth = 1.5; ctx.stroke();
+    for (const s of [-1, 1]) { ellipse(ctx, x + s * 4.5, y - 7, 3, 3.3); ctx.fillStyle = '#ffffff'; ctx.fill(); ellipse(ctx, x + s * 4.5, y - 6.6, 1.6, 1.9); ctx.fillStyle = '#1d0a28'; ctx.fill(); }
+    if (left < 0.3 && time % 16 < 8) return;
+    ctx.lineWidth = 3.4; ctx.strokeStyle = 'rgba(10,4,20,0.6)'; ellipse(ctx, x, y - 32, 8, 8); ctx.stroke();
+    ctx.strokeStyle = left < 0.3 ? '#ff7a5a' : '#ffffff'; ctx.lineWidth = 2.4; ctx.beginPath(); ctx.arc(x, y - 32, 8, -Math.PI / 2, -Math.PI / 2 + left * Math.PI * 2); ctx.stroke();
+}
