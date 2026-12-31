@@ -4,6 +4,10 @@ import { rooms, items } from "./story.mjs";
 import { exits, objects, roomNPCs, availableItems, nameOf } from "./engine.mjs";
 
 const STATES = {
+  ruined_village: { mira: (f) => f.opening && !f.mira_saved && !f.mira_left, aldric: (f) => f.opening && f.aldric_here },
+  elders_hut: { gone: (f) => f.aldric_gone },
+  crossroads_inn: { mira: (f) => f.mira_saved },
+  witchs_cabin: { mira: (f) => f.mira_left },
   ancient_shrine: { awake: (f) => f.shrine_awake },
   kings_road: { healed: (f) => f.knight_healed },
   dwarven_gate: { opened: (f) => f.gate_opened },
@@ -19,6 +23,8 @@ const STATES = {
   citadel_gate: { open: (f) => f.citadel_open },
   throne_room: { assembled: (f) => f.crown_assembled },
 };
+// Somebody arriving or leaving goes over everything else.
+const FIGURES = ["mira", "aldric", "gone"];
 export const picture = (name) => new URL(`./art/${name}.webp`, import.meta.url).href;
 export const pictureData = pictures;
 
@@ -39,7 +45,7 @@ export function patches(s, room = s.room) {
   // Changes to the place itself sit beneath the things lying in it.
   return on
     .sort((a, b) => !!states[b] - !!states[a])
-    .map((id) => ({ id, src: picture(`${room}-${id}`), box: all[id], item: !states[id] }));
+    .map((id) => ({ id, src: picture(`${room}-${id}`), box: all[id], layer: FIGURES.includes(id) ? 3 : states[id] ? 1 : 2 }));
 }
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export function hotspots(s) {
@@ -100,8 +106,14 @@ export function spread(spots, width, height, gap) {
 }
 export function face(id, flags = {}) {
   if (id === "aldric_throne") return "face-aldric-cold";
+  if (id === "mira")
+    return flags.opening
+      ? "face-mira-afraid"
+      : flags.mira_told || (flags.mira_saved && flags.mira_met)
+        ? "face-mira-kind"
+        : "face-mira-wary";
   if (id === "aldric_village")
-    return flags.aldric_questioned || flags.aldric_confronted
+    return flags.aldric_questioned || flags.aldric_confronted || (flags.opening && flags.aldric_careful)
       ? "face-aldric-wary"
       : "face-aldric-kind";
   if (id === "yarrow")
@@ -113,7 +125,9 @@ export function face(id, flags = {}) {
   if (id === "wounded_knight")
     return flags.knight_healed ? "face-knight-healed" : "face-knight-hurt";
   if (id === "innkeeper")
-    return flags.knight_healed ? "face-innkeeper-kind" : "face-innkeeper-wary";
+    return !flags.inn_lied && !flags.yarrow_intimidated && (flags.knight_healed || flags.mira_saved || flags.inn_honest)
+      ? "face-innkeeper-kind"
+      : "face-innkeeper-wary";
   return flags.dragon_intimidated
     ? "face-pyraxis-cold"
     : flags.dragon_permission

@@ -2,12 +2,10 @@ import {
   rooms as originalRooms,
   items as originalItems,
   npcs as originalNPCs,
-  INTRO_TEXT,
   DARK_ENDING,
   TRUE_ENDING,
   DOMINATION_ENDING,
 } from "./data.js";
-export { INTRO_TEXT };
 export const VERSION = 1;
 export const SHARDS = ["shard_1", "shard_2", "shard_3", "shard_4", "shard_5"];
 export const rooms = structuredClone(originalRooms);
@@ -28,7 +26,7 @@ export const items = {
     room: "abandoned_mine",
   },
 };
-export const npcs = structuredClone(originalNPCs);
+export const npcs = { ...structuredClone(originalNPCs), mira: { id: "mira", name: "Mira" } };
 export const REGIONS = {
   "The Ruined Village": { name: "Ash & aftermath", color: "#d79d70", index: 0 },
   "The Enchanted Forest": {
@@ -56,23 +54,23 @@ export const REGIONS = {
 export const MEMORIES = {
   shard_1: {
     title: "An oath in the dark",
-    text: "A ring of candles. A younger Aldric takes your hand. “Together,” he says, “we can end their fear.” You cannot see what waits beyond the candlelight.",
+    text: "A ring of candles. A hand closes over yours. There is a silver star on its finger. “Together,” a voice says, “we can end their fear.” You cannot see the face.",
   },
   shard_2: {
     title: "The first command",
-    text: "You stand before a forest shrine. Soldiers await your order. You hear yourself say “Open the road,” and ancient trees fall silent. Were you protecting these people—or conquering them?",
+    text: "You stand before a forest shrine with soldiers at your back. Somebody leans close and murmurs. “Open the road,” you say, and the old trees fall silent. You remember being proud of how loud your voice was.",
   },
   shard_3: {
     title: "The broken gate",
-    text: "Iron doors shake beneath your palm. Behind them, dwarven voices sing a ward against a name you almost remember. Your hand carries the same rune as it does now.",
+    text: "Iron doors shake under your palm. Behind them dwarves are singing, all on one low note, to keep you out. You remember thinking that it was beautiful. You remember pushing harder.",
   },
   shard_4: {
     title: "A promise to Pyraxis",
-    text: "An unbroken dragon seal lies between you and Pyraxis. “No more villages,” you promise. He believes you. The shame that follows this memory is entirely your own.",
+    text: "You press a bronze seal into the dragon’s claw. “No more villages,” you say, and you mean it. All the way down the mountain, somebody walks beside you and explains why it will have to be one more.",
   },
   shard_5: {
     title: "The night of forgetting",
-    text: "Aldric draws a circle around your throne. “Let me carry the burden,” he whispers. Your memories begin to burn away. The crown breaks, and his expression is relief—not surprise.",
+    text: "You are on a throne, and you are crying, and somebody is drawing a chalk circle around you. A silver star shines on the hand that holds the chalk. “Let me carry it,” a voice whispers. Your name goes first. The Crown breaks. The last thing you hear is a sigh of relief.",
   },
 };
 for (const [i, id] of SHARDS.entries())
@@ -85,7 +83,7 @@ for (const [i, id] of SHARDS.entries())
       "Tide Shard",
     ][i];
 items.journal.readText =
-  "Elara’s journal records a dangerous discovery. The Crown amplifies the will of its wearer; its protection was always obedience. Aldric helped design both the binding and the ritual of forgetting.\n\n“To break the Crown safely, gather its scattered power into the EMPTY frame. Do not wear it. While the current is bound to the pedestal, its maker’s blade can sever it. Assembly is a brief containment—not the restoration Aldric promises.\n\nThere may be a gentler way. The forest’s waking words, joined to a willing witness’s unbinding vow, could release the fragments without rejoining them.”";
+  "Elara’s handwriting is round and quick. “The Crown never protected anybody. It makes the wearer’s will louder than everyone else’s. We called that peace.\n\n“To break it safely, set the pieces in the EMPTY frame. Do not wear it. While it is bound to the frame, its maker’s own blade can cut it.\n\n“I think there is a gentler way. The forest shrine has the waking words. With a willing witness to answer them, the pieces might simply be let go.”\n\nSomebody else has written in the margins, small and slanted, with every seven crossed. “How long can a mind be made to sleep? 7 years? 17?” Below it, in Elara’s hand: “Why is he asking me this?”";
 items.journal.description =
   "Elara’s waterlogged ritual journal is protected by an old enchantment. Read its surviving pages to learn what the Crown binds.";
 rooms.ancient_shrine.objects.push("shrine_dials");
@@ -97,8 +95,19 @@ rooms.ancient_shrine.examine.altar_runes =
   "The sealed altar is built to awaken, not to be forced. Its three rings echo symbols carved in the forest. When awakened, it may reveal more than the shard.";
 rooms.whispering_woods.examine.silver_bark =
   "Under the silver bark, an old inscription reads: “The ROOT remembers first. The STAR watches second.” Its final line has been scraped away. These symbols recur at the southern shrine.";
+rooms.ruined_village.examine.rune =
+  "A line with two branches, on the inside of your left wrist. It is not a scar and it is not ink. It is warm, even when the rest of you is cold.";
+rooms.ruined_village.examine.burn_marks =
+  "This fire did not spread from a hearth. It came outward from one point, all at once. On the last standing wall it has left a shape taller than you are: a line with two branches.";
+rooms.elders_hut.objects.push("threshold");
 rooms.elders_hut.examine.star_charts =
-  "Beside a chart of the waking constellation, a note reads: “After root and star, the FLAME opens the eye.” Another annotation lists dates long before the village burned. Aldric’s preparations began years ago.";
+  "The notes are small and slanted, with every seven crossed. Beside the waking constellation: “After root and star, the FLAME opens the eye.” The dates go back seventeen years. Last week has been ringed in red, and so has the week after next.";
+rooms.elders_hut.examine.scrolls =
+  "Four of the scrolls name four places: a shrine, a cavern, a lair, a temple. The distances are measured to the pace. Under them lies a drawing of the Crown, with a knotted string to show the size of the brow. You try the string on your own head. It is two fingers too short.";
+rooms.elders_hut.examine.threshold =
+  "A line of white chalk runs across the sill and on around the whole hut. Outside it the ground is black. The ash has drifted up to the line and stopped. Boots have scuffed it, and it has been drawn over again, more than once. It was here before the fire.";
+rooms.crystal_cavern.examine.crystals =
+  "Pictures move in the crystal. Somebody is setting a shard into the column of light. They are in no hurry. You cannot see the face, only the hands: old hands, careful, with a silver star on one finger. They step back to check that it is straight.";
 rooms.sunken_temple.objects.push("drain_mechanism");
 rooms.sunken_temple.examine.temple_carvings =
   "A carved sequence shows a receding WAVE, a REED lifting from mud, and the rising SUN. Beneath it: “Let water depart, let earth breathe, let day return.” A seam in the nearby pillar may hide the old drainage controls.";
@@ -121,111 +130,68 @@ rooms.citadel_gate.examine.citadel_ward =
 rooms.citadel_gate.description =
   "Black iron gates stand beneath watchful gargoyles. A pale ward bars the entrance. It stirs as you approach, almost in recognition.\n\nThe Shadow Vale lies NORTH. The Great Hall is SOUTH, beyond the ward.";
 rooms.great_hall.examine.banners =
-  "The banners bear the rune on your wrist. Beneath one, a dedication reads: “To Malachar, who promised us peace.” Your memories finally have a name. What that name will mean next is still your choice.";
+  "Every banner carries the same sign, gold on red: a line with two branches. Beneath one, a dedication reads: “To Malachar, who promised us peace.” Somebody has polished the letters. You can see your face in them.";
 rooms.witchs_cabin.description =
   "A crooked house rests above the marsh on timber stilts. Yarrow tends a copper cauldron, then falls silent when she sees your face. A compass and a warded shield wait on a shelf.\n\nShe seems to recognize something you have forgotten. The temple lies EAST; the marsh path lies NORTH.";
-rooms.throne_room.description =
-  "An empty crown frame stands before an obsidian throne. Five sockets wait to contain the fragments’ power. A dark-steel sword hangs beside it.\n\nNothing here requires obedience. You can gather the power into the empty frame, investigate further, or leave through the Great Hall to the NORTH.";
+items.shard_4.pickupText = "The shard is warm from the dragon’s side. It goes cold as soon as you touch it.";
+items.sword.pickupText = "You lift the sword down. The leather on the grip is worn through in places, and your fingers go exactly to those places.";
+rooms.throne_room.examine.throne =
+  "You put your hand on the armrest, and for a moment you see the room from the other side: the long carpet, the bent heads, and at the edge of your sight, a grey sleeve.";
+// Clues say what was seen or heard. What they mean together is for the traveller to work out: see DEDUCTIONS.
 export const EVIDENCE = {
-  wrist: {
-    group: "identity",
-    title: "The mark on your wrist",
-    source: "Your wrist · Ruined Village",
-    text: "The rune on your skin is warm despite the cold. It predates your lost memories.",
-  },
-  burns: {
-    group: "identity",
-    title: "A familiar pattern",
-    source: "Burn marks · Ruined Village",
-    text: "The village’s scorch marks radiate in the shape of your wrist rune. This was directed magic.",
-  },
-  charts: {
-    group: "aldric",
-    title: "Years of preparation",
-    source: "Star charts · Aldric’s Hut",
-    text: "Aldric’s notes predate the attack. A marginal clue places flame after root and star.",
-  },
-  forest: {
-    group: "crown",
-    title: "The waking sequence",
-    source: "Silver bark · Whispering Woods",
-    text: "Root comes first; star follows. A missing final symbol may be recorded elsewhere.",
-  },
-  shrine: {
-    group: "crown",
-    title: "The waking words",
-    source: "Awakened shrine",
-    text: "Root, star, flame. The shrine teaches the word “Hearth”, which calms old wards. It also describes releasing power with a willing witness.",
-  },
-  knight: {
-    group: "identity",
-    title: "A survivor’s testimony",
-    source: "The healed knight",
-    text: "The knight remembers the rune of the force that struck him. His account corroborates the village’s burn marks.",
-  },
-  portrait: {
-    group: "identity",
-    title: "Eyes in a wanted portrait",
-    source: "Wanted poster",
-    text: "The poster’s face is torn away. The remaining eyes resemble your own.",
-  },
-  yarrow: {
-    group: "aldric",
-    title: "Yarrow’s warning",
-    source: "Yarrow · Witch’s Cabin",
-    text: "Yarrow recognizes you, but believes forgetting may offer a chance to choose differently. She distrusts Aldric’s promised restoration.",
-  },
-  ritual: {
-    group: "crown",
-    title: "Elara’s containment ritual",
-    source: "Elara’s journal · Sunken Temple",
-    text: "The empty frame can briefly contain the fragments. While unworn, the reunited power can be severed with its maker’s blade. An unbinding vow may offer another way.",
-  },
-  drain: {
-    group: "crown",
-    title: "The old sluices",
-    source: "Temple carvings",
-    text: "Wave, reed, sun: water departs, earth breathes, then day returns.",
-  },
-  memorial: {
-    group: "identity",
-    title: "A road of names",
-    source: "Memorial stones · Shadow Vale",
-    text: "The memorials chart a safe route. Their destroyed villages follow the same path as your journey.",
-  },
-  recognition: {
-    group: "identity",
-    title: "The gates know you",
-    source: "Gate iron · Citadel Gate",
-    text: "The ward answers the mark on your wrist. This power was made to admit you.",
-  },
-  banners: {
-    group: "identity",
-    title: "A name remembered",
-    source: "Banners · Great Hall",
-    text: "The banners identify the rune as Malachar’s. The name belongs to you; your next choice need not belong to your past.",
-  },
-  aldric: {
-    group: "aldric",
-    title: "A contradiction exposed",
-    source: "Confronting Aldric",
-    text: "Aldric admits planning the forgetting ritual. His concern is the Crown’s power, not simply your recovery.",
-  },
+  oath: { group: "aldric", title: "The hand in the memory", source: "The Oath Shard", text: "Somebody swore an oath with you by candlelight. There was a silver star on their finger." },
+  ring: { group: "aldric", title: "Aldric’s ring", source: "Aldric", text: "Aldric wears a silver star, worn smooth. He covers it when he sees you looking." },
+  ward: { group: "aldric", title: "A line of chalk", source: "The doorway of Aldric’s hut", text: "A chalk line runs all the way round the hut. The ash stopped at it. It was drawn before the fire." },
+  vessel: { group: "aldric", title: "The size of a brow", source: "Aldric’s scrolls", text: "A drawing of the Crown, with a string to measure the head that will wear it. It does not fit yours." },
+  charts: { group: "aldric", title: "Seventeen years of notes", source: "Aldric’s star charts", text: "Small, slanted writing with crossed sevens. The dates go back seventeen years. One note says that flame follows root and star." },
+  pinned: { group: "aldric", title: "Half a poster", source: "Crossroads Inn", text: "An old man in grey hung up the wanted poster a week before the fire. He tore the face off himself." },
+  hands: { group: "aldric", title: "Careful hands", source: "Visions in the Crystal Cavern", text: "Somebody placed the shard in the cavern on purpose. Old hands, with a silver star on one finger." },
+  circle: { group: "aldric", title: "The chalk circle", source: "The Tide Shard", text: "On the night you forgot, somebody with a silver star drew a chalk circle around your throne." },
+  margin: { group: "aldric", title: "Notes in the margin", source: "Elara’s journal", text: "Somebody asked Elara how long a mind can be made to sleep. Small, slanted writing, with every seven crossed." },
+  yarrow: { group: "aldric", title: "The one behind the chair", source: "Yarrow", text: "Yarrow remembers somebody who stood behind the Dark Lord’s chair. The orders came after he had leaned down and spoken." },
+  mira: { group: "aldric", title: "Chalk, for the ants", source: "Mira", text: "The day before the fire, Aldric was on his knees, drawing round his hut with chalk. He told Mira it was for ants." },
+  aldric: { group: "aldric", title: "His own words", source: "Aldric", text: "Aldric has admitted what he did. He is not sorry. He is impatient." },
+  wrist: { group: "identity", title: "The mark on your wrist", source: "Your wrist", text: "A line with two branches, warm to the touch. It is older than anything you remember." },
+  burns: { group: "identity", title: "The shape in the scorch marks", source: "Ruined Village", text: "The fire spread outward from one point. It burned a shape into the wall: a line with two branches." },
+  knight: { group: "identity", title: "Signed in fire", source: "The knight", text: "The knight saw a shape burning in the air, as if someone had signed it. Afterwards he heard somebody weeping." },
+  portrait: { group: "identity", title: "Eyes on a poster", source: "Wanted poster", text: "The face has been torn away, but the eyes are left. You have seen them in still water." },
+  memorial: { group: "identity", title: "A road of names", source: "Shadow Vale", text: "The memorial stones name every burned village, in order. The order is the road you walked to get here." },
+  recognition: { group: "identity", title: "The gate knows you", source: "Citadel Gate", text: "The ward on the citadel opened for the mark on your wrist. It was made to." },
+  banners: { group: "identity", title: "A name on the banners", source: "Great Hall", text: "The banners carry a line with two branches. Beneath one: “To Malachar, who promised us peace.”" },
+  forest: { group: "crown", title: "Two of three words", source: "Silver bark, Whispering Woods", text: "Root comes first, then star. The last line has been scraped off." },
+  shrine: { group: "crown", title: "The waking words", source: "The awakened shrine", text: "Root, star, flame. The word “Hearth” calms old wards. Power can be let go, if a willing witness answers." },
+  drain: { group: "crown", title: "The old sluices", source: "Temple carvings", text: "Wave, reed, sun: water leaves, earth breathes, day returns." },
+  ritual: { group: "crown", title: "What the Crown does", source: "Elara’s journal", text: "It makes one will louder than all the others. In the empty frame it can be cut, or let go. On somebody’s head, it cannot." },
 };
 export const OBJECT_EVIDENCE = {
-  rune: "wrist",
-  burn_marks: "burns",
-  star_charts: "charts",
-  silver_bark: "forest",
-  temple_carvings: "drain",
-  memorial_stones: "memorial",
-  gate_iron: "recognition",
-  banners: "banners",
+  rune: "wrist", burn_marks: "burns", star_charts: "charts", scrolls: "vessel", threshold: "ward", crystals: "hands",
+  silver_bark: "forest", temple_carvings: "drain", memorial_stones: "memorial", gate_iron: "recognition", banners: "banners",
 };
+export const MEMORY_EVIDENCE = { shard_1: "oath", shard_5: "circle" };
+// Conclusions. Any one of the pairs is enough.
+export const DEDUCTIONS = {
+  d_fire: { group: "identity", title: "The fire came from you", pairs: [["wrist", "burns"], ["wrist", "knight"], ["burns", "recognition"]],
+    text: "The mark on your wrist is the shape in the fire. You were not a champion who came too late to save the village. You were there first." },
+  d_name: { group: "identity", title: "You are Malachar", pairs: [["banners", "wrist"], ["banners", "recognition"], ["banners", "burns"], ["banners", "portrait"], ["banners", "knight"]],
+    text: "The Dark Lord’s sign is on your skin. The enemy you were sent to undo is the person you were. It is a name. What it means tomorrow has not been settled." },
+  d_face: { group: "aldric", title: "He knew who you were", pairs: [["portrait", "pinned"]],
+    text: "Aldric had your picture before he “found” you. He made sure nobody on the road would recognise you, you least of all." },
+  d_expected: { group: "aldric", title: "He knew the fire was coming", pairs: [["ward", "burns"], ["ward", "mira"], ["ward", "charts"], ["mira", "burns"], ["mira", "charts"]],
+    text: "He protected his own hut before it came. He did not warn a single person." },
+  d_served: { group: "aldric", title: "He stood behind the throne", pairs: [["ring", "oath"], ["ring", "yarrow"], ["oath", "yarrow"]],
+    text: "It is the same man. Aldric was never the Dark Lord’s enemy. He swore the oath with him, and then he stood close enough to be listened to." },
+  d_hid: { group: "aldric", title: "The shards were never scattered", pairs: [["hands", "ring"], ["hands", "vessel"], ["hands", "oath"]],
+    text: "He placed them himself, one by one, and measured the way. This is not a search. It is a road he built, for you to walk." },
+  d_forgot: { group: "aldric", title: "He took your memory", pairs: [["charts", "margin"], ["circle", "ring"], ["circle", "ward"], ["circle", "mira"], ["ring", "margin"]],
+    text: "You did not lose your memory in the fire. It was taken out, carefully, by somebody who had worked on how to do it. It was Aldric." },
+  d_wearer: { group: "aldric", title: "The Crown is meant for him", pairs: [["vessel", "ritual"]],
+    text: "The Crown obeys whoever wears it, and he has measured it for a smaller head than yours. You are not restoring the realm. You are fetching something." },
+};
+export const ALDRIC_DEDUCTIONS = ["d_face", "d_expected", "d_served", "d_hid", "d_forgot", "d_wearer"];
 export const QUESTIONS = {
   identity: "Who were you before the village burned?",
-  crown: "What does the Crown really bind?",
-  aldric: "Why was Aldric ready for your awakening?",
+  aldric: "Why was Aldric waiting when you woke?",
+  crown: "What does the Crown really do?",
 };
 export const PUZZLES = {
   ancient_shrine: {

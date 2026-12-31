@@ -268,6 +268,48 @@ def innkeeper(expr='wary', gaze=(0, 0)):
     v = lathe([(.56, -1.62), (.6, -1.45), (.5, -1.3)], cloth('#8d8068', '#c3b797'), seg=40, folds=6, fold=.05); p.append(v)
     return p
 
+def mira(expr='wary', gaze=(0, 0)):
+    """Baker of the burned village: auburn hair under a scarf, soot on her face."""
+    sk = skin('#8d6250', '#dcae94')
+    p = head(sk, .05, expr, .62, .95, 1.0, '#5f7a4a', gaze, '#4a2415', .55)
+    base = skull(.95, .03)
+    def av(q):
+        q = base(q)
+        if q.y < -.1 and q.z < .72:
+            m_ = .68 * min(1, (.72 - q.z) / .4)
+            if abs(q.x) < m_: q = Vector((math.copysign(m_, q.x), q.y, q.z))
+        return q
+    p.append(strands(scalp(2100, .62, .95), '#6b2f18', 1.75, .012, 1.4, 15, .10, .05, avoid=av, clump=.4))
+    sc = cloth('#7c3a24', '#b3603a')
+    v, f = [], []; n, k = 40, 14
+    for j in range(k + 1):
+        a = .30 + (math.pi * .60) * j / k    # from above the brow over the crown to the nape
+        for i in range(n + 1):
+            b = -math.pi / 2 + math.pi * i / n; r = 1.045 + .012 * math.sin(i * .9 + j * .7)
+            x = math.sin(b) * .84 * r; q = math.cos(b)
+            v.append((x, (-math.cos(a) * q * .95 + .12) * r, (math.sin(a) * q * 1.12 + .10) * r))
+    for j in range(k):
+        for i in range(n): f.append((j * (n + 1) + i, j * (n + 1) + i + 1, (j + 1) * (n + 1) + i + 1, (j + 1) * (n + 1) + i))
+    h = mesh(v, f, sc, True); q = h.modifiers.new('s', 'SOLIDIFY'); q.thickness = .035; p.append(h)
+    p += robe_bust(cloth('#5a5348', '#94897a'), folds=8)
+    p.append(lathe([(2.02, -2.75), (1.98, -2.3), (1.72, -1.78), (1.12, -1.42), (.74, -1.2), (.64, -1.12), (.58, -1.2)], cloth('#3c4a52', '#6d7f88'), seg=130, folds=14, fold=.035, scale=(1.1, .82, 1)))
+    soot = mat('#2a1c16', '#4a342a', scale=9, rough=1, bump=.2)
+    for x, y, z, r in ((.46, -.72, -.14, .055), (-.3, -.80, .52, .05), (.2, -.80, -.66, .04)): p.append(ball(r, (x, y, z), soot, (1.4, .25, .6), 3))
+    return p
+
+def trapped(loc, rot=0.):
+    """Mira pinned on her side under fallen roof beams, one arm reaching out."""
+    with group() as g:
+        with group() as b: standing(mira, 'afraid', (0, 0, 0), 0, ('#5a5348', '#94897a'), arms=((.36, -.34, 1.52), (-.30, -.38, 1.12)), hem=.34)
+        bpy.context.view_layer.update()
+        M = Matrix.Translation((0, 0, .27)) @ Matrix.Rotation(.18, 4, 'Z') @ Matrix.Rotation(math.radians(66), 4, 'Y')
+        for o in b.objs: o.matrix_world = M @ o.matrix_world
+        ch = mat('#060504', '#241a14', scale=3, rough=.7, bump=1, stretch=(4, 4, .8), bdist=.06)
+        tube([(.20, -1.0, .06), (.55, 0, .62), (.82, .9, .95)], [.12, .13, .11], ch, 10, bark=.4)
+        tube([(-.35, -.6, .10), (.35, .1, .50), (1.3, .7, .55)], [.09, .1, .08], ch, 10, bark=.4)
+        for i in range(9): box((R.uniform(.5, 1.1), .1, .05), (R.uniform(-.2, .9), R.uniform(-.5, .5), .5 + R.uniform(-.12, .1)), ch, (R.uniform(-.3, .3), R.uniform(-.3, .3), R.uniform(0, 3)))
+    return place(g.objs, loc, rot)
+
 def dragon_head(expr='calm'):
     """Pyraxis: horned head on a curved neck."""
     a, b = '#2b1a12', '#8a4a24'
@@ -335,6 +377,7 @@ def scales(a, b, scale=16, belly=False):
 PORTRAITS = {
     'aldric-kind': (aldric, 'kind', 'hut'), 'aldric-wary': (aldric, 'wary', 'hut'), 'aldric-cold': (aldric, 'cold', 'throne'),
     'yarrow-wary': (yarrow, 'wary', 'marsh'), 'yarrow-kind': (yarrow, 'kind', 'marsh'), 'yarrow-afraid': (yarrow, 'afraid', 'marsh'),
+    'mira-afraid': (mira, 'afraid', 'road'), 'mira-wary': (mira, 'wary', 'inn'), 'mira-kind': (mira, 'kind', 'inn'),
     'knight-hurt': (knight, 'pain', 'road'), 'knight-healed': (knight, 'calm', 'road'),
     'innkeeper-wary': (innkeeper, 'wary', 'inn'), 'innkeeper-kind': (innkeeper, 'kind', 'inn'),
     'pyraxis-watchful': (dragon_head, 'calm', 'lair'), 'pyraxis-kind': (dragon_head, 'kind', 'lair'), 'pyraxis-cold': (dragon_head, 'cold', 'lair'),
@@ -349,7 +392,7 @@ def portrait(name, path, w=640, h=760, samples=90):
     reset(11)
     dr = fn is dragon_head
     with group() as g: fn(expr, blood=False) if name == 'knight-healed' else fn(expr)
-    turn = {'aldric': .32, 'yarrow': -.34, 'knight': -.3, 'innkeeper': .28, 'pyraxis': .52}[name.split('-')[0]]
+    turn = {'aldric': .32, 'yarrow': -.34, 'knight': -.3, 'mira': .3, 'innkeeper': .28, 'pyraxis': .52}[name.split('-')[0]]
     place(g.objs, (0, 0, 0), turn)
     k, r, fi, bk = LIGHT[li]
     world(bk, bk, .5)
