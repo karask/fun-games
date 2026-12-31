@@ -6,7 +6,7 @@ export const PLACE_SOUND = {
   witchs_cabin: "cabin", sunken_temple: "temple", shadow_vale: "vale", citadel_gate: "vale", great_hall: "citadel", throne_room: "throne",
 };
 export const REGION_MUSIC = ["ash", "forest", "mountain", "marsh", "citadel"];
-export const ENDING_MUSIC = { true: "dawn", dark: "shadow", domination: "shadow" };
+export const ENDING_MUSIC = { true: "dawn", dark: "shadow", domination: "shadow", keepers: "dawn", chalk: "shadow", inn: "title" };
 export const musicFor = (room) => REGION_MUSIC[REGIONS[rooms[room].region].index];
 const STEPS = { ruined_village: "ash", kings_road: "ash", dragons_pass: "ash", shadow_vale: "ash", whispering_woods: "leaves", ancient_shrine: "leaves", marsh_path: "wet" };
 export const stepFor = (room) => "step-" + (STEPS[room] || "stone");
@@ -18,7 +18,7 @@ export const FLAG_SOUND = {
 const PUZZLE_SOUND = { ancient_shrine: () => "ring", sunken_temple: () => "wheel", shadow_vale: () => "step-ash" };
 // The three notes are one crystal at three speeds, so that they are truly in tune: a fourth and an octave.
 export const NOTES = { low: 0.75, middle: 1, high: 1.5 };
-export const KIND_SOUND = { reading: "page", hint: "page", notice: "notice", insight: "insight", discovery: "clue", special: "clue", memory: "memory" };
+export const KIND_SOUND = { reading: "page", hint: "page", notice: "notice", insight: "insight", discovery: "clue", special: "clue", secret: "memory", memory: "memory" };
 export const memo = (s) => ({ room: s.room, flags: { ...s.flags }, taken: s.taken.length, carried: s.inventory.length, serial: s.serial, shards: s.shards.length });
 
 export function cuesFor(was, s, action = {}) {
@@ -37,7 +37,7 @@ export function cuesFor(was, s, action = {}) {
   if (cues.length) return cues;
   if (action.npc === "pyraxis" || (action.type === "talk" && action.target === "pyraxis")) return ["dragon"];
   if (s.taken.length > was.taken || kinds.includes("pickup")) return ["take"];
-  const kind = ["insight", "reading", "discovery", "special", "hint", "notice"].find((k) => kinds.includes(k));
+  const kind = ["secret", "insight", "reading", "discovery", "special", "hint", "notice"].find((k) => kinds.includes(k));
   return kind ? [KIND_SOUND[kind]] : [];
 }
 export const ALL_SOUNDS = [...new Set([

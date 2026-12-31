@@ -33,6 +33,10 @@ Every place has three hints, and the last one gives the answer.
 
 Off by default. Turn them on in Settings, or press `/` on a keyboard. `parser.mjs` turns a line such as "tie rope to pickaxe" or "ask Yarrow about the shield" into the same actions the buttons use. Endings cannot be typed.
 
+## Reasons to come back
+
+`secrets.mjs` holds nine hidden scenes, fourteen achievements and the rules for the book that remembers them. There are seven endings (their text is in `story.mjs`): three beside the bound Crown, one that never binds it, one for a traveller whom everybody trusts, one with Aldric's own chalk, and one at the inn. What has been found is kept in the browser across all three journeys, and finishing a journey changes the start of the next one. The Discoveries page gives a hint for each thing still missing.
+
 ## Structure
 
 - `dialogue.mjs` holds the greetings, topics and replies of everyone you can talk to, and when each one is offered.

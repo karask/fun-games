@@ -2,6 +2,7 @@
 // The answer is { actions: [...] }, { open: "map" | "journal" | "pack" | "look" } or { say: "why not" }.
 import { rooms, items, PUZZLES } from "./story.mjs";
 import { nameOf, objects, exits, roomNPCs, puzzleHere, dialogueTopics } from "./engine.mjs";
+import { ENDS_JOURNEY } from "./dialogue.mjs";
 import { visibleItems } from "./art.mjs";
 
 const DIRECTIONS = { n: "north", s: "south", e: "east", w: "west", u: "up", d: "down" };
@@ -16,6 +17,7 @@ const ALSO = {
   gate_iron: "gates iron", citadel_ward: "ward", notice_board: "board papers", silver_bark: "bark tree trees oak", whispers: "voices wind", crystals: "crystal column",
   treasure_hoard: "gold treasure coins", dragon_bones: "bones", crown_frame: "frame crown", feast_table: "table", milestones: "milestone", knight_crest: "crest armour breastplate",
   aldric_village: "old man scholar", aldric_throne: "old man scholar", mira: "woman girl", wounded_knight: "soldier man", innkeeper: "barman keeper", yarrow: "woman", pyraxis: "dragon",
+  miniature: "picture painting slate portrait", chalk: "chalk",
   healing_herb: "leaves plant blue", wanted_poster: "face", ancient_key: "", dragon_relic: "bronze relic", grapnel: "grapple grappling line", journal: "book diary elara", sword: "blade", lantern: "lamp light", pickaxe: "pick axe",
 };
 const SMALL = new Set("a an the at to of on in into with my your his her some this that is are please it for from up down over under about and".split(" "));
@@ -71,6 +73,7 @@ function ask(s, rest) {
   return one(s, who, roomNPCs(s), (npc) => {
     if (!about) return act("talk", npc);
     const topics = dialogueTopics(s, npc), hit = pick(about, topics.map((t) => t.id), (id) => topics.find((t) => t.id === id).label);
+    if (ENDS_JOURNEY.includes(hit.id)) return { say: `That would end your journey. If you mean it, talk to ${nameOf(npc)} and choose it there.` };
     return hit.id ? act("reply", hit.id, { npc }) : { say: hit.say || `${nameOf(npc)} has nothing to say about that now.` };
   });
 }

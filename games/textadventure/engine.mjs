@@ -12,6 +12,7 @@ import {
   DEDUCTIONS,
   MEMORY_EVIDENCE,
 } from "./story.mjs";
+import { SCENES } from "./secrets.mjs";
 import { GREETINGS, topicsFor, replyFor, caseAgainstAldric } from "./dialogue.mjs";
 const own = (o, k) => Object.hasOwn(o, k);
 const OBJECT_NAMES = { threshold: "Doorstep", rune: "Mark on your wrist", drain_mechanism: "Sluice wheels", glowing_fungi: "Fungi and reeds" };
@@ -59,14 +60,15 @@ export function puzzleHere(s) {
   if (s.room === "crystal_cavern" && s.taken.includes("shard_3")) return null;
   return p;
 }
-export function createJourney() {
+// `again`: somebody has already seen how a journey ends.
+export function createJourney({ again = false } = {}) {
   const s = {
     version: VERSION,
     room: "ruined_village",
     inventory: [],
     taken: [],
     shards: [],
-    flags: { opening: true },
+    flags: { opening: true, ...(again ? { again: true } : {}) },
     visited: ["ruined_village"],
     evidence: [],
     history: [],
@@ -79,6 +81,13 @@ export function createJourney() {
   };
   record(s, "You do not know your name. You reach for it, and there is only smoke. Close by, somebody is calling for help.", "arrival");
   return s;
+}
+// A scene that is easy to miss. It plays once in a journey.
+function secret(s, id, text) {
+  if (s.flags[id]) return false;
+  s.flags[id] = true;
+  record(s, text, "secret");
+  return true;
 }
 // The opening ends when Aldric brings the traveller to his hut and hands over the first shard.
 function receiveShard(s) {
@@ -351,6 +360,10 @@ function inspect(s, id, read = false) {
     discover(s, "wrist");
     return;
   }
+  if (id === "gate_runes" && s.flags.cavern_quiet &&
+    secret(s, "scene_song", "You put your palm on the runes, where it was before, and this time you do not push. You hum. Low, high, middle, low.\n\nFor a while there is only the wind. Then, from a long way down, under the mine and under the roots of the mine, somebody hums it back. It is one voice, and then it is a great many. The cracked lines fill with light, from the bottom up, like a cup.\n\nIt does not mean that you are forgiven. You think it might mean that somebody got out.")) return;
+  if (id === "whispers" && (s.flags.d_name || s.flags.identity_accepted) &&
+    secret(s, "scene_whispers", "You have stopped trying to hear them, and so you do.\n\nThey are names. That is all it ever was. Every tree has a few, and passes them on to the next one when the wind comes, so that none of them is ever put down. You stand there a long time. There are a great many.\n\nNear the end, one of the oldest trees says yours. It says it in the same voice as the others.")) return;
   if (objects(s).includes(id)) {
     const resolved = {
       altar_runes:
@@ -443,6 +456,10 @@ function take(s, id) {
     }
   }
 }
+function find(s, id) {
+  s.inventory.push(id);
+  s.taken.push(id);
+}
 function search(s, id) {
   if (!objects(s).includes(id)) {
     record(s, "Search something within this room.", "notice");
@@ -482,6 +499,18 @@ function search(s, id) {
       );
     return;
   }
+  if (id === "threshold" && s.flags.aldric_gone && !s.taken.includes("chalk")) {
+    find(s, "chalk");
+    secret(s, "scene_chalk", "The line has been broken from the inside, by a man in a hurry. In the crack under the sill there is a stub of chalk, and behind it a scrap of paper, folded very small.\n\nIt is a list of reasons. It is in the slanted hand, with the sevens crossed. “He was unhappy. He asked me to. He would have done worse. I would have done better.” Each one has been struck out, and written again underneath. The last line has not been struck out. It says: “I was afraid of him, and then I was not.”");
+    return;
+  }
+  if (id === "shelves" && !s.taken.includes("miniature")) {
+    find(s, "miniature");
+    record(s, "Behind the beetles there is a small portrait on a piece of slate. It shows a village green, and children running. “I took that from the ashes,” says Yarrow, without turning round. “If you know whose it is, give it back.”", "pickup");
+    return;
+  }
+  if (id === "feast_table" && s.evidence.includes("banners") &&
+    secret(s, "scene_feast", "Twelve places have a silver plate. The thirteenth has a wooden bowl, and the glass is upside down. There is a note under it, in a round, quick hand.\n\n“I came to say no to your face, and you kept me waiting three hours, so I am saying it to your spoon. You were kind once. I was there. I have written it all down and hidden it somewhere wet. When you are ready to be ashamed of yourself, go and read it. Your friend, still, Elara.”\n\nSomebody has read it before. The folds are worn soft, as if it had been opened every night.")) return;
   inspect(s, id);
   record(
     s,
@@ -514,7 +543,10 @@ function solve(s, symbol) {
     if (now.length < p.answer.length) return;
     solved = now.every((v, i) => v === p.answer[i]);
     s.puzzles[s.room] = [];
-    if (!solved) record(s, p.wrong, "notice");
+    if (!solved) {
+      s.flags["wrong_" + s.room] = true;
+      record(s, p.wrong, "notice");
+    }
   }
   if (!solved) return;
   s.flags[p.flag] = true;
@@ -557,6 +589,16 @@ function use(s, id, on) {
       "dialogue",
       "The knight",
     );
+    return;
+  }
+  if (id === "miniature" && on === "mira") {
+    consume(s, id);
+    s.flags.mira_met = true;
+    secret(s, "scene_portrait", "Mira takes the slate in both hands. She does not say anything. She puts her thumb over the big man in the apron, very lightly, as if he might be asleep.\n\n“That’s Tam,” she says. “That’s my dad. I painted it. I was nine. I got his ears wrong, and he wouldn’t let me fix them. He said they were an improvement.” She laughs, and then it is not laughing.\n\nAfter a while she wipes her face on her sleeve and props the slate up on the table, so that it is looking at both of you. “There,” she says. “Now he can keep an eye on you.”");
+    return;
+  }
+  if (id === "chalk" && on === "aldric_throne") {
+    record(s, "This would decide the realm’s fate. Use the choices beside the Crown.", "notice");
     return;
   }
   if ([id, on].includes("rope") && [id, on].includes("pickaxe")) {
@@ -710,12 +752,26 @@ function respond(s, id, topic) {
     s.conversation = null;
     if (!s.visited.includes(reply.go)) s.visited.push(reply.go);
   }
+  if (reply.ending) {
+    s.ending = reply.ending;
+    s.conversation = null;
+    record(s, ENDINGS[reply.ending].subtitle, "ending");
+    return;
+  }
   if (reply.leave) receiveShard(s);
   // Somebody who has just left cannot go on talking.
   else if (s.conversation && !roomNPCs(s).includes(s.conversation)) s.conversation = null;
 }
 export function epilogue(s) {
-  const f = s.flags, dawn = s.ending === "true", king = s.ending === "domination";
+  const f = s.flags, dawn = ["true", "keepers", "chalk"].includes(s.ending), king = s.ending === "domination";
+  if (s.ending === "inn")
+    return [
+      f.mira_saved ? "Mira brings the bread on Tuesdays. She stays a little longer each time." : f.mira_left ? "Mira hears where you are. She takes the other road." : null,
+      f.knight_healed ? "The knight stops by in the spring. He has a new sword, and an old question, and he does not ask it." : "Carters talk about a man in armour, by the milestone. You walk out there one evening with a spade.",
+      f.yarrow_trust ? "Yarrow sends up a jar of something for your sleep. It does not work. She sends another." : "In the marsh, a lamp burns late.",
+      f.dragon_permission ? "Pyraxis watches the roads. One light on them never goes out." : "On the mountain, somebody goes on waiting for a king.",
+      s.shards.length > 1 ? `Behind the vinegar, ${["", "", "two", "three", "four", "five"][s.shards.length]} pieces of a Crown are getting dusty.` : "Behind the vinegar, one piece of a Crown is getting dusty.",
+    ].filter(Boolean);
   return [
     f.mira_saved
       ? dawn
@@ -730,6 +786,7 @@ export function epilogue(s) {
             : "Mira remembers that you came back once to say you were sorry. She wonders what it was worth."
           : "Mira lives. When the story is told, she adds the part about the morning somebody walked past her."
         : null,
+    f.scene_portrait && dawn ? "There is a slate on the wall of the new mill. The ears are still wrong." : null,
     f.knight_healed
       ? f.knight_deceived
         ? "The knight tells the truth about you whenever he is asked, including the part where you did not."
@@ -755,7 +812,9 @@ export function epilogue(s) {
         : f.dragon_intimidated
           ? "Pyraxis goes further into the mountain and pulls the stones in after him."
           : "Pyraxis thinks about the traveller who said it without being asked. He tells the story to the coins.",
-    f.aldric_broken
+    s.ending === "keepers" ? "Nobody ever finds out where Aldric went. Some years later, a traveller mentions a village where an old man in grey is teaching the children to read. He crosses his sevens."
+    : s.ending === "chalk" ? "The old man lives in the hut by the ruins. He is good company. Every autumn he finds a piece of chalk in his hand, and he cannot think what it is for."
+    : f.aldric_broken
       ? "You faced Aldric with all of it, and he had nothing left to hide behind."
       : f.aldric_confronted
         ? "You faced Aldric with what you had worked out. There was more, and he knew it."
@@ -804,7 +863,11 @@ function finish(s, type) {
     );
     return;
   }
-  if (type !== "dark" && !s.inventory.includes("sword")) {
+  if (type === "chalk" ? !(s.inventory.includes("chalk") && s.flags.aldric_broken) : !["dark", "true", "domination"].includes(type)) {
+    record(s, "That is not something you can do here, or not yet.", "notice");
+    return;
+  }
+  if (type !== "dark" && type !== "chalk" && !s.inventory.includes("sword")) {
     record(
       s,
       "Take the dark-steel blade from the wall before choosing that path.",
@@ -813,6 +876,7 @@ function finish(s, type) {
     return;
   }
   s.ending = type;
+  if (type === "chalk") s.flags.circled = true;
   s.conversation = null;
   record(s, ENDINGS[type].subtitle, "ending");
 }
@@ -1066,7 +1130,7 @@ export function restore(text) {
     if (
       !s.flags ||
       Object.getPrototypeOf(s.flags) !== Object.prototype ||
-      Object.keys(s.flags).length > 140 ||
+      Object.keys(s.flags).length > 200 ||
       Object.entries(s.flags).some(
         ([key, v]) => !/^\w{1,40}$/.test(key) || typeof v !== "boolean",
       )
@@ -1135,6 +1199,7 @@ export function validateContent() {
   for (const [id, d] of Object.entries(DEDUCTIONS))
     for (const clue of d.pairs.flat())
       if (!own(EVIDENCE, clue)) errors.push(`Deduction ${id} → ${clue}`);
+  for (const [id, x] of Object.entries(SCENES)) if (!x.title || !x.hint) errors.push(`Scene ${id}`);
   for (const id of Object.keys(npcs)) if (!own(GREETINGS, id)) errors.push(`Greeting ${id}`);
   return errors;
 }
