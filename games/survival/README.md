@@ -1,17 +1,21 @@
 # Neon Survival
 
-An endless keyboard arena game. Open `index.html` through the repository's local HTTP server.
+An endless arena shooter for phones and computers. Open `index.html` through the repository's local HTTP server.
 
-- **WASD / arrows:** move with quick acceleration and braking.
-- **Hold Space:** fire at the closest enemy.
-- **Shift:** dash in the movement direction (or last movement direction while stationary). The dash lasts 0.16 seconds, protects for 0.22 seconds, and recharges in 2 seconds.
-- **P / Escape:** pause or resume. Losing focus automatically pauses and clears held keys.
+| | Keyboard and mouse | Touch |
+| --- | --- | --- |
+| Move | WASD (any keyboard language) or arrows | Drag anywhere; a short drag moves slowly |
+| Fire | Hold Space for the closest enemy, or hold the left button to aim | Automatic at the closest enemy |
+| Dash | Shift or right click | Dash button |
+| Pause | P, Escape or the Pause button | Pause button |
+
+The controls on screen follow the last input used. The dash lasts 0.16 seconds, protects for 0.22 seconds, and recharges in 2 seconds. It follows the movement direction, or the last one while stationary. Losing focus or turning the screen pauses the game. Auto-aim ignores enemies that are still spawning, because they cannot be hit yet.
 
 Pink hexagons are slower enemies; amber triangles are faster enemies. Edge markers warn of incoming enemies. Hits grant 0.85 seconds of recovery protection. Each 200 points raises the threat level; enemy speed and health have upper limits so movement remains useful late in a run.
 
 Green `+` pickups restore up to 30 hull. Yellow lightning grants rapid fire; violet `Ⅲ` grants triple shot. Weapon boosts last 10 seconds. Pickups expire after 10 seconds and drift toward the player within 90 world units. The HUD and rings around the player show remaining boost time.
 
-`physics.mjs` runs simulation at 120 Hz, caps catch-up after stalls at 100 ms, normalizes diagonal movement, and checks the full bullet segment for collisions. `renderer.mjs` draws the 800 × 600 logical arena at up to 2× pixel density. Reduced-motion preferences disable pulsing, hit-border flashes, and glow effects.
+`physics.mjs` runs simulation at 120 Hz, caps catch-up after stalls at 100 ms, normalizes diagonal movement, and checks the full bullet segment for collisions. The arena fills the window and takes its shape, but always covers 480,000 square units (800 × 600), so every screen gets the same room to move. `renderer.mjs` draws it at up to 2× pixel density, limited to 3.6 million pixels. When changing a module or stylesheet, raise the `?v=` number where it is loaded. Reduced-motion preferences disable pulsing, hit-border flashes, and glow effects.
 
 Run regression checks:
 
@@ -19,4 +23,4 @@ Run regression checks:
 node --test games/survival/tests/*.test.mjs
 ```
 
-Tests cover refresh-rate independence, stalled frames, movement and dash bounds, bullet tunneling, damage recovery, pause/input clearing, fatal-hit ordering, and restarting/menu transitions. Browser checks should also cover start → move/fire/dash → pause/resume → game over → replay/menu, including a narrow viewport.
+Tests cover refresh-rate independence, stalled frames, movement and dash bounds, bullet tunneling, damage recovery, pause/input clearing, fatal-hit ordering, restarting/menu transitions, arena shape, touch, mouse and non-Latin keyboard input. Browser checks should also cover start → move/fire/dash → pause/resume → game over → replay/menu, on a phone in both orientations and on a large monitor.

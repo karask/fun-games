@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createClock, movePlayer, segmentHitsCircle } from '../physics.mjs';
+import { arenaSize, createClock, movePlayer, segmentHitsCircle, stickVector } from '../physics.mjs';
 
 test('physics advances equally at 30, 60 and 144 Hz', () => {
     for (const hz of [30, 60, 144]) {
@@ -38,4 +38,19 @@ test('dash moves in its captured direction and respects arena bounds', () => {
     assert.equal(p.x,470);
     p.x=780;movePlayer(p,1,0,.1,800,600);
     assert.equal(p.x,785);assert.equal(p.vx,0);
+});
+test('every screen shape gets the same arena area', () => {
+    for (const [w,h] of [[412,839],[863,360],[1920,1080],[3440,1440]]) {
+        const a = arenaSize(w,h);
+        assert.ok(Math.abs(a.width*a.height-480000)<.01);
+        assert.ok(Math.abs(a.width/a.height-w/h)<1e-9);
+    }
+    assert.deepEqual(arenaSize(0,0),{width:800,height:600});
+});
+test('the joystick has a dead zone and allows slow movement', () => {
+    assert.deepEqual(stickVector(4,0),{x:0,y:0});
+    assert.deepEqual(stickVector(0,90),{x:0,y:1});
+    const slow=stickVector(18,0);assert.ok(slow.x>.4&&slow.x<.6);
+    const p=player();for(let i=0;i<120;i++)movePlayer(p,slow.x,0,1/120,800,600);
+    assert.ok(Math.abs(p.vx-p.speed*slow.x)<1);
 });

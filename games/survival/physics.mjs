@@ -14,9 +14,40 @@ export function createClock() {
     };
 }
 
+// Every screen shape gets the same arena area, so phones and monitors play alike.
+export const ARENA_AREA = 800 * 600;
+export function arenaSize(screenWidth, screenHeight) {
+    if (!(screenWidth > 0 && screenHeight > 0)) return { width: 800, height: 600 };
+    const aspect = screenWidth / screenHeight;
+    return { width: Math.sqrt(ARENA_AREA * aspect), height: Math.sqrt(ARENA_AREA / aspect) };
+}
+
+// Turn a joystick offset in screen pixels into a movement vector of length 0 to 1.
+export function stickVector(dx, dy) {
+    const distance = Math.hypot(dx, dy);
+    if (distance <= 6) return { x: 0, y: 0 };
+    const strength = Math.min(1, (distance - 6) / 24);
+    return { x: dx / distance * strength, y: dy / distance * strength };
+}
+
+// Enemies that are still spawning cannot be hit, so they are not targets.
+export function closestTarget(player, enemies) {
+    let closest = null, best = Infinity;
+    for (const e of enemies) {
+        if (e.spawnTime > 0) continue;
+        const distance = Math.hypot(e.x - player.x, e.y - player.y);
+        if (distance < best) { best = distance; closest = e; }
+    }
+    return closest;
+}
+
 export function movePlayer(player, dx, dy, dt, width, height) {
     const length = Math.hypot(dx, dy);
-    if (length) { dx /= length; dy /= length; player.aimX = dx; player.aimY = dy; }
+    if (length) {
+        player.aimX = dx / length; player.aimY = dy / length;
+        // Limit diagonals to full speed, but let a joystick ask for less.
+        if (length > 1) { dx = player.aimX; dy = player.aimY; }
+    }
     if (player.dashTime > 0) {
         player.vx = player.dashX * 700;
         player.vy = player.dashY * 700;
