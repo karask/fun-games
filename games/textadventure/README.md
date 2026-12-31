@@ -39,7 +39,7 @@ Off by default. Turn them on in Settings, or press `/` on a keyboard. `parser.mj
 - `data.js` holds the original text, `story.mjs` the revised descriptions, evidence, memories and mechanisms.
 - `engine.mjs` owns the journey's state and its rules, with no page, timer or storage code.
 - `saves.mjs` keeps the three journeys. Slot 1 uses the storage names from before slots existed, so older saves carry on.
-- `art.mjs` decides which pictures match the current state and where things can be tapped. `weather.mjs` draws embers, snow and mist. `audio.mjs` makes the sounds.
+- `art.mjs` decides which pictures match the current state and where things can be tapped. `weather.mjs` draws embers, snow and mist. `audio.mjs` plays the recordings, and `sounds.mjs` decides which one belongs to a place or an event.
 - `game.js`, `index.html` and `style.css` are the page.
 
 ## Pictures
@@ -58,6 +58,18 @@ python render.py index                  # update art/index.mjs afterwards
 
 The game itself needs none of this.
 
+## Sound
+
+Every place has its own ambience, every region its own music, and the endings have theirs. Nothing is downloaded before the first tap, and each file is fetched only when it is first needed. Effects and music have separate volumes in Settings.
+
+The files in `sound/` were made with ElevenLabs from the descriptions in `sound-source/make.py`. Making new ones costs credits; `process` only trims and levels, and is free. The credit line in Settings should stay, because some ElevenLabs plans require it for music.
+
+```sh
+export ELEVENLABS_API_KEY=...
+python games/textadventure/sound-source/make.py generate village   # one sound; it is never made twice
+python games/textadventure/sound-source/make.py process village
+```
+
 ## Run and verify
 
 Serve the repository using its normal static server and open `/games/textadventure/`. There is no game-specific build step or dependency installation.
@@ -73,7 +85,7 @@ node games/textadventure/tests/parser.test.mjs
 node games/textadventure/review/audit.mjs
 ```
 
-Engine coverage includes all 24 orders of collecting shards 2–5, each of the three endings, both choices in the opening, connecting clues early, late or never, the unbound release, four dragon branches, his bad answers, both temple solutions from every wheel position, optional tool omissions, knight assistance, save restoration after every action in the route fixture, partial mechanisms, reachability, safe dialogue, terminal guards, hint limits and content references. Audio tests check gesture creation, repeated-cue limits, regional transition cleanup, mute and unsupported browsers.
+Engine coverage includes all 24 orders of collecting shards 2–5, each of the three endings, both choices in the opening, connecting clues early, late or never, the unbound release, four dragon branches, his bad answers, both temple solutions from every wheel position, optional tool omissions, knight assistance, save restoration after every action in the route fixture, partial mechanisms, reachability, safe dialogue, terminal guards, hint limits and content references. Audio tests check that nothing loads before a tap, that quick travel leaves only the last place sounding, muting, missing files, and that every sound has a file and every file is used.
 
 Art tests check that every place, patch and face has its file, that everything a traveller can act on can be tapped, and that tap targets do not overlap on a phone. Save tests cover older saves, three separate journeys, damaged data and blocked storage.
 
