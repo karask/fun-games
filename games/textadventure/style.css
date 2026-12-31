@@ -285,7 +285,6 @@ dialog[data-mode="map"] #dialog-body { padding: 0; }
 .settings-form { display: grid; gap: 6px; }
 .settings-form label { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 50px; }
 .settings-form select { min-height: 44px; background: var(--raised); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; max-width: 56%; }
-p.credit { font-size: 13px; margin: 14px 0 0; }
 .settings-form input { accent-color: var(--gold); }
 .settings-form input[type="range"] { width: 45%; }
 .settings-form input[type="checkbox"] { width: 24px; height: 24px; }

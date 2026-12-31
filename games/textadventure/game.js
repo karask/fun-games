@@ -10,7 +10,6 @@ import { parse } from "./parser.mjs";
 import { createSaves, SLOTS } from "./saves.mjs";
 import { createWeather } from "./weather.mjs";
 import { createAudio } from "./audio.mjs";
-import { cuesFor, memo, musicFor, PLACE_SOUND, ENDING_MUSIC } from "./sounds.mjs";
 
 const $ = (id) => document.getElementById(id);
 const audio = createAudio();
@@ -31,7 +30,7 @@ const REGION_LIGHT = ["#e2a06f", "#a9c98d", "#a9c4e4", "#86cdbf", "#c0a2ea"];
 const icon = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
 
 let settings = {
-  sound: true, effects: 0.8, music: 0.5, fontSize: 18, textSpeed: "instant", motion: "system", typing: false,
+  sound: true, volume: 0.3, fontSize: 18, textSpeed: "instant", motion: "system", typing: false,
   ...saves.json("settings_v1", {}),
 };
 let chronicle = saves.json("chronicle_v1", []);
@@ -83,6 +82,7 @@ function moveWeather() {
 }
 function applySettings() {
   settings.fontSize = [16, 18, 20, 22].includes(Number(settings.fontSize)) ? Number(settings.fontSize) : 18;
+  settings.volume = Math.max(0, Math.min(1, Number(settings.volume) || 0));
   document.documentElement.style.setProperty("--narrative-size", settings.fontSize + "px");
   document.body.dataset.motion = settings.motion === "off" ? "off" : "system";
   $("command").hidden = !settings.typing;
@@ -121,6 +121,7 @@ function modal(title, mode = "") {
 function screen(id) {
   stopText();
   for (const name of ["menu-screen", "game-screen", "ending-screen"]) $(name).hidden = name !== id;
+  audio.setActive(id === "game-screen" && !document.hidden);
   moveWeather();
 }
 
@@ -132,7 +133,6 @@ function menu() {
   closeSpot();
   save();
   screen("menu-screen");
-  audio.setScene(null, "title");
   coverWeather.show("cover");
   const run = saves.run();
   $("continue-btn").hidden = !run;
@@ -151,7 +151,7 @@ function start(state) {
   page = { describe: true, from: s.visited.length > 1 || s.actions > 0 ? s.serial : 0 };
   shownRoom = "";
   screen("game-screen");
-  audio.unlock();
+  audio.unlock().then(() => audio.play("start"));
   save();
   render();
 }
@@ -215,7 +215,7 @@ function perform(action) {
   if (!s.flags.crown_assembled &&
     (["assemble", "unmake"].includes(action.type) || (action.type === "use" && action.target === "crown_shards")))
     saves.saveCheckpoint(s);
-  const was = memo(s), before = s.room, serial = s.serial, clues = s.evidence.length;
+  const before = s.room, serial = s.serial, clues = s.evidence.length;
   if (action.type === "reply") asked.add(action.npc + ":" + action.target);
   if (action.type === "travel") {
     if (!travel(s, action.target)) return;
@@ -224,13 +224,14 @@ function perform(action) {
   if (s.evidence.length > clues) $("new-evidence").hidden = false;
   if (before !== s.room && s.room === "throne_room" && !s.flags.crown_assembled) saves.saveCheckpoint(s);
   if (s.ending) {
-    audio.play(...cuesFor(was, s, action));
     complete();
     return;
   }
   save();
   render();
-  audio.play(...cuesFor(was, s, action));
+  const kind = s.history.at(-1)?.kind;
+  if (action.type === "puzzle" && before === "crystal_cavern" && !s.flags.cavern_quiet) audio.play(action.target);
+  else audio.play({ arrival: "step", memory: "discovery", special: "discovery", reading: "dialogue" }[kind] || kind || "action");
   if (s.conversation) conversation();
   else if ($("dialog").open) closeDialog();
   const target = $(focusedId) || (s.conversation ? $("dialog-close") : $("narrative"));
@@ -393,7 +394,7 @@ function renderStory() {
 }
 function render() {
   const room = rooms[s.room], region = REGIONS[room.region] || { index: 0 };
-  audio.setScene(PLACE_SOUND[s.room], musicFor(s.room));
+  audio.setRegion(region.index);
   document.documentElement.style.setProperty("--accent", REGION_LIGHT[region.index]);
   $("location-title").textContent = room.title;
   drawPicture($("room-art"), s);
@@ -593,7 +594,6 @@ function tabs(current) {
 }
 let chosen = null;
 function journal(tab = "evidence", outcome) {
-  if (!$("dialog").open) audio.play("page");
   $("new-evidence").hidden = true;
   const body = modal("Your journal", "journal");
   body.append(tabs(tab));
@@ -636,11 +636,10 @@ function compare(id) {
     chosen = chosen ? null : id;
     return;
   }
-  const was = memo(s);
   act(s, { type: "connect", target: chosen, on: id });
   save();
   const outcome = s.history.at(-1);
-  audio.play(...cuesFor(was, s));
+  audio.play(outcome.kind === "insight" ? "discovery" : "notice");
   journal("evidence", outcome);
   render();
   $("dialog-body").scrollTop = 0;
@@ -659,7 +658,6 @@ function pack() {
   }
 }
 function map() {
-  audio.play("page");
   const body = modal("The realm", "map"), data = pictureData.realm_map.spots;
   const realm = element("div", undefined, "realm"), foot = element("div", undefined, "destination");
   const edge = new Set(s.visited.flatMap((id) => exits(s, id).map((e) => e.to)).filter((id) => !s.visited.includes(id)));
@@ -724,6 +722,15 @@ function options() {
   select("Text size", "fontSize", [[16, "Small"], [18, "Medium"], [20, "Large"], [22, "Largest"]]);
   select("New text", "textSpeed", [["instant", "Appears at once"], ["animated", "Appears gradually"]]);
   select("Moving pictures", "motion", [["system", "Follow my device"], ["off", "Off"]]);
+  const sound = element("input");
+  sound.type = "checkbox";
+  sound.checked = !!settings.sound;
+  sound.onchange = () => {
+    settings.sound = sound.checked;
+    changeSettings();
+    audio.unlock().then(() => audio.play("discovery"));
+  };
+  row("Sound", sound, "sound");
   const typing = element("input");
   typing.type = "checkbox";
   typing.checked = !!settings.typing;
@@ -732,26 +739,14 @@ function options() {
     changeSettings();
   };
   row("Type commands as well", typing, "typing");
-  const sound = element("input");
-  sound.type = "checkbox";
-  sound.checked = !!settings.sound;
-  sound.onchange = () => {
-    settings.sound = sound.checked;
+  const volume = element("input");
+  Object.assign(volume, { type: "range", min: 0, max: 1, step: 0.05, value: settings.volume });
+  volume.oninput = () => {
+    settings.volume = Number(volume.value);
     changeSettings();
-    audio.unlock().then(() => audio.play("clue"));
   };
-  row("Sound", sound, "sound");
-  for (const [label, key, cue] of [["Effects and surroundings", "effects", "clue"], ["Music", "music"]]) {
-    const volume = element("input");
-    Object.assign(volume, { type: "range", min: 0, max: 1, step: 0.05, value: settings[key] });
-    volume.oninput = () => {
-      settings[key] = Number(volume.value);
-      changeSettings();
-    };
-    if (cue) volume.onchange = () => audio.unlock().then(() => audio.play(cue));
-    row(label, volume, key);
-  }
-  body.append(form, element("p", "Music and sounds made with ElevenLabs.", "muted credit"));
+  row("Volume", volume, "volume");
+  body.append(form);
 }
 
 /* Endings */
@@ -790,7 +785,8 @@ function complete() {
   for (const choice of decisions(s)) $("journey-recap").append(element("p", choice));
   $("ending-replay").hidden = !saves.checkpoint();
   scrollTo(0, 0);
-  audio.setScene(null, ENDING_MUSIC[s.ending]);
+  audio.setActive(true);
+  audio.play("ending");
 }
 function endings() {
   const body = modal("Endings", "endings");
@@ -896,11 +892,9 @@ addEventListener("keydown", (e) => {
   }
 });
 document.addEventListener("visibilitychange", () => {
-  audio.setActive(!document.hidden);
+  audio.setActive(!document.hidden && !$("game-screen").hidden);
   moveWeather();
   if (document.hidden) save();
 });
 addEventListener("pagehide", save);
-// Browsers allow sound only after the first tap or key.
-for (const e of ["pointerup", "keydown"]) addEventListener(e, () => audio.unlock());
 menu();
