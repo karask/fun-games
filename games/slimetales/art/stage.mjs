@@ -2,7 +2,7 @@ import { ellipse, makeCanvas, vertical } from './kit.mjs';
 import { themes } from './themes.mjs';
 import { Scenery } from './scenery.mjs';
 import { Terrain } from './terrain.mjs';
-import { drawBouncer, drawBrittle, drawCracked, drawFall, drawFlag, drawGate, drawLift, drawPiece, drawPlate, drawPool, drawSticky, drawTrack, drawWind } from './props.mjs';
+import { drawBouncer, drawBrittle, drawCracked, drawFall, drawFlag, drawBridge, drawGate, drawLift, drawPiece, drawPlate, drawPool, drawSticky, drawTrack, drawWind } from './props.mjs';
 import { drawCreature } from './creatures.mjs';
 import { drawBoss } from './bosses.mjs';
 import { SLIME_COLORS } from './slime.mjs';
@@ -109,7 +109,8 @@ export class Stage {
             // The gate slides rather than vanishing.
             gate.drawn = (gate.drawn ?? 0) + ((gate.open ? 0.93 : 0) - (gate.drawn ?? 0)) * 0.2;
             const x = gate.col * T - camera.x, y = gate.row * T - camera.y;
-            if (seen(x, y, T, gate.h * T)) drawGate(ctx, x, y, gate.h * T, gate.drawn, theme);
+            if (gate.bridge) { if (seen(x, y, gate.w * T, T)) drawBridge(ctx, x, y, gate.w * T, 1 - gate.drawn / 0.93, time); }
+            else if (seen(x, y, T, gate.h * T)) drawGate(ctx, x, y, gate.h * T, gate.drawn, theme);
         }
         for (const plate of gadgets.plates) {
             const x = plate.col * T - camera.x, y = plate.row * T - camera.y;

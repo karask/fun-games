@@ -16,7 +16,7 @@ const server = createServer(async (req, res) => {
     try {
         let body = await readFile(file);
         // Let the checks read the game's private state.
-        if (file.endsWith(path.join('slimetales', 'game.js'))) body = String(body).replace('            this.slamming = true;', '            this.slamming = true; slams++;') + '\nvar slams = 0;\nwindow.__test = { player: i => players[i], state: () => state, view: () => [CANVAS_W, CANVAS_H], camera: () => camera, width: () => levelData.width * TILE_SIZE, win: () => levelComplete(), slams: () => slams, beat: () => { boss.s.hp = 0; },  put(x, y) { players[0].x = x; players[0].y = y; } };';
+        if (file.endsWith(path.join('slimetales', 'game.js'))) body = String(body).replace('            this.slamming = true;', '            this.slamming = true; slams++;') + '\nvar slams = 0;\nwindow.__test = { player: i => players[i], state: () => state, view: () => [CANVAS_W, CANVAS_H], camera: () => camera, width: () => levelData.width * TILE_SIZE, win: () => levelComplete(), slams: () => slams, beat: () => { boss.s.hp = 0; }, gem: i => [gems[i].x, gems[i].y], pop: i => players[i].pop(), home(i) { players[i].x = levelData.endFlag.col * TILE_SIZE - 2; players[i].y = levelData.endFlag.row * TILE_SIZE - 38; },  put(x, y) { players[0].x = x; players[0].y = y; } };';
         res.writeHead(200, { 'content-type': types[path.extname(file)] || 'application/octet-stream' }).end(body);
     } catch { res.writeHead(404).end(); }
 });
@@ -28,7 +28,10 @@ const browser = await chromium.launch();
 async function open(width, height, url, touch = true) {
     const context = await browser.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch, deviceScaleFactor: touch ? 2 : 1 });
     await context.route(/googleapis|gstatic/, route => route.abort());
-    await context.addInitScript(() => localStorage.setItem('slimetales_progress', '25'));
+    await context.addInitScript(() => {
+        localStorage.setItem('slimetales_progress', '25');
+        localStorage.setItem('slimetales_record', JSON.stringify({ seen: ['start', 'world1', 'world2', 'world3', 'world4'] }));
+    });
     const page = await context.newPage();
     page.errors = [];
     page.on('pageerror', error => page.errors.push(error.message));
@@ -58,6 +61,7 @@ try {
         await page.waitForTimeout(100);
         await page.shot(`${name}-levels`);
         const levelButton = await page.locator('.level-btn').nth(24).boundingBox();
+        assert.equal(await page.locator('.level-btn').count(), 25);
         assert(levelButton.x >= 0 && levelButton.x + levelButton.width <= w, 'level buttons fit');
         await page.locator('.level-btn').first().tap();
         await page.waitForTimeout(300);
@@ -134,7 +138,7 @@ try {
     assert(!await desk.locator('#touch-pads').isVisible(), 'no touch buttons on a computer');
     await desk.shot('desktop-play');
     // Every level draws without errors, from start to finish.
-    for (let level = 0; level < 25; level++) {
+    for (let level = 0; level < 28; level++) {
         await desk.evaluate(async level => {
             selectLevel(level);
             for (const along of [0.3, 0.7, 1]) {
@@ -155,7 +159,7 @@ try {
     // A computer can be played without the mouse, menus included.
     const pc = await open(1920, 1080, '/games/slimetales/', false);
     const state = () => pc.evaluate(() => __test.state());
-    const focused = () => pc.evaluate(() => document.activeElement.textContent);
+    const focused = () => pc.evaluate(() => document.activeElement.getAttribute('aria-label') || document.activeElement.textContent);
     const box = await pc.locator('#gameCanvas').boundingBox();
     assert(box.width === 1920 && box.height === 1080, 'the picture fills the window');
     await pc.keyboard.press('ArrowDown');
@@ -163,11 +167,10 @@ try {
     await pc.keyboard.press('ArrowUp');
     await pc.keyboard.press('Enter');
     assert.equal(await state(), 'LEVEL_SELECT');
-    assert.equal(await focused(), 'Boss');
+    assert.match(await focused(), /^Boss/);
     await pc.shot('pc-levels');
-    await pc.keyboard.press('ArrowUp');
-    await pc.keyboard.press('ArrowRight');
-    assert.equal(await focused(), '20');
+    await pc.keyboard.press('ArrowDown');
+    assert.match(await focused(), /^Level 20/);
     await pc.keyboard.press('Escape');
     assert.equal(await state(), 'MENU');
     await pc.keyboard.press('Enter');
@@ -209,6 +212,51 @@ try {
     assert(Math.abs((await player(pc, 0)).x - pair[0].x) < 2 && (await player(pc, 1)).x > pair[1].x + 30, 'only player 2 moves');
     assert.deepEqual(pc.errors, []);
     await pc.context().close();
+
+    // Gems, stars, colours, sound and the story.
+    const extras = await open(1280, 800, '/games/slimetales/', false);
+    await extras.evaluate(() => { localStorage.clear(); });
+    const now = () => extras.evaluate(() => __test.state());
+    await extras.context().addInitScript(() => localStorage.clear());
+    await extras.reload();
+    await extras.waitForTimeout(300);
+    await extras.keyboard.press('Enter');
+    assert.equal(await now(), 'STORY', 'the story opens the first game');
+    await extras.shot('story');
+    for (let i = 0; i < 3; i++) await extras.keyboard.press('Enter');
+    assert.equal(await now(), 'LEVEL_SELECT');
+    assert.equal(await extras.locator('.level-btn.unlocked').count(), 1);
+    await extras.keyboard.press('Enter');
+    await extras.evaluate(() => { const [x, y] = __test.gem(0); __test.put(x - 19, y - 19); });
+    // A gem is kept at once.
+    await extras.waitForFunction(() => Object.values(JSON.parse(localStorage.getItem('slimetales_record')).best)[0]?.gems === 1, null, { timeout: 3000 });
+    await extras.keyboard.press('m');
+    assert.equal(await extras.evaluate(() => localStorage.getItem('slimetales_music') + localStorage.getItem('slimetales_effects')), 'offoff');
+    await extras.evaluate(() => __test.win());
+    assert.equal(await extras.locator('#complete-stars .on').count(), 2);
+    await extras.locator('#level-complete-overlay .btn-secondary').click();
+    await extras.locator('.map-buttons button').first().click();
+    assert.equal(await extras.locator('.swatch:enabled').count(), 2);
+    await extras.keyboard.press('ArrowRight');
+    await extras.keyboard.press('Enter');
+    assert.equal(await extras.evaluate(() => JSON.parse(localStorage.getItem('slimetales_record')).colors.join()), '1,0');
+    await extras.keyboard.press('Escape');
+    assert.equal(await now(), 'LEVEL_SELECT');
+
+    // A two-player level ends only when both are home, and a popped slime returns.
+    await extras.evaluate(() => { selectPlayers(2); });
+    assert.equal(await extras.locator('.level-btn.unlocked').count(), 5, 'two-player levels are open');
+    await extras.evaluate(() => { selectLevel(25); __test.pop(1); });
+    await extras.waitForTimeout(400);
+    assert.equal((await player(extras, 1)).alive, false);
+    await extras.waitForFunction(() => __test.player(1).alive, null, { timeout: 5000 });
+    await extras.evaluate(() => __test.home(0));
+    await extras.waitForTimeout(300);
+    assert.equal(await now(), 'PLAYING', 'one at home is not enough');
+    await extras.evaluate(() => __test.home(1));
+    await extras.waitForFunction(() => __test.state() === 'LEVEL_COMPLETE', null, { timeout: 5000 });
+    assert.deepEqual(extras.errors, []);
+    await extras.context().close();
 
     // Beating a boss ends its level.
     const fight = await open(1280, 800, '/games/slimetales/', false);

@@ -25,7 +25,7 @@ export function createHarness({ map = makeMap(), x = 96, y = 14 * 32 - 38, groun
     const drawContext = new Proxy({}, { get: () => noop, set: () => true });
     const element = () => ({
         width: 800, height: 560, style: {}, classList: { add: noop, remove: noop, toggle: noop },
-        addEventListener: noop, setAttribute: noop, focus: noop, appendChild: noop,
+        addEventListener: noop, setAttribute: noop, focus: noop, appendChild: noop, append: noop, prepend: noop, dataset: {},
         getContext: () => drawContext, getBoundingClientRect: () => ({ left: 0, top: 0, width: 800, height: 560 }),
     });
     const document = {
@@ -40,7 +40,7 @@ export function createHarness({ map = makeMap(), x = 96, y = 14 * 32 - 38, groun
         matchMedia: () => ({ matches: false, addEventListener: noop }),
     };
     const context = vm.createContext({
-        ...bindings, document, window, TILE, levels: [], worlds, console, Math, JSON,
+        ...bindings, document, window, TILE, levels: [], worlds, solo: 0, console, Math, JSON,
         localStorage: { getItem: () => null, setItem: noop },
         requestAnimationFrame: noop, performance: { now: () => 0 },
         setTimeout: noop, clearTimeout: noop,

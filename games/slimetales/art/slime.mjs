@@ -1,9 +1,26 @@
-import { alpha, ellipse, glow } from './kit.mjs';
+import { alpha, darken, ellipse, glow, lighten } from './kit.mjs';
 
 export const SLIME_COLORS = [
     { light: '#ff9cf4', base: '#ee2bd6', dark: '#8d0c92', deep: '#4e0560', rim: '#ffc4f8', glow: '#ff4be0', iris: '#5a1668' },
     { light: '#9beaff', base: '#1fa9f2', dark: '#0c55a8', deep: '#062c63', rim: '#d2f6ff', glow: '#3cc4ff', iris: '#123a78' },
 ];
+
+const PINK = SLIME_COLORS[0], BLUE = SLIME_COLORS[1];
+export function shades(base) {
+    if (base === PINK.base) return PINK;
+    if (base === BLUE.base) return BLUE;
+    return { light: lighten(base, 0.48), base, dark: darken(base, 0.45), deep: darken(base, 0.76), rim: lighten(base, 0.72), glow: lighten(base, 0.1), iris: darken(base, 0.62) };
+}
+
+// Thirty steps round the colour wheel; each is worked out only once.
+const wheel = [];
+export function rainbow(time) {
+    const step = Math.floor(time / 7) % 30;
+    return wheel[step] ||= shades('#' + [0, 8, 4].map(n => {
+        const k = (n + step * 0.4) % 12;
+        return Math.round(255 * (0.56 - 0.42 * Math.max(-1, Math.min(k - 3, 9 - k, 1)))).toString(16).padStart(2, '0');
+    }).join(''));
+}
 
 // `look` holds what the slime is doing; the body supplies its soft outline.
 export function drawSlime(ctx, body, colors, look) {

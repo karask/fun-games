@@ -58,10 +58,11 @@ const ACTIONS = [];
 for (const side of [1, 0, -1]) for (const other of ['', 'ArrowUp', 'ArrowDown']) ACTIONS.push({ side, other });
 ACTIONS.push({ side: 0, other: 'Slam' }); // down, up, down
 
-export function findRoute(level, from, to, { strength, hazardMargin, startTime = 0, ticks = 6, limit = 250000, fine = 6, hurry = 0, rest = false, piece = false, resume = null } = {}) {
+export function findRoute(level, from, to, { strength, hazardMargin, startTime = 0, ticks = 6, limit = 250000, fine = 6, hurry = 0, rest = false, piece = false, held = [], resume = null } = {}) {
     const game = loadGame({ strength, hazardMargin });
     const { p, movers, crumbles, gadgets, creatures } = game.begin(level, from, startTime);
     p.grounded = true;
+    gadgets.held = held; // gates a partner is holding
     const goalX = to ? to.col * 32 + 16 : 0, goalY = to ? to.row * 32 : 0;
     const slams = level.map.some(row => row.includes(8)) || creatures.some(c => c.kind === 'crab');
     const actions = slams ? ACTIONS : ACTIONS.slice(0, -1);
@@ -121,7 +122,9 @@ export function findRoute(level, from, to, { strength, hazardMargin, startTime =
             if (won) {
                 const path = [a];
                 for (let i = index; nodes[i].parent >= 0; i = nodes[i].parent) path.push(nodes[i].action);
-                return { found: true, seconds: (node.time + ticks) / 60, explored, actions: path.reverse(), ticks,
+                const trail = [];
+                for (let i = index; i >= 0; i = nodes[i].parent) trail.push([nodes[i].v[0] + nodes[i].v[4] / 2, nodes[i].v[1] + nodes[i].v[5] / 2]);
+                return { found: true, trail: trail.reverse(), seconds: (node.time + ticks) / 60, explored, actions: path.reverse(), ticks,
                     state: { ...save(), time: node.time + ticks } };
             }
             const k = key();
@@ -151,6 +154,7 @@ export function legs(level) {
 // Finish one stretch, trying a patient search before a hasty one.
 export function finishLeg(level, { from, stops }, options = {}) {
     let resume = null, seconds = 0, explored = 0;
+    const trail = [];
     for (const to of stops) {
         let result;
         for (const hurry of [0, 0.15, 0.5]) {
@@ -160,9 +164,10 @@ export function finishLeg(level, { from, stops }, options = {}) {
         }
         if (!result.found) return { ...result, explored, stuckBefore: to };
         resume = result.state;
+        trail.push(...result.trail);
         seconds = result.state.time / 60;
     }
-    return { found: true, seconds, explored };
+    return { found: true, seconds, explored, trail };
 }
 
 // Beat a boss. Time only moves forward in a fight, so this keeps a crowd of
