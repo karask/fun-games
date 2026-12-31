@@ -9,11 +9,16 @@ import {
   OBJECT_EVIDENCE,
   PUZZLES,
   ENDINGS,
+  DEDUCTIONS,
+  MEMORY_EVIDENCE,
 } from "./story.mjs";
+import { GREETINGS, topicsFor, replyFor, caseAgainstAldric } from "./dialogue.mjs";
 const own = (o, k) => Object.hasOwn(o, k);
+const OBJECT_NAMES = { threshold: "Doorstep", rune: "Mark on your wrist" };
 export const nameOf = (id) =>
   items[id]?.name ||
   npcs[id]?.name ||
+  OBJECT_NAMES[id] ||
   id.replaceAll("_", " ").replace(/\b\w/g, (c) => c.toUpperCase());
 export function record(s, text, kind = "action", speaker = "") {
   s.history.push({ id: ++s.serial, room: s.room, text, kind, speaker });
@@ -22,18 +27,37 @@ export function record(s, text, kind = "action", speaker = "") {
 export function discover(s, id) {
   if (!own(EVIDENCE, id) || s.evidence.includes(id)) return false;
   s.evidence.push(id);
-  record(s, `Evidence recorded: ${EVIDENCE[id].title}.`, "discovery");
+  record(s, `New clue: ${EVIDENCE[id].title}.`, "discovery");
   return true;
+}
+// Two clues that explain each other become a conclusion.
+const linked = (d, a, b) => d.pairs.some(([x, y]) => (x === a && y === b) || (x === b && y === a));
+export const openConnections = (s) =>
+  Object.keys(DEDUCTIONS).filter(
+    (id) => !s.flags[id] && DEDUCTIONS[id].pairs.some((p) => p.every((e) => s.evidence.includes(e))),
+  );
+function connect(s, a, b) {
+  if (a === b || ![a, b].every((id) => s.evidence.includes(id))) {
+    record(s, "Choose two clues from your journal.", "notice");
+    return;
+  }
+  const matches = Object.keys(DEDUCTIONS).filter((id) => linked(DEDUCTIONS[id], a, b)),
+    fresh = matches.find((id) => !s.flags[id]);
+  if (fresh) {
+    s.flags[fresh] = true;
+    record(s, `${DEDUCTIONS[fresh].title}. ${DEDUCTIONS[fresh].text}`, "insight");
+  } else if (matches.length) record(s, "You have already followed that thought to its end.", "notice");
+  else record(s, "You turn the two over in your mind. They do not explain each other.", "notice");
 }
 export function createJourney() {
   const s = {
     version: VERSION,
-    room: "elders_hut",
-    inventory: ["shard_1"],
+    room: "ruined_village",
+    inventory: [],
     taken: [],
-    shards: ["shard_1"],
-    flags: {},
-    visited: ["elders_hut"],
+    shards: [],
+    flags: { opening: true },
+    visited: ["ruined_village"],
     evidence: [],
     history: [],
     serial: 0,
@@ -43,13 +67,24 @@ export function createJourney() {
     conversation: null,
     ending: null,
   };
+  record(s, "You do not know your name. You reach for it, and there is only smoke. Close by, somebody is calling for help.", "arrival");
+  return s;
+}
+// The opening ends when Aldric brings the traveller to his hut and hands over the first shard.
+function receiveShard(s) {
+  delete s.flags.opening;
+  s.room = "elders_hut";
+  s.conversation = null;
+  s.visited.push("elders_hut");
+  s.inventory.push("shard_1");
+  s.shards.push("shard_1");
   record(
     s,
-    "Aldric has placed the first shard in your hand. His lantern still hangs beside the door. Your journey begins with what you choose to notice.",
+    "He sits you down until the room stops moving. Then he puts something in your hand: a splinter of the Crown, black fire folded inside gold. “I saved this one,” Aldric says. “There are four more. Take the lantern by the door, and go quickly.”",
     "arrival",
   );
   record(s, MEMORIES.shard_1.text, "memory");
-  return s;
+  discover(s, MEMORY_EVIDENCE.shard_1);
 }
 export function reachable(s, id) {
   if (s.inventory.includes(id)) return true;
@@ -78,9 +113,23 @@ export function availableItems(s) {
   ].filter((id) => !s.taken.includes(id) && reachable(s, id));
 }
 export function roomNPCs(s) {
-  return s.room === "throne_room" && s.flags.crown_assembled
-    ? ["aldric_throne"]
-    : rooms[s.room].npcs;
+  const f = s.flags;
+  switch (s.room) {
+    case "ruined_village":
+      return f.opening
+        ? [...(f.mira_saved || f.mira_left ? [] : ["mira"]), ...(f.aldric_here ? ["aldric_village"] : [])]
+        : [];
+    case "elders_hut":
+      return f.aldric_gone ? [] : ["aldric_village"];
+    case "crossroads_inn":
+      return ["innkeeper", ...(f.mira_saved ? ["mira"] : [])];
+    case "witchs_cabin":
+      return ["yarrow", ...(f.mira_left ? ["mira"] : [])];
+    case "throne_room":
+      return f.crown_assembled ? ["aldric_throne"] : [];
+    default:
+      return rooms[s.room].npcs;
+  }
 }
 export function objects(s) {
   return Object.keys(rooms[s.room].examine).filter(
@@ -153,6 +202,14 @@ export function exits(s, roomId = s.room) {
     if (index >= 0) result[index] = e;
     else result.push(e);
   }
+  if (s.flags.opening)
+    for (const e of result)
+      Object.assign(e, {
+        open: false,
+        reason: s.flags.aldric_here
+          ? "The smoke is too thick to find the way alone. The old man is waiting."
+          : "Your legs will not carry you that far yet. Somebody is calling, close by.",
+      });
   return result;
 }
 function enter(s, id) {
@@ -162,21 +219,37 @@ function enter(s, id) {
     s.visited.push(id);
     record(s, `You arrive at ${rooms[id].title}.`, "arrival");
   } else record(s, `You return to ${rooms[id].title}.`, "arrival");
-  if (id === "citadel_gate" && s.flags.knight_healed && !s.flags.citadel_open) {
-    s.flags.citadel_open = true;
-    s.flags.knight_helped = true;
-    record(
-      s,
-      "The knight waits beneath the gate. “You saved my life. Let me open the road for yours.” His royal seal stills the ward.",
-      "dialogue",
-      "The knight",
-    );
+  if (id === "elders_hut" && s.flags.aldric_careful && !s.flags.aldric_gone && !s.evidence.includes("vessel") && !s.flags.scrolls_burned) {
+    s.flags.scrolls_burned = true;
+    record(s, "There is a smell of burnt paper. Most of the scrolls are gone from the desk. Aldric is brushing ash from his sleeve.", "special");
+  }
+  if (id === "citadel_gate" && s.flags.knight_healed && !s.flags.citadel_open && !s.flags.knight_refused) {
+    if (s.flags.knight_deceived) {
+      s.flags.knight_refused = true;
+      record(
+        s,
+        "The knight is waiting under the gate. As you come near, the ward leans toward your wrist, and he sees it. “You let me thank you,” he says. He puts his seal back inside his glove and stands aside. “Open it yourself. I think you know how.”",
+        "dialogue",
+        "The knight",
+      );
+    } else {
+      s.flags.citadel_open = true;
+      s.flags.knight_helped = true;
+      record(
+        s,
+        s.flags.knight_honest
+          ? "The knight is waiting under the gate, leaning on his sword like a stick. “I told you I’d need a head start.” He sets his seal to the ward, and it goes out. “I know who I’m letting in,” he says. “I’m letting you in.”"
+          : "The knight is waiting under the gate, leaning on his sword like a stick. “You gave me this day,” he says. “I’ll spend it here.” He sets his seal to the ward, and it goes out.",
+        "dialogue",
+        "The knight",
+      );
+    }
   }
   if (id === "throne_room" && !s.flags.finale_seen) {
     s.flags.finale_seen = true;
     record(
       s,
-      "This is the final chamber. You can still leave, investigate, and return. Binding the fragments will summon Aldric; speaking to him will never make a decision for you.",
+      "This is where the road ends. You can still leave and come back. Nothing here is decided until you decide it.",
       "special",
     );
   }
@@ -213,25 +286,29 @@ export function describe(s) {
     case "dragons_lair":
       return `${s.flags.dragon_permission ? "Pyraxis has agreed to release his charge." : "Pyraxis rests one claw beside the Ember Shard. Talk to him before attempting to take it."} ${has("shard_4") ? "The shard glows among the offerings." : "Its place among the offerings is empty."}\n\nThe mountain pass lies DOWN.`;
     case "witchs_cabin":
-      return `Yarrow tends a copper cauldron in the crooked house above the marsh. ${s.flags.yarrow_intimidated ? "She keeps her distance." : s.flags.yarrow_trust ? "She looks up with cautious hope." : "Her eyes linger on your face."}\n\n${has("shield") ? "A warded shield rests against the wall." : ""} ${has("compass") ? "A brass compass waits on a shelf." : ""}\n\nThe temple lies EAST. The marsh lies NORTH.`;
+      return `Yarrow tends a copper cauldron in the crooked house above the marsh. ${s.flags.yarrow_intimidated ? "She keeps her distance." : s.flags.yarrow_trust ? "She looks up with cautious hope." : "Her eyes linger on your face."}${s.flags.mira_left ? " The woman from under the beams is here, with a blanket round her shoulders." : ""}\n\n${has("shield") ? "A warded shield rests against the wall." : ""} ${has("compass") ? "A brass compass waits on a shelf." : ""}\n\nThe temple lies EAST. The marsh lies NORTH.`;
     case "shadow_vale":
       return `${s.flags.vale_charted ? "You have charted a safe path between the memorial stones." : "The valley’s shifting paths turn around memorial stones. A compass or the memorial inscriptions may guide you."}\n\nThe citadel lies SOUTH. The King’s Road lies DOWN; you can still return to the realm.`;
     case "citadel_gate":
       return `${s.flags.citadel_open ? "The ward is quiet and the black gates stand open." : "A pale ward seals the black iron gates. It watches the rune on your wrist."}\n\nThe Great Hall lies SOUTH. The valley lies NORTH.`;
     case "throne_room":
-      return `${s.flags.crown_assembled ? "The assembled Crown burns in its EMPTY frame. Aldric waits nearby; he has not touched it. Its power remains contained until you decide." : "Five sockets wait in the empty crown frame. Gathering the fragments here will briefly contain their power. It will also summon Aldric."}\n\n${has("sword") ? "Your old blade hangs beside the throne." : "The sword’s mount is empty."} You can leave NORTH to the Great Hall.`;
+      return `${s.flags.crown_assembled ? "The Crown burns in its frame, whole, on nobody’s head. Aldric stands a few steps from it. He has not touched it. He is waiting for you." : "A black throne stands under a tall window. In front of it is an empty crown frame with five sockets. The shards pull toward it so hard that you have to lean back."}\n\n${has("sword") ? "Your old blade hangs beside the throne." : "The sword’s mount is empty."} You can leave NORTH to the Great Hall.`;
     case "kings_road":
       return `${s.flags.knight_healed ? r.descriptionKnightHealed : r.description}${s.flags.all_shards ? "\n\nThe five fragments reveal a hidden trail UP to Shadow Vale." : ""}`;
     case "elders_hut":
-      return `${r.description}\n\n${has("lantern") ? "A brass LANTERN hangs beside the door." : "The lantern’s hook is empty."}`;
+      return `A small, tidy hut. Outside, everything burned. In here there is not even soot. ${s.flags.scrolls_burned ? "Star charts cover the walls. The desk is nearly bare, and there is ash in the candle dish." : "Star charts cover the walls, and scrolls are stacked on the desk."}\n\n${s.flags.aldric_gone ? "The carved chair is empty." : "Aldric sits in a carved chair, turning a ring on his finger."} ${has("lantern") ? "A brass LANTERN hangs beside the door." : "The lantern’s hook is empty."}\n\nThe ruined village lies EAST, across the doorstep.`;
+    case "ruined_village":
+      if (s.flags.opening)
+        return `You wake on hot ash. ${s.flags.mira_saved ? "The beams you moved lie smoking where you dropped them." : s.flags.mira_left ? "The voice under the beams has stopped." : "A house has come down beside you, and an arm is reaching out from under the beams."} There was a village here. On the one wall still standing, something has burned a shape.\n\nYour own wrist aches.${s.flags.aldric_here ? " An old man in grey is watching you through the smoke." : ""}`;
+      return `${r.description}${s.flags.mira_saved ? "\n\nThe beams you lifted lie where you dropped them. Small footprints run north." : s.flags.mira_left ? "\n\nThe beams have been dragged aside, and there is a hollow in the ash. Somebody came back for her. The footprints lead south, to the marsh." : ""}`;
     case "crossroads_inn":
-      return !has("rope") && !has("wanted_poster")
+      return (!has("rope") && !has("wanted_poster")
         ? r.descriptionNoItems
         : !has("rope")
           ? r.descriptionNoRope
           : !has("wanted_poster")
             ? r.descriptionNoPoster
-            : r.description;
+            : r.description) + (s.flags.mira_saved ? "\n\nThe woman you pulled from under the beams stands at the end of the bar. She has washed most of the soot off." : "");
     case "whispering_woods":
       return has("healing_herb") ? r.description : r.descriptionNoHerb;
     case "dwarven_gate":
@@ -254,6 +331,11 @@ export function describe(s) {
 }
 function inspect(s, id, read = false) {
   const r = rooms[s.room];
+  if (s.flags.opening && id === "rune") {
+    record(s, "There is a mark on the inside of your wrist: a line with two branches. It is warm. It is the only thing about you that you are sure is yours.", "observation");
+    discover(s, "wrist");
+    return;
+  }
   if (objects(s).includes(id)) {
     const resolved = {
       altar_runes:
@@ -268,6 +350,9 @@ function inspect(s, id, read = false) {
       rubble:
         s.flags.rubble_cleared &&
         "Broken stones have been cleared from the eastern passage.",
+      scrolls:
+        s.flags.scrolls_burned &&
+        "Ash, mostly. One corner has survived in the candle dish: a drawing of the Crown, with a knotted string to show the size of the brow. You try the string on your own head. It is two fingers too short.",
       heat_shimmer:
         s.flags.heat_survived &&
         "The ward has quieted. You can pass safely into the lair.",
@@ -302,7 +387,10 @@ function inspect(s, id, read = false) {
     read ? "reading" : "observation",
   );
   if (id === "wanted_poster") discover(s, "portrait");
-  if (id === "journal" && read) discover(s, "ritual");
+  if (id === "journal" && read) {
+    discover(s, "ritual");
+    discover(s, "margin");
+  }
 }
 function take(s, id) {
   if (!own(items, id) || !availableItems(s).includes(id)) {
@@ -313,12 +401,17 @@ function take(s, id) {
     );
     return;
   }
+  if (id === "rope" && s.flags.inn_lied && !s.flags.mira_saved) {
+    record(s, "“Not that,” says the innkeeper, without looking up. “I lend to people who tell me the truth.”", "dialogue", "Innkeeper");
+    return;
+  }
   s.inventory.push(id);
   s.taken.push(id);
   record(s, items[id].pickupText || `You take the ${nameOf(id)}.`, "pickup");
   if (SHARDS.includes(id)) {
     s.shards.push(id);
     record(s, MEMORIES[id].text, "memory");
+    if (MEMORY_EVIDENCE[id]) discover(s, MEMORY_EVIDENCE[id]);
     if (s.shards.length === 5) {
       s.flags.all_shards = true;
       record(
@@ -450,7 +543,7 @@ function use(s, id, on) {
     discover(s, "knight");
     record(
       s,
-      "The herb dissolves into blue light. The knight breathes freely again. “Your mark… I saw it in the attack. But you chose to save me. I will remember that.”",
+      "The leaves go to blue light between your fingers. The knight breathes in, all the way, for the first time in days. “There was a mark in the fire,” he says. “I scratched a warning about it.” His eyes have gone to your sleeve. “What’s wrong with your wrist?”",
       "dialogue",
       "The knight",
     );
@@ -557,116 +650,26 @@ function assemble(s) {
   s.conversation = null;
   record(
     s,
-    "The fragments settle into the EMPTY frame. Black light rises, bound to the pedestal instead of a wearer. This is containment: you can still sever the current.\n\nAldric enters. “Let me complete what we began,” he says. He waits for your answer. You may question him, release the power, or choose to claim it.",
+    `The shards tear out of your hands and slam into the frame, one after another. Black fire climbs to the ceiling, and stops there, held.\n\nFootsteps, behind you. ${
+      s.flags.aldric_gone
+        ? "Aldric walks past you without hurrying, as if he had only stepped out for a moment. “There,” he says. “I said you would.”"
+        : caseAgainstAldric(s).length >= 2
+          ? "Aldric comes in out of the dark. You had wondered when he would. “You did it,” he says, with tears in his eyes. You watch his hands instead."
+          : "It is Aldric. There are tears in his eyes. “You did it,” he says. “By the stars. The realm is saved.” He holds out his hand for the Crown. “May I?”"
+    }`,
     "special",
   );
 }
 export function dialogueTopics(s, id) {
-  if (!roomNPCs(s).includes(id)) return [];
-  const topic = (id, label, allowed = true) => (allowed ? { id, label } : null),
-    ev = (id) => s.evidence.includes(id);
-  const topics = {
-    aldric_village: [
-      topic("quest", "Ask about the scattered fragments"),
-      topic(
-        "mark",
-        "Compare your rune with the burn marks",
-        ev("wrist") && ev("burns"),
-      ),
-      topic("plans", "Question his years of preparation", ev("charts")),
-      topic("ritual", "Confront him with Elara’s record", ev("ritual")),
-    ],
-    wounded_knight: [
-      topic("help", "Ask what he needs", !s.flags.knight_healed),
-      topic("testimony", "Ask what he remembers", !!s.flags.knight_healed),
-      topic("pledge", "Ask for help at the citadel", !!s.flags.knight_healed),
-    ],
-    innkeeper: [
-      topic("roads", "Ask about roads and supplies"),
-      topic("face", "Show him the wanted portrait", ev("portrait")),
-      topic("rumors", "Ask about the dragon’s missing seal"),
-    ],
-    yarrow: [
-      topic("warning", "Ask why she recognizes you"),
-      topic(
-        "honest",
-        "Admit your fear and ask for help",
-        !s.flags.yarrow_trust && !s.flags.yarrow_intimidated,
-      ),
-      topic(
-        "threaten",
-        "Demand her knowledge by force",
-        !s.flags.yarrow_trust && !s.flags.yarrow_intimidated,
-      ),
-      topic(
-        "unbinding",
-        "Ask her to witness an unbinding",
-        !!s.flags.yarrow_trust && ev("shrine") && ev("ritual"),
-      ),
-      topic("directions", "Ask about the shield, compass and temple"),
-    ],
-    pyraxis: [
-      topic("burden", "Ask why he guards the shard"),
-      topic(
-        "memory",
-        "Tell him what you remember",
-        !s.flags.dragon_permission && s.shards.length >= 2,
-      ),
-      topic(
-        "return_relic",
-        "Return the stolen dragon seal",
-        !s.flags.dragon_permission && s.inventory.includes("dragon_relic"),
-      ),
-      topic("vow", "Promise to protect the realm", !s.flags.dragon_permission),
-      topic(
-        "demand",
-        "Demand the shard behind your shield",
-        !s.flags.dragon_permission && s.inventory.includes("shield"),
-      ),
-      topic(
-        "farewell",
-        "Ask what he hopes you will choose",
-        !!s.flags.dragon_permission,
-      ),
-    ],
-    aldric_throne: [
-      topic("ritual", "Ask what completing the ritual means"),
-      topic(
-        "confront",
-        "Lay out the evidence against him",
-        ev("ritual") || ev("aldric") || (ev("charts") && ev("yarrow")),
-      ),
-      topic(
-        "remember",
-        "Tell him you remember your old name",
-        ev("banners") || s.shards.length === 5,
-      ),
-      topic("time", "Tell him you need time to decide"),
-    ],
-  };
-  return (topics[id] || []).filter(Boolean);
+  return roomNPCs(s).includes(id) ? topicsFor(s, id) : [];
 }
-const GREETINGS = {
-  aldric_village:
-    "“The realm is waiting,” Aldric says. “But perhaps you have questions before you go.” His eyes flick to the shard in your hand.",
-  wounded_knight:
-    "The knight lifts his head. His armour bears the royal crest, stained with ash and blood.",
-  innkeeper:
-    "“A traveller,” the innkeeper says. “Or a familiar face in unfamiliar times. What do you need?”",
-  yarrow:
-    "Yarrow stills her spoon. “I know that face. But I do not yet know the person standing here.”",
-  pyraxis:
-    "“A memory can be a burden or a promise,” Pyraxis rumbles. “Tell me which you have brought.”",
-  aldric_throne:
-    "“We are so close,” Aldric says. He keeps his hands away from the Crown. He must wait for your decision.",
-};
 function talk(s, id) {
   if (!roomNPCs(s).includes(id)) {
     record(s, "That person is not here.", "notice");
     return;
   }
   s.conversation = id;
-  record(s, GREETINGS[id], "dialogue", nameOf(id));
+  record(s, GREETINGS[id](s), "dialogue", nameOf(id));
 }
 function respond(s, id, topic) {
   if (!dialogueTopics(s, id).some((t) => t.id === topic)) {
@@ -677,197 +680,92 @@ function respond(s, id, topic) {
     );
     return;
   }
-  const say = (text) => record(s, text, "dialogue", nameOf(id));
-  if (id === "aldric_village") {
-    if (topic === "quest")
-      say(
-        "“One fragment sleeps beneath the forest stones. Another in the dwarven mountain. Seek the dragon and the sunken temple for the others. When all five answer, return to the King’s Road.”",
-      );
-    if (topic === "mark") {
-      s.flags.aldric_questioned = true;
-      say(
-        "Aldric looks away. “Magic leaves echoes. You may have stood too close to the destruction.” He answers quickly—too quickly—and will not meet your eyes.",
-      );
-    }
-    if (topic === "plans") {
-      s.flags.aldric_questioned = true;
-      say(
-        "“I was a scholar before I was your guide. Preparation is not guilt.” He folds the oldest chart so that you cannot see its date.",
-      );
-    }
-    if (topic === "ritual") {
-      s.flags.aldric_confronted = true;
-      discover(s, "aldric");
-      say(
-        "“Elara saw only part of the design. Yes, I prepared the forgetting. You were dangerous. Would you have preferred to remain what you were?” His warmth has become calculation.",
-      );
-    }
-  } else if (id === "wounded_knight") {
-    if (topic === "help")
-      say(
-        "“Blue leaves… in the forest. Healing herbs. I cannot go far without them.”",
-      );
-    if (topic === "testimony") {
-      discover(s, "knight");
-      say(
-        "“I saw that rune in the fire. I cannot explain why its bearer has now saved me. Perhaps what we do next matters more than a name.”",
-      );
-    }
-    if (topic === "pledge") {
-      s.flags.knight_pledged = true;
-      say(
-        "“My royal seal can pass the citadel ward. I will meet you there. Whatever you once were, I owe you this chance.”",
-      );
-    }
-  } else if (id === "innkeeper") {
-    if (topic === "roads")
-      say(
-        "“The forest is west of the road. The mine is east; the marsh is south. Take the rope and the poster if they help. Keep anything you learn—people repeat only half the truth.”",
-      );
-    if (topic === "face") {
-      discover(s, "portrait");
-      say(
-        "His fingers tighten around the tankard. “The eyes are alike. But that drawing was made in terror. I will judge the person who leaves this room by what they do.”",
-      );
-    }
-    if (topic === "rumors")
-      say(
-        "“Dwarven scavengers once carried a bronze seal from the dragon’s mountain. Their expedition never came back. Search the abandoned mine, if you go there.”",
-      );
-  } else if (id === "yarrow") {
-    if (topic === "warning") {
-      discover(s, "yarrow");
-      say(
-        "“I saw your face when my village burned. That is a fact. I see you searching for answers now; that is another. The Crown magnifies its wearer’s will. Ask yourself whose will Aldric hopes to restore.”",
-      );
-    }
-    if (topic === "honest") {
-      s.flags.yarrow_trust = true;
-      discover(s, "yarrow");
-      say(
-        "“Then begin with honesty. I will help you find a way to release the power. Elara left a journal in the temple; the forest shrine remembers words older than the Crown. Bring those discoveries back to me.”",
-      );
-    }
-    if (topic === "threaten") {
-      s.flags.yarrow_intimidated = true;
-      discover(s, "yarrow");
-      say(
-        "She draws back. “Take the tools. Elara’s journal is in the temple. But I will not put my life in your hands. Fear was the old kingdom’s language, too.”",
-      );
-    }
-    if (topic === "unbinding") {
-      s.flags.unbinding_known = true;
-      s.flags.yarrow_witness = true;
-      say(
-        "“Root to remember, star to witness, flame to release. At the empty frame, speak those words with my vow. I will lend my voice from here. You can free the fragments without making the Crown whole.”",
-      );
-    }
-    if (topic === "directions")
-      say(
-        "“My shield will turn the dragon’s heat. The compass points toward dark power; use it in Shadow Vale. A rope can cross the temple, but its old sluices may still work.”",
-      );
-  } else if (id === "pyraxis") {
-    if (topic === "burden")
-      say(
-        "“I guarded the fragment because someone once promised there would be no more burning villages. I do not ask for gold. I ask whether a promise can mean something again.”",
-      );
-    if (topic === "memory") {
-      s.flags.dragon_permission = true;
-      s.flags.dragon_truth = true;
-      say(
-        "“You admit what you do not yet understand. That is more than your former self offered. Take the shard. Let the memory it carries trouble you honestly.”",
-      );
-    }
-    if (topic === "return_relic") {
-      consume(s, "dragon_relic");
-      s.flags.dragon_permission = true;
-      s.flags.dragon_repaid = true;
-      say(
-        "“My seal. Returned, not stolen again.” He removes his claw from the fragment. “A small act of repair can precede a greater one. Take your charge.”",
-      );
-    }
-    if (topic === "vow") {
-      s.flags.dragon_permission = true;
-      s.flags.dragon_vow = true;
-      say(
-        "“Then I accept your promise freely given. Take the shard. I will watch the roads beneath this mountain, and remember what follows.”",
-      );
-    }
-    if (topic === "demand") {
-      s.flags.dragon_permission = true;
-      s.flags.dragon_intimidated = true;
-      say(
-        "The dragon’s eyes narrow. “I could end you. But another struggle over this power would only repeat the past. Take it. Do not mistake restraint for trust.”",
-      );
-    }
-    if (topic === "farewell")
-      say(
-        "“A memory is not an order. You have already learned that. Now prove it to the world.”",
-      );
-  } else if (id === "aldric_throne") {
-    if (topic === "ritual")
-      say(
-        "“The frame holds the current. A wearer would command it. I offer to take that burden from you.” For the first time, he says plainly what he wants.",
-      );
-    if (topic === "confront") {
-      s.flags.aldric_confronted = true;
-      discover(s, "aldric");
-      say(
-        "“Yes. I designed the ritual. I stripped away your memories. You would not surrender power willingly.” His hands shake. “But the realm still needs someone strong enough to rule it.”",
-      );
-    }
-    if (topic === "remember") {
-      s.flags.identity_accepted = true;
-      say(
-        "“Then you know why I feared you.” He glances at the blade. “Memory does not oblige you to repeat yourself. But neither does it make you innocent.”",
-      );
-    }
-    if (topic === "time")
-      say(
-        "“I have waited years. I can wait another moment.” You are free to leave the chamber and return.",
-      );
-  }
+  const reply = replyFor(s, id, topic);
+  for (const flag of reply.set || []) s.flags[flag] = true;
+  for (const flag of reply.clear || []) delete s.flags[flag];
+  for (const item of reply.spend || []) consume(s, item);
+  record(s, reply.text, "dialogue", nameOf(id));
+  for (const clue of reply.learn || []) discover(s, clue);
+  if (reply.leave) receiveShard(s);
+  // Somebody who has just left cannot go on talking.
+  else if (s.conversation && !roomNPCs(s).includes(s.conversation)) s.conversation = null;
 }
 export function epilogue(s) {
+  const f = s.flags, dawn = s.ending === "true", king = s.ending === "domination";
   return [
-    s.flags.knight_healed
-      ? s.ending === "true"
-        ? "The knight survives to help rebuild the roads. He tells the story of the stranger who chose mercy."
-        : s.ending === "domination"
-          ? "The knight hides his royal seal. His gratitude cannot make him serve another tyrant."
-          : "The knight leads survivors away from Aldric’s growing shadow."
-      : "No aid reaches the wounded knight. His empty milestone becomes another name in the realm’s memory.",
-    s.flags.yarrow_trust
-      ? s.ending === "true"
-        ? "Yarrow plants herbs in the village ashes. Trust, once offered, has been answered."
-        : "Yarrow closes her door. She trusted the possibility of change; she will now protect others from what you chose."
-      : s.flags.yarrow_intimidated
-        ? "Yarrow remembers your threat. She leaves the marsh to shelter those who fear the Crown."
-        : "Yarrow watches from the marsh, unsure how much of her warning reached you.",
-    s.flags.dragon_repaid
-      ? "Pyraxis keeps his returned seal where the dawn can touch it. One old theft has been repaired."
-      : s.flags.dragon_vow
-        ? s.ending === "true"
-          ? "Pyraxis watches peaceful roads. Your promise has been kept."
-          : "Pyraxis watches the roads with sorrow. Your freely given promise has been broken."
-        : s.flags.dragon_intimidated
-          ? "Pyraxis withdraws from the affairs of kings. He has heard enough demands for one age."
-          : "Pyraxis waits to learn whether remembered truth can become a different future.",
-    s.flags.aldric_confronted
-      ? "You faced Aldric with evidence. Whatever followed, his design did not remain hidden."
-      : "Some of Aldric’s preparations remain unexplained in your account.",
-  ];
+    f.mira_saved
+      ? dawn
+        ? "Mira rebuilds the mill first. Over the door she carves two names: her father’s, and under it, smaller, the one you went by at the end."
+        : king
+          ? "Mira hears who sits on the throne. She thinks about the beam. She never tells anyone that it was you who lifted it."
+          : "Mira keeps the bakery oven lit through the dark years. When people ask if anyone ever fought back, she says that somebody once lifted a beam."
+      : f.mira_left
+        ? f.mira_amends
+          ? dawn
+            ? "Mira does not forgive you. She does plant something where the beams were, and she does not mind who asks her about it."
+            : "Mira remembers that you came back once to say you were sorry. She wonders what it was worth."
+          : "Mira lives. When the story is told, she adds the part about the morning somebody walked past her."
+        : null,
+    f.knight_healed
+      ? f.knight_deceived
+        ? "The knight tells the truth about you whenever he is asked, including the part where you did not."
+        : dawn
+          ? "The knight walks the forty-seven leagues to the capital. He tells the story of a stranger with a marked wrist and a handful of blue leaves."
+          : king
+            ? "The knight hides his seal and goes into the hills. Being grateful to you is the hardest thing he has ever done."
+            : "The knight leads what survivors he can find away from Aldric’s road."
+      : "Nobody comes for the knight. In spring, somebody finds the milestone, and the word he scratched on his crest.",
+    f.yarrow_trust
+      ? dawn
+        ? "Yarrow sleeps through the night. She had forgotten that people do."
+        : "Yarrow closes her door. She does not regret the soup. She regrets nearly everything else."
+      : f.yarrow_intimidated
+        ? "Yarrow moves deeper into the marsh, where it is harder to be found by people with your face."
+        : "Yarrow watches the northern sky from her step, and does not learn what you decided until it is over.",
+    f.dragon_repaid
+      ? "Pyraxis keeps the bronze seal where the morning can reach it."
+      : f.dragon_vow
+        ? dawn
+          ? "Pyraxis watches the roads all winter. Nothing burns. He finds that he is surprised."
+          : "Pyraxis watches the roads. He counts the fires. He does not accept another promise from anyone, ever."
+        : f.dragon_intimidated
+          ? "Pyraxis goes further into the mountain and pulls the stones in after him."
+          : "Pyraxis thinks about the traveller who said it without being asked. He tells the story to the coins.",
+    f.aldric_broken
+      ? "You faced Aldric with all of it, and he had nothing left to hide behind."
+      : f.aldric_confronted
+        ? "You faced Aldric with what you had worked out. There was more, and he knew it."
+        : caseAgainstAldric(s).length
+          ? "You had begun to understand what Aldric was. You never said it to him."
+          : "Some things about Aldric never did add up: the ring, the chalk, the hut that didn’t burn.",
+  ].filter(Boolean);
 }
 export function endingLines(s) {
+  const known = caseAgainstAldric(s).length;
   if (s.flags.unbound && s.ending === "true")
     return [
-      "You place the fragments around the empty frame. Root to remember. Star to witness. Flame to release.",
-      "Yarrow’s distant voice joins yours. The pieces lift, shining separately, and their power loosens like a knot. There is no whole Crown for anyone to claim.",
-      "Aldric arrives too late. The magic sustaining his design dissolves into the morning air. The frame is only metal again.",
-      "Your memories return without becoming commands. You name the harm you caused, and release the power that made you fear accountability.",
-      "Dawn reaches the ruined village. There is work to do—and, at last, a world free to choose its own future.",
+      "You lay the five shards around the empty frame. You do not put them in.",
+      "“Root,” you say, “to remember.” And you do remember. All of it. You stand there and let it come.",
+      "“Star, to witness.” Far away in the marsh, another voice says it with you.",
+      "“Flame, to let go.”",
+      "The shards rise, and drift apart, and go out one by one, like windows at the end of an evening. There is no Crown. There will not be one again.",
+      known >= 3
+        ? "Aldric comes in running. You have never seen him run. He looks at the empty frame, and at you, and you watch him understand that he taught you patience."
+        : "Aldric comes in running. “What have you done?” The kindness is gone from his face, and what is behind it is only tired, and very old.",
+      "The years he took from other people leave him all at once. The silver star rings on the stone, and rolls, and stops.",
+      "You still know who you were. You will know it tomorrow as well. Nobody is going to take it from you this time, not even as a mercy.",
+      "Dawn comes in through the tall window. It is a long walk back to the village, and there is a great deal to carry.",
     ];
-  return ENDINGS[s.ending]?.lines || [];
+  const lines = [...(ENDINGS[s.ending]?.lines || [])];
+  if (s.ending === "dark" && known >= 2)
+    lines.splice(0, 1, "You know what he is. You have known for a while. But you are so tired of being the one who decides. “Go ahead,” you say.");
+  if (s.ending === "true" && s.flags.aldric_confronted) {
+    lines[2] = "“Not that,” says Aldric. It is the first time you have heard him afraid. “Anything but that. I have worked so long.”";
+    lines[3] = "He has no mask left to drop. You took it from him, one clue at a time.";
+  }
+  if (s.ending === "domination" && s.flags.aldric_confronted)
+    lines[1] = "He sees it coming. After all you have told him, he can hardly be surprised. But he looks disappointed, and that is somehow worse.";
+  return lines;
 }
 function finish(s, type) {
   if (
@@ -895,10 +793,15 @@ function finish(s, type) {
   record(s, ENDINGS[type].subtitle, "ending");
 }
 const HINTS = {
+  opening: [
+    "Someone nearby needs you more than your name does.",
+    "Look at the fallen beams, and at the mark on your wrist. An old man will come soon.",
+    "Talk to the woman under the beams and decide. Then answer Aldric and go with him.",
+  ],
   elders_hut: [
     "Notice what Aldric studied before you arrived.",
     "His charts connect to symbols in the forest shrine. Take the lantern.",
-    "Read the star charts: flame follows root and star. The lantern is used on the marsh wisps.",
+    "Read the star charts: flame follows root and star. The lantern is for the marsh. Look at the scrolls, the doorstep and Aldric’s ring as well.",
   ],
   ancient_shrine: [
     "The altar’s symbols recur elsewhere.",
@@ -918,7 +821,7 @@ const HINTS = {
   dragons_lair: [
     "Pyraxis wants a reason to trust you.",
     "Talk about memories, return his lost seal, or offer a promise.",
-    "Talk to Pyraxis and choose a bargain. Then take the Ember Shard. The seal is hidden among the mine’s skeletons.",
+    "Tell Pyraxis what you remember, once you have two shards, or return the seal hidden among the mine’s skeletons. He will not take a promise from somebody who has just broken faith with a person.",
   ],
   shadow_vale: [
     "These shifting paths have landmarks.",
@@ -937,6 +840,12 @@ const HINTS = {
   ],
 };
 export function hint(s) {
+  if (s.flags.opening) {
+    const step = s.flags.aldric_here ? 2 : Math.min(1, s.hints[s.room] || 0);
+    s.hints[s.room] = step + 1;
+    record(s, HINTS.opening[step], "hint");
+    return step + 1;
+  }
   const level = Math.min(2, s.hints[s.room] || 0);
   s.hints[s.room] = level + 1;
   const fallback = [
@@ -945,6 +854,8 @@ export function hint(s) {
     "Key opens the dwarven lock; pickaxe clears rubble; lantern disperses wisps. Search the mine’s skeletons for an optional gift to the dragon.",
   ];
   record(s, (HINTS[s.room] || fallback)[level], "hint");
+  if (openConnections(s).length)
+    record(s, "Two of the clues in your journal explain each other.", "hint");
   return level + 1;
 }
 export function act(s, a) {
@@ -984,6 +895,9 @@ export function act(s, a) {
       break;
     case "reply":
       respond(s, npc, target);
+      break;
+    case "connect":
+      connect(s, target, on);
       break;
     case "assemble":
       assemble(s);
@@ -1052,6 +966,11 @@ export function act(s, a) {
       s.actions--;
       return false;
   }
+  // Aldric has been watching. He steps in if the traveller takes too long.
+  if (s.flags.opening && !s.flags.aldric_here && !s.conversation && s.actions >= 4) {
+    s.flags.aldric_here = true;
+    record(s, "An old man comes out of the smoke, leaning on a staff. “Leave it, friend,” he calls. “We have to go!”", "special");
+  }
   return true;
 }
 export function snapshot(s) {
@@ -1080,7 +999,6 @@ export function restore(text) {
       !ids(s.inventory, items, 30) ||
       !ids(s.taken, items, 30) ||
       !ids(s.shards, MEMORIES, 5) ||
-      !s.shards.includes("shard_1") ||
       !ids(s.visited, rooms, 18) ||
       !s.visited.includes(s.room) ||
       !ids(s.evidence, EVIDENCE, 30)
@@ -1089,12 +1007,13 @@ export function restore(text) {
     if (
       !s.flags ||
       Object.getPrototypeOf(s.flags) !== Object.prototype ||
-      Object.keys(s.flags).length > 60 ||
+      Object.keys(s.flags).length > 90 ||
       Object.entries(s.flags).some(
         ([key, v]) => !/^\w{1,40}$/.test(key) || typeof v !== "boolean",
       )
     )
       return null;
+    if (!s.shards.includes("shard_1") && !s.flags.opening) return null;
     if (
       !s.puzzles ||
       Object.keys(s.puzzles).length !== 2 ||
@@ -1154,5 +1073,9 @@ export function validateContent() {
     if (!own(items, id) || !own(MEMORIES, id)) errors.push(`Shard ${id}`);
   for (const id of Object.values(OBJECT_EVIDENCE))
     if (!own(EVIDENCE, id)) errors.push(`Evidence ${id}`);
+  for (const [id, d] of Object.entries(DEDUCTIONS))
+    for (const clue of d.pairs.flat())
+      if (!own(EVIDENCE, clue)) errors.push(`Deduction ${id} → ${clue}`);
+  for (const id of Object.keys(npcs)) if (!own(GREETINGS, id)) errors.push(`Greeting ${id}`);
   return errors;
 }

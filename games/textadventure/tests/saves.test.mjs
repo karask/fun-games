@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createSaves } from "../saves.mjs";
 import { createJourney, act, snapshot } from "../engine.mjs";
+import { awake } from "./routes.mjs";
 const memory = (data = {}) => ({
   data,
   getItem: (k) => data[k] ?? null,
@@ -9,7 +10,7 @@ const memory = (data = {}) => ({
   removeItem: (k) => delete data[k],
 });
 test("a journey saved before there were slots is still there", () => {
-  const old = createJourney();
+  const old = awake();
   act(old, { type: "take", target: "lantern" });
   const saves = createSaves(memory({ shattered_crown_run_v1: snapshot(old) }));
   assert.equal(saves.slot, 1);
@@ -42,6 +43,6 @@ test("damaged saves are ignored and blocked storage still plays", () => {
     const saves = createSaves(broken);
     saves.saveRun(createJourney());
     assert.equal(saves.ok, false);
-    assert.equal(saves.run().room, "elders_hut");
+    assert.equal(saves.run().room, "ruined_village");
   }
 });

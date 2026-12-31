@@ -11,8 +11,15 @@ Tap or click the rings in the picture, or use the list beside it. Everything in 
 - **Map:** the realm seen from above. Places you know can be tapped to travel; the rest is under fog.
 - **Journeys:** three can be saved side by side in one browser. Nothing is replaced without asking. A checkpoint before the finale lets the last chapter be replayed.
 
+## Story
+
+- The journey opens in the burned village and is played, not read. You choose what to do about Mira, trapped under the beams, before Aldric speaks to you.
+- What you did there, and how you answer people later, changes who helps you, what they say, and the epilogue.
+- The journal's Evidence page holds the clues you have found. Choose two that belong together to draw a conclusion. Enough conclusions let you face Aldric with what he did. The game can be finished without them.
+
 ## Structure
 
+- `dialogue.mjs` holds the greetings, topics and replies of everyone you can talk to, and when each one is offered.
 - `data.js` holds the original text, `story.mjs` the revised descriptions, evidence, memories and mechanisms.
 - `engine.mjs` owns the journey's state and its rules, with no page, timer or storage code.
 - `saves.mjs` keeps the three journeys. Slot 1 uses the storage names from before slots existed, so older saves carry on.
@@ -23,7 +30,7 @@ Tap or click the rings in the picture, or use the list beside it. Everything in 
 
 Every picture is our own 3D model, rendered to a file. The models are Python code in `art-source/`: `kit.py` (materials, trees, stonework, lights), `people.py` (the characters), `scenes.py` (the 18 places, the cover and the map) and `render.py`.
 
-A place is rendered once as you first find it. Each change (an item taken, a gate opened) is a small transparent patch over it. Rendering also writes `art/index.mjs`, which records where each object sits in its picture.
+A place is rendered once as you first find it. Each change (an item taken, a gate opened, somebody arriving) is a small transparent patch over it. Rendering also writes `art/index.mjs`, which records where each object sits in its picture.
 
 ```sh
 pip install bpy numpy pillow
@@ -49,7 +56,7 @@ node games/textadventure/tests/saves.test.mjs
 node games/textadventure/review/audit.mjs
 ```
 
-Engine coverage includes all 24 orders of collecting shards 2–5, each of the three endings, the unbound release, four dragon branches, both temple solutions, optional tool omissions, knight assistance, save restoration after every action in the route fixture, partial mechanisms, reachability, safe dialogue, terminal guards, hint limits and content references. Audio tests check gesture creation, repeated-cue limits, regional transition cleanup, mute and unsupported browsers.
+Engine coverage includes all 24 orders of collecting shards 2–5, each of the three endings, both choices in the opening, connecting clues early, late or never, the unbound release, four dragon branches, both temple solutions, optional tool omissions, knight assistance, save restoration after every action in the route fixture, partial mechanisms, reachability, safe dialogue, terminal guards, hint limits and content references. Audio tests check gesture creation, repeated-cue limits, regional transition cleanup, mute and unsupported browsers.
 
 Art tests check that every place, patch and face has its file, that everything a traveller can act on can be tapped, and that tap targets do not overlap on a phone. Save tests cover older saves, three separate journeys, damaged data and blocked storage.
 

@@ -6,7 +6,24 @@ sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 OUT = os.path.join(HERE, '..', 'art'); TMP = os.environ.get('RENDER_TMP', '/tmp/crown'); os.makedirs(OUT, exist_ok=True); os.makedirs(TMP, exist_ok=True)
 W, H = 1600, 900
+FIGURES = ('mira', 'aldric', 'gone')
 SAMPLES = int(os.environ.get('SAMPLES', 26))
+
+def cut(name, k):
+    """Turns a rendered state into a transparent patch. People are cut out closely, so that one figure's patch never covers another."""
+    import numpy as np
+    from PIL import Image, ImageFilter
+    arr = lambda i: np.asarray(i).astype(float); soft = lambda i: arr(i.filter(ImageFilter.GaussianBlur(2)))
+    p = Image.open(f'{TMP}/{name}-{k}.png').convert('RGB'); X, Y = json.load(open(f'{TMP}/{name}-{k}.box'))
+    b = Image.open(f'{TMP}/{name}.png').convert('RGB').crop((X, Y, X + p.width, Y + p.height)); d = np.abs(soft(p) - soft(b)).max(2)
+    m = Image.fromarray((np.clip((d - 3) / 6, 0, 1) * 255).astype('uint8')).filter(ImageFilter.MaxFilter(9)).filter(ImageFilter.GaussianBlur(4))
+    if k in FIGURES:
+        core = Image.fromarray(((d > 26) * 255).astype('uint8')).filter(ImageFilter.MinFilter(9)).filter(ImageFilter.MaxFilter(9))
+        near = core.resize((p.width // 4, p.height // 4)).filter(ImageFilter.MaxFilter(13)).filter(ImageFilter.GaussianBlur(4)).resize(p.size)
+        m = Image.fromarray((arr(m) * arr(near) / 255).astype('uint8')); box = m.point(lambda v: 255 if v > 3 else 0).getbbox()
+        p, m = p.crop(box), m.crop(box); X += box[0]; Y += box[1]
+    p.putalpha(m); p.save(f'{OUT}/{name}-{k}.webp', quality=84, method=6)
+    return [round(v, 5) for v in (X / W, Y / H, p.width / W, p.height / H)]
 
 def scene(name):
     import kit, scenes, numpy as np
@@ -34,11 +51,7 @@ def scene(name):
         df = np.abs(arr(img(lk).filter(ImageFilter.GaussianBlur(1.5))) - a).max(2) > 7
         ys, xs = np.where(df); x0, x1 = max(0, xs.min() - 6), min(400, xs.max() + 7); y0, y1 = max(0, ys.min() - 6), min(225, ys.max() + 7)
         kit.setup(W, H, max(8, SAMPLES // 2), d['exp']); pk = f'{TMP}/{name}-{k}.png'; kit.render(pk, (x0 / 400, y0 / 225, x1 / 400, y1 / 225))
-        p = img(pk); X, Y = x0 * 4, y0 * 4; b = img(base).crop((X, Y, X + p.width, Y + p.height))
-        m = np.abs(arr(p.filter(ImageFilter.GaussianBlur(2))) - arr(b.filter(ImageFilter.GaussianBlur(2)))).max(2)
-        m = Image.fromarray((np.clip((m - 3) / 6, 0, 1) * 255).astype('uint8')).filter(ImageFilter.MaxFilter(9)).filter(ImageFilter.GaussianBlur(4))
-        p.putalpha(m); p.save(f'{OUT}/{name}-{k}.webp', quality=84, method=6)
-        meta['patches'][k] = [round(v, 5) for v in (X / W, Y / H, p.width / W, p.height / H)]
+        json.dump([x0 * 4, y0 * 4], open(f'{TMP}/{name}-{k}.box', 'w')); meta['patches'][k] = cut(name, k)
     json.dump(meta, open(f'{TMP}/{name}.json', 'w')); print(name, round(time.time() - t0), flush=True)
 
 def portrait(name):

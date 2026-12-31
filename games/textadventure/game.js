@@ -1,9 +1,9 @@
 import {
   createJourney, act, availableItems, roomNPCs, objects, exits, describe, nameOf,
-  dialogueTopics, travel, restore, snapshot, endingLines, epilogue,
+  dialogueTopics, travel, restore, snapshot, endingLines, epilogue, openConnections,
 } from "./engine.mjs";
 import {
-  rooms, items, SHARDS, MEMORIES, EVIDENCE, QUESTIONS, PUZZLES, ENDINGS, REGIONS, INTRO_TEXT,
+  rooms, items, SHARDS, MEMORIES, EVIDENCE, QUESTIONS, PUZZLES, ENDINGS, REGIONS, DEDUCTIONS, ALDRIC_DEDUCTIONS,
 } from "./story.mjs";
 import { picture, pictureData, patches, hotspots, spread, face } from "./art.mjs";
 import { createSaves, SLOTS } from "./saves.mjs";
@@ -164,12 +164,7 @@ function begin(slot) {
   saves.saveCheckpoint(null);
   const fresh = createJourney();
   saves.saveRun(fresh);
-  const body = modal("Before the ashes", "prologue");
-  body.append(prologue());
-  const row = element("div", undefined, "dialog-actions");
-  row.append(button("Begin", () => start(fresh), "prologue-begin", "primary"));
-  body.append(row);
-  $("prologue-begin").focus({ preventScroll: true });
+  start(fresh);
 }
 function newJourney() {
   const free = saves.empty();
@@ -207,11 +202,6 @@ function confirmReplace(slot, back) {
   );
   body.append(row);
   $("replace-cancel").focus();
-}
-function prologue() {
-  const text = element("div", undefined, "prose");
-  for (const line of INTRO_TEXT) if (!/^[═\s]+$/.test(line)) text.append(element("p", line));
-  return text;
 }
 
 /* Actions */
@@ -295,7 +285,7 @@ function drawPicture(box, state) {
       i = element("img", undefined, "patch" + (p.id.startsWith("shard") ? " shard" : ""));
       i.src = p.src; i.alt = ""; i.draggable = false; i.dataset.id = p.id;
       const [x, y, w, h] = p.box;
-      Object.assign(i.style, { left: x * 100 + "%", top: y * 100 + "%", width: w * 100 + "%", height: h * 100 + "%", zIndex: p.item ? 2 : 1 });
+      Object.assign(i.style, { left: x * 100 + "%", top: y * 100 + "%", width: w * 100 + "%", height: h * 100 + "%", zIndex: p.layer });
       box.append(i);
     }
   }
@@ -441,10 +431,15 @@ function render() {
     paths.append(b);
   }
   renderSpecial();
-  const known = (id) => s.evidence.includes(id);
-  $("current-question").textContent = ["banners", "ritual", "aldric"].every(known)
-    ? "You know your name, the Crown’s purpose and Aldric’s design. What will you do with that knowledge?"
-    : QUESTIONS[!known("banners") ? "identity" : !known("ritual") ? "crown" : "aldric"];
+  const suspects = ALDRIC_DEDUCTIONS.filter((id) => s.flags[id]).length;
+  $("current-question").textContent = s.flags.opening
+    ? "Who are you?"
+    : openConnections(s).length ? "Two clues in your journal explain each other."
+    : !s.flags.d_fire ? QUESTIONS.identity
+    : suspects < 3 ? QUESTIONS.aldric
+    : !s.evidence.includes("ritual") ? QUESTIONS.crown
+    : !s.flags.d_name ? "What was your name?"
+    : "You know what you were, and what he is. What will you do about it?";
 }
 function renderSpecial() {
   const special = clear("special-actions");
@@ -471,12 +466,12 @@ function renderSpecial() {
   final.append(element("h2", "The fate of the Crown"));
   if (!s.flags.crown_assembled) {
     final.append(
-      element("p", "The empty frame can contain the fragments. No one will wear them until you choose."),
+      element("p", "The empty frame will hold the shards. Nobody wears the Crown until you choose."),
       button("Bind the five fragments", () => perform({ type: "assemble" }), "assemble", "primary"),
     );
     if (s.flags.unbinding_known)
-      final.append(button("Release the fragments with Yarrow’s vow", () => perform({ type: "unmake" }), "unmake"));
-    else final.append(element("p", "A trusted witness and the old records may reveal another way.", "muted"));
+      final.append(button("Let the shards go, with Yarrow’s words", () => perform({ type: "unmake" }), "unmake"));
+    else final.append(element("p", "There may be a gentler way, if somebody trusted you enough to tell you.", "muted"));
     return;
   }
   final.append(element("p", "These choices end your journey. You can replay this chapter afterwards."));
@@ -502,10 +497,11 @@ function conversation() {
     element("h3", nameOf(id)),
     element("p", s.history.filter((h) => h.kind === "dialogue" && h.speaker === nameOf(id)).at(-1)?.text || "What will you ask?"),
   );
+  for (const h of s.history.filter((h) => h.id > page.from && h.kind === "discovery")) words.append(element("p", h.text, "new-clue"));
   const topics = element("div", undefined, "topic-list");
   for (const t of dialogueTopics(s, id))
     topics.append(button(t.label, () => perform({ type: "reply", npc: id, target: t.id }), "topic-" + t.id, asked.has(id + ":" + t.id) ? "asked" : ""));
-  topics.append(button("Leave", closeDialog, "topic-leave", "quiet"));
+  topics.append(button("End conversation", closeDialog, "topic-leave", "quiet"));
   words.append(topics);
   layout.append(image(face(id, s.flags), "portrait"), words);
   body.append(layout);
@@ -536,7 +532,8 @@ function tabs(current) {
   }
   return row;
 }
-function journal(tab = "evidence") {
+let chosen = null;
+function journal(tab = "evidence", outcome) {
   $("new-evidence").hidden = true;
   const body = modal("Your journal", "journal");
   body.append(tabs(tab));
@@ -545,12 +542,47 @@ function journal(tab = "evidence") {
       body.append(entry("", rooms[h.room].title + (h.speaker ? ", " + h.speaker : ""), h.text));
     return;
   }
+  if (outcome) {
+    const p = element("p", outcome.text, "outcome " + outcome.kind);
+    p.setAttribute("role", "status");
+    body.append(p);
+  } else if (s.evidence.length > 1)
+    body.append(element("p", openConnections(s).length ? "Two of these clues explain each other. Choose them." : "Choose two clues to compare them. Nothing new connects yet.", "muted"));
+  chosen = null;
   for (const [group, question] of Object.entries(QUESTIONS)) {
     body.append(element("h3", question));
+    for (const [id, d] of Object.entries(DEDUCTIONS))
+      if (d.group === group && s.flags[id]) {
+        const e = entry(d.title, "", d.text);
+        e.classList.add("conclusion");
+        body.append(e);
+      }
     const found = s.evidence.filter((id) => EVIDENCE[id].group === group);
     if (!found.length) body.append(element("p", "Nothing recorded yet.", "muted"));
-    for (const id of found) body.append(entry(EVIDENCE[id].title, EVIDENCE[id].source, EVIDENCE[id].text));
+    const clues = element("div", undefined, "clues");
+    for (const id of found) {
+      const b = button(undefined, () => compare(id), "clue-" + id, "clue");
+      b.setAttribute("aria-pressed", "false");
+      b.append(element("strong", EVIDENCE[id].title), element("small", EVIDENCE[id].source), element("span", EVIDENCE[id].text));
+      clues.append(b);
+    }
+    body.append(clues);
   }
+}
+function compare(id) {
+  const mark = (on) => $("clue-" + id).setAttribute("aria-pressed", String(on));
+  if (!chosen || chosen === id) {
+    mark(!chosen);
+    chosen = chosen ? null : id;
+    return;
+  }
+  act(s, { type: "connect", target: chosen, on: id });
+  save();
+  const outcome = s.history.at(-1);
+  audio.play(outcome.kind === "insight" ? "discovery" : "notice");
+  journal("evidence", outcome);
+  render();
+  $("dialog-body").scrollTop = 0;
 }
 function pack() {
   const body = modal("Your pack", "pack");
@@ -652,13 +684,14 @@ function options() {
 /* Endings */
 function decisions({ flags: f }) {
   return [
-    f.knight_healed ? "You healed the knight." : "The knight received no aid.",
+    f.mira_saved ? "You lifted the beam off Mira." : f.mira_amends ? "You left Mira, and went back to say so." : f.mira_left ? "You left Mira under the beam." : null,
+    f.knight_healed ? (f.knight_deceived ? "You healed the knight, and hid your mark." : "You healed the knight.") : "The knight received no aid.",
     f.yarrow_trust ? "You earned Yarrow’s trust." : f.yarrow_intimidated ? "You threatened Yarrow." : "Yarrow remained a stranger.",
     f.dragon_repaid ? "You returned the dragon’s seal."
       : f.dragon_truth ? "You shared your memories with Pyraxis."
       : f.dragon_intimidated ? "You demanded the dragon’s shard." : "You gave Pyraxis your promise.",
     f.aldric_confronted ? "You exposed Aldric’s design." : "Aldric’s design remained unchallenged.",
-  ];
+  ].filter(Boolean);
 }
 function complete() {
   closeDialog();
@@ -709,7 +742,6 @@ $("journeys-btn").onclick = () => journeys();
 for (const id of ["menu-checkpoint", "ending-replay"]) $(id).onclick = () => saves.checkpoint() && start(saves.checkpoint());
 for (const id of ["menu-btn", "ending-menu"]) $(id).onclick = menu;
 for (const id of ["menu-settings", "settings-btn"]) $(id).onclick = options;
-$("prologue-btn").onclick = () => modal("Before the ashes", "prologue").append(prologue());
 $("chronicle-btn").onclick = endings;
 $("map-btn").onclick = map;
 $("journal-btn").onclick = () => journal();

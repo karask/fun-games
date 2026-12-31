@@ -1,5 +1,19 @@
 import assert from "node:assert/strict";
 import { createJourney, act, exits, snapshot, restore } from "../engine.mjs";
+// The opening, played through to the moment Aldric hands over the first shard.
+export const OPENING = (options = {}) => [
+  { type: "examine", target: "rune" },
+  { type: "talk", target: "mira" },
+  { type: "reply", target: options.abandon ? "leave" : "lift", npc: "mira" },
+  { type: "talk", target: "aldric_village" },
+  { type: "reply", target: options.answer || "rem_nothing", npc: "aldric_village" },
+  { type: "reply", target: "follow", npc: "aldric_village" },
+];
+export function awake(options) {
+  const s = createJourney();
+  for (const a of OPENING(options)) act(s, a);
+  return s;
+}
 export function journey(
   order = ["shard_2", "shard_3", "shard_4", "shard_5"],
   options = {},
@@ -31,8 +45,16 @@ export function journey(
     }
     throw Error("No route to " + to + " from " + s.room);
   }
+  for (const { type, target, ...extra } of OPENING(options)) run(type, target, extra);
   run("take", "lantern");
   run("examine", "star_charts");
+  run("examine", "scrolls");
+  run("examine", "threshold");
+  if (options.solve) {
+    run("talk", "aldric_village");
+    run("reply", "ring", { npc: "aldric_village" });
+    run("connect", "ring", { on: "oath" });
+  }
   go("ruined_village");
   run("examine", "rune");
   run("examine", "burn_marks");
@@ -59,6 +81,13 @@ export function journey(
   run("use", "lantern", { on: "wisps" });
   go("witchs_cabin");
   run("talk", "yarrow");
+  if (options.abandon && !options.threaten) {
+    run("reply", "honest", { npc: "yarrow" });
+    assert.ok(!s.flags.yarrow_trust, "Yarrow sends the traveller to Mira first");
+    run("talk", "mira");
+    run("reply", "sorry", { npc: "mira" });
+    run("talk", "yarrow");
+  }
   run("reply", options.threaten ? "threaten" : "honest", { npc: "yarrow" });
   if (options.dragon === "demand" || options.shield) run("take", "shield");
   if (options.compass) run("take", "compass");
@@ -74,7 +103,19 @@ export function journey(
     for (const symbol of ["wave", "reed", "sun"]) run("puzzle", symbol);
   }
   run("read", "journal");
+  if (options.solve) {
+    run("connect", "charts", { on: "margin" });
+    run("connect", "vessel", { on: "ritual" });
+    run("connect", "ward", { on: "burns" });
+    if (options.solve === "early") {
+      go("elders_hut");
+      run("talk", "aldric_village");
+      run("reply", "accuse", { npc: "aldric_village" });
+      assert.ok(s.flags.aldric_gone && s.conversation === null);
+    }
+  }
   go("witchs_cabin");
+  if (!options.threaten) run("talk", "yarrow");
   if (!options.threaten) run("reply", "unbinding", { npc: "yarrow" });
   go("dragons_pass");
   if (options.shield) run("use", "shield", { on: "heat_shimmer" });

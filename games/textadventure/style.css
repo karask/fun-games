@@ -218,6 +218,18 @@ dialog[data-mode="conversation"] .dialog-heading h2 { position: absolute; clip-p
 .topic-list .asked { color: var(--muted); }
 .tabs { display: flex; gap: 6px; margin-bottom: 14px; }
 .tabs [aria-pressed="true"] { border-color: var(--gold); color: var(--gold); }
+.entry.conclusion { border: 1px solid #7d6a3c; border-radius: 10px; padding: 13px 16px; margin: 8px 0; background: #221e14; }
+.conclusion h4 { color: var(--gold); }
+.clues { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 270px), 1fr)); }
+.clue { display: grid; gap: 3px; align-content: start; text-align: left; padding: 12px 14px; }
+.clue strong { font: 500 18px/1.3 var(--serif); }
+.clue small { color: var(--muted); }
+.clue span { font: 16px/1.5 var(--serif); color: #d6cfbf; }
+.clue[aria-pressed="true"] { border-color: var(--gold); background: #2b2616; box-shadow: 0 0 0 1px var(--gold); }
+.outcome { border-radius: 10px; padding: 14px 16px; background: #25271f; font: 18px/1.55 var(--serif); }
+.outcome.insight { border: 1px solid var(--gold); background: #2b2616; }
+.new-clue { font: 15px/1.5 var(--sans); color: #b9dcae; }
+.talk-words p { white-space: pre-line; }
 .entry { padding: 13px 0; border-top: 1px solid var(--line); }
 .entry h4 { margin: 0 0 3px; font: 500 18px/1.3 var(--serif); }
 .entry p { margin: 5px 0 0; font: 17px/1.55 var(--serif); color: #d6cfbf; }

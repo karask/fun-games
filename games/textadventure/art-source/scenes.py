@@ -77,7 +77,11 @@ def ruined_village():
     world('#26344a', '#e8945c', .6, pow_=.4); fog(.008, '#dcc4b8', (60, 60, 14), (0, 24, 6)); sun((-74, 0, 24), 5, '#ffc090', .04); lamp('AREA', (-3, -4, 5), 330, '#a8c0e8', 4, (0, 4, .5))
     sun((50, 20, 0), .25, '#8fa8c8', .5)
     camera((0, -4.6, 1.5), (0, 6, 1.75), 27)
-    return dict(exp=.95, spots={'burn_marks': (2.3, 2.1, 1.45), 'rune': (-.55, -1.8, .55), 'exit:west': (-1.8, 9.6, 1.35), 'exit:north': (.6, 14, 1.2), 'exit:south': (-1.9, 1.2, .5)})
+    # the morning you wake: Mira under the beams, and Aldric coming through the smoke
+    with group() as mi: P.trapped((-1.75, .75, f(-1.0, .75) + .1), .1); lamp('POINT', (-.35, -.35, f(-.4, 0) + .75), 16, '#ffc89a', .3)
+    with group() as al: P.standing(P.aldric, 'kind', (.62, 3.0, f(.62, 3.0)), -.12, arms=((.4, -.3, 1.05), (-.36, -.34, 1.02))); tube([(1.06, 2.62, f(1.0, 2.6)), (1.04, 2.68, .9), (1.02, 2.72, 1.75)], [.022, .026, .035], wood('#3a2614', '#8a6238'), 8, bark=.6)
+    return dict(exp=.95, spots={'burn_marks': (2.3, 2.1, 1.45), 'rune': (-.55, -1.8, .55), 'exit:west': (-1.8, 9.6, 1.35), 'exit:north': (.6, 14, 1.2), 'exit:south': (-1.9, 1.2, .5), 'mira': (-.55, .75, .85), 'aldric_village': (.62, 2.9, 1.5)},
+        layers={'mira': (mi.objs, [], None), 'aldric': (al.objs, [], None)})
 
 def elders_hut():
     wl = wood('#2a1b10', '#7a5a38', 2, 'x'); pl = mat('#6a5b45', '#a08d6d', scale=2.4, rough=.95, bump=.5)
@@ -126,15 +130,16 @@ def elders_hut():
         w = wood('#25140a', '#6f4626')
         box((.72, .66, .08), (0, .1, .48), w); box((.72, .08, 1.5), (0, .42, .78), w); [box((.08, .08, .5), (x, y, .25), w) for x in (-.32, .32) for y in (-.18, .4)]
         for s in (-1, 1): box((.08, .62, .07), (s * .37, .08, .74), w); ball(.07, (s * .33, .42, 1.55), w, sub=3)
-        P.standing(P.aldric, 'kind', (0, .08, .12), 0, sit=True, arms=((.3, -.42, .82), (-.3, -.42, .82)))
+        with group() as old: P.standing(P.aldric, 'kind', (0, .08, .12), 0, sit=True, arms=((.3, -.42, .82), (-.3, -.42, .82)))
     place(g.objs, (.62, 1.35, .02), -.18)
-    tube([(1.32, .95, .03), (1.36, 1.35, 1.0), (1.38, 1.5, 1.75)], [.022, .026, .035], wood('#3a2614', '#8a6238'), 8, bark=.6); tube(curve_pts([(1.38, 1.5, 1.72), (1.47, 1.5, 1.86), (1.4, 1.5, 1.95), (1.32, 1.5, 1.86)], 12), .025, wood('#3a2614', '#8a6238'), 8, bark=.5)
+    with group() as stf: tube([(1.32, .95, .03), (1.36, 1.35, 1.0), (1.38, 1.5, 1.75)], [.022, .026, .035], wood('#3a2614', '#8a6238'), 8, bark=.6); tube(curve_pts([(1.38, 1.5, 1.72), (1.47, 1.5, 1.86), (1.4, 1.5, 1.95), (1.32, 1.5, 1.86)], 12), .025, wood('#3a2614', '#8a6238'), 8, bark=.5)
     tube(curve_pts([(1.36, 3.25, 2.05), (1.36, 3.05, 2.2), (1.36, 2.9, 2.15)], 8), .014, iron(), 6)
     with group() as g: lantern((1.36, 2.9, 1.57), 1.0, True, 34)
+    chk = mat('#b9b2a2', '#f0ece0', scale=30, rough=1, bump=.6); tube([(1.45 + i * .1, 2.98 + .012 * math.sin(i * 2.1), .036) for i in range(13)], [.016 + .005 * math.sin(i * 3.3) for i in range(13)], chk, 6)  # chalk line across the sill
     lamp('AREA', (-.6, -2.6, 2.9), 170, '#ffe2c4', 2.5, (.3, 2, 1)); lamp('AREA', (2.6, -.5, 2.6), 60, '#b8ccec', 1.2, (.3, 1.6, 1)); lamp('POINT', (1.9, 2.5, 1.4), 9, '#9fb6d8', .3)
     world('#0c1016', '#1a1c22', .3)
     camera((.1, -2.75, 1.45), (.05, 3, 1.28), 26)
-    return dict(exp=.55, spots={'scrolls': (-1.9, 2.5, 1.0), 'star_charts': (-.02, 3.2, 2.1), 'lantern': (1.36, 2.9, 1.75), 'aldric_village': (.6, 1.2, 1.25), 'exit:east': (2.05, 3.2, 1.0)}, layers={'lantern': (g.objs, [], None)})
+    return dict(exp=.55, spots={'scrolls': (-1.9, 2.5, 1.0), 'star_charts': (-.02, 3.2, 2.1), 'lantern': (1.36, 2.9, 1.75), 'aldric_village': (.6, 1.2, 1.25), 'threshold': (2.3, 2.98, .05), 'exit:east': (2.05, 3.2, 1.0)}, layers={'lantern': (g.objs, [], None), 'gone': ([], old.objs + stf.objs, None)})
 
 def whispering_woods():
     f = lambda x, y: .55 * fbm(x, y, .14) + .12 * fbm(x, y, .7) + .05 * abs(x) * (abs(x) > 1.5) + .02 * y
@@ -304,7 +309,8 @@ def crossroads_inn():
     for x, y in ((-1.9, .5),): lathe([(.62, 0), (.62, .06)], bw, (x, y, .74), 40, smooth=False); lathe([(.1, 0), (.07, .7)], bw, (x, y, .04)); lathe([(.36, 0), (.1, .1)], bw, (x, y, .02)); candle((x, y, .8), .16, 8); [lathe([(.19, .42), (.19, .47)], bw, (x + a, y + b, 0), smooth=False) or [tube([(x + a + math.cos(t) * .16, y + b + math.sin(t) * .16, 0), (x + a, y + b, .43)], .02, bw, 6) for t in (0, 2, 4)] for a, b in ((.8, -.3), (-.75, .35))]
     lamp('AREA', (.6, -2.4, 2.9), 230, '#ffe0bf', 2.5, (.5, 3, 1.2)); lamp('AREA', (.8, 2.9, 3.0), 70, '#ffd9a8', 2.2, (.8, 3.9, 1.4)); world('#0b0806', '#15100c', .3)
     camera((.35, -2.6, 1.55), (.45, 4, 1.38), 25)
-    return dict(exp=.5, spots={'notice_board': (nx - .35, 4, 1.65), 'wanted_poster': (nx + .03, 3.95, 1.95), 'rope': (rx, 3.8, 1.72), 'innkeeper': (.75, 2.7, 1.7), 'exit:south': (dx, 3.95, 1.2)}, layers={'rope': (rp.objs, [], None), 'wanted_poster': (po.objs, [], None)})
+    with group() as mi: P.standing(P.mira, 'wary', (2.85, 1.6, .06), -.45, ('#5a5348', '#94897a'), arms=((.13, -.36, 1.1), (-.13, -.38, 1.12)), hem=.36)
+    return dict(exp=.5, spots={'notice_board': (nx - .35, 4, 1.65), 'wanted_poster': (nx + .03, 3.95, 1.95), 'rope': (rx, 3.8, 1.72), 'innkeeper': (.75, 2.7, 1.7), 'mira': (2.8, 1.5, 1.5), 'exit:south': (dx, 3.95, 1.2)}, layers={'mira': (mi.objs, [], None), 'rope': (rp.objs, [], None), 'wanted_poster': (po.objs, [], None)})
 
 def dwarven_gate():
     cl = stone('#3e444a', '#8d9296', '#c9ced2', .35, 1.1, topmin=.8); st = stone('#4b5054', '#a3a49c', None, 1.8); ir = mat('#23272a', '#5a5550', scale=5, rough=.42, bump=.35, metal=.85); gd = mat('#6b4a1c', '#c2934a', scale=6, rough=.35, bump=.2, metal=1)
@@ -573,7 +579,8 @@ def witchs_cabin():
         lamp('POINT', (1.65, 1.8, .7), 5, '#7fd8ff', .1)
     lantern((-1.5, .9, 1.95), 1.0, True, 45, .7); lamp('AREA', (-.4, -2.6, 2.9), 150, '#ffdcb8', 2.2, (0, 2, 1)); lamp('AREA', (2.4, -1, 2.4), 60, '#7fd0c0', 1.5, (.4, 2, 1)); fog(.02, '#d8d0e8', (7, 7, 4), (0, .6, 1.9)); world('#070b0a', '#0c1412', .3)
     camera((.05, -2.7, 1.5), (0, 3, 1.35), 25)
-    return dict(exp=.55, spots={'cauldron': (cxx, cyy - .4, .7), 'shelves': (-2.05, 3.1, 1.75), 'compass': (1.18, 2.75, 1.1), 'shield': (1.75, 2.2, .55), 'yarrow': (.62, 2, 1.65), 'exit:east': (2.55, 3.4, 1.5), 'exit:north': (-1.9, .3, .1)}, layers={'compass': (cp.objs, [], None), 'shield': (sd.objs, [], None)})
+    with group() as mi: P.standing(P.mira, 'wary', (-1.55, 2.15, .02), -.35, ('#5a5348', '#94897a'), arms=((.13, -.36, 1.1), (-.13, -.38, 1.12)), hem=.36)
+    return dict(exp=.55, spots={'cauldron': (cxx, cyy - .4, .7), 'shelves': (-2.05, 3.1, 1.75), 'compass': (1.18, 2.75, 1.1), 'shield': (1.75, 2.2, .55), 'yarrow': (.62, 2, 1.65), 'mira': (-1.52, 2.05, 1.5), 'exit:east': (2.55, 3.4, 1.5), 'exit:north': (-1.9, .3, .1)}, layers={'mira': (mi.objs, [], None), 'compass': (cp.objs, [], None), 'shield': (sd.objs, [], None)})
 
 def sunken_temple():
     st = stone('#4a564f', '#b0b8a2', '#4f7040', 1.0, topmin=.72); wt = water('#04201f', .03, .3, 2.6); fl = -1.0
