@@ -12,6 +12,7 @@ import { mushroomCaves } from './levels/2-mushroom-caves.mjs';
 import { toxicWorks } from './levels/3-toxic-works.mjs';
 import { crystalCavern } from './levels/4-crystal-cavern.mjs';
 import { shadowKeep } from './levels/5-shadow-keep.mjs';
+import { together } from './levels/together.mjs';
 import { bossLevels } from './levels/bosses.mjs';
 
 export { TILE };
@@ -29,3 +30,7 @@ export const levels = worlds.flatMap((world, w) => [
     ...world.levels.map((level, i) => ({ ...level, world: w, id: w * 4 + i + 1 })),
     { ...bossLevels[w], world: w },
 ]);
+
+// The levels for two players come last and are always open.
+export const solo = levels.length;
+levels.push(...together);

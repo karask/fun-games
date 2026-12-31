@@ -114,3 +114,11 @@ test('a wisp is harmless while it is faint', () => {
     wisp.place(150);
     assert.equal(wisp.meet(slime, 4), null);
 });
+
+test('two taps inside one slow frame still slam', () => {
+    const game = createHarness({ y: 100 });
+    game.step(2);
+    for (let i = 0; i < 2; i++) { game.key('ArrowDown', true); game.key('ArrowDown', false); }
+    game.step(1);
+    assert.equal(game.player.slamming, true);
+});
