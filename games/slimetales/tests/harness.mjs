@@ -29,8 +29,8 @@ export function createHarness({ map = makeMap(), x = 96, y = 14 * 32 - 38, groun
         getContext: () => drawContext, getBoundingClientRect: () => ({ left: 0, top: 0, width: 800, height: 560 }),
     });
     const document = {
-        getElementById: element, createElement: element, querySelectorAll: () => [],
-        addEventListener: noop, hidden: false,
+        getElementById: element, createElement: element, querySelector: element, querySelectorAll: () => [],
+        addEventListener: noop, hidden: false, body: element(),
     };
     const window = {
         addEventListener(type, callback) {

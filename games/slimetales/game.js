@@ -7,6 +7,8 @@ import { FixedStepClock } from './physics-clock.mjs';
 import { SlimeBody } from './slime-body.mjs';
 import { fitView, clampAxis } from './viewport.mjs';
 import { TouchControls } from './touch.mjs';
+import { Stage, drawBadge } from './art/stage.mjs';
+import { drawSlime, SLIME_COLORS } from './art/slime.mjs';
 import { MovingPlatform, CrumbleTiles } from './moving-parts.mjs';
 
 // ═══════════════════════════════════════════════════════════════
@@ -66,11 +68,11 @@ let unlockedLevel = 1;
 try { unlockedLevel = parseInt(localStorage.getItem('slimetales_unlocked')) || 1; } catch { /* not saved */ }
 unlockedLevel = Math.max(1, Math.min(unlockedLevel, levels.length || 1));
 let players = [];
-let theme = worlds[0].theme;
 let camera = { x: 0, y: 0 };
 let touchControls = null;
 let tileMap = null;
 let levelData = null;
+let stage = null;
 let particles = [];
 let frameCount = 0;
 let screenShake = 0;
@@ -92,6 +94,7 @@ const physicsClock = new FixedStepClock();
 
 function clearInput() {
     touchControls?.clear();
+    heldKeys.clear();
     for (const code of Object.keys(keys)) keys[code] = false;
     for (const player of players) {
         player.jumpHeld = false;
@@ -100,7 +103,10 @@ function clearInput() {
     }
     physicsClock.reset();
 }
-window.addEventListener('blur', clearInput);
+window.addEventListener('blur', () => {
+    clearInput();
+    if (state === 'PLAYING') setState('PAUSED');
+});
 document.addEventListener('visibilitychange', () => {
     clearInput();
     if (document.hidden && state === 'PLAYING') setState('PAUSED');
@@ -119,19 +125,77 @@ function releaseKey(code) {
     keys[code] = false;
 }
 
+// Space also jumps for player 1, and a lone player can use W A S D too.
+const ALSO = { KeyW: 'ArrowUp', KeyS: 'ArrowDown', KeyA: 'ArrowLeft', KeyD: 'ArrowRight' };
+const heldKeys = new Map(); // physical key -> the control it is holding down
+const controlFor = code => code === 'Space' ? 'ArrowUp' : (playerCount === 1 && ALSO[code]) || code;
+
 window.addEventListener('keydown', (e) => {
-    if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {
-        e.preventDefault();
+    // Leave browser shortcuts such as Ctrl+R alone.
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (!e.repeat) {
+        if (e.code === 'Escape' || e.code === 'KeyP') return goBack(e.code);
+        if (e.code === 'KeyF') return window.toggleFullScreen();
+        if (e.code === 'KeyR' && (state === 'PLAYING' || state === 'PAUSED')) return window.restartLevel();
     }
-    if (!e.repeat && (e.code === 'Escape' || e.code === 'KeyP')) {
-        window.togglePause();
-        return;
-    }
-    if (e.repeat) keys[e.code] = true;
-    else pressKey(e.code);
+    if (state !== 'PLAYING') return menuKey(e);
+    if (/^(Arrow|Space$)/.test(e.code)) e.preventDefault();
+    document.body.classList.add('using-keys');
+    const control = controlFor(e.code);
+    heldKeys.set(e.code, control);
+    if (e.repeat) keys[control] = true;
+    else pressKey(control);
 });
 
-window.addEventListener('keyup', (e) => releaseKey(e.code));
+window.addEventListener('keyup', (e) => {
+    const control = heldKeys.get(e.code);
+    heldKeys.delete(e.code);
+    // Two keys can hold the same control; it ends when the last one is let go.
+    if (control && ![...heldKeys.values()].includes(control)) releaseKey(control);
+});
+
+// The mouse pointer hides while the keyboard is in use.
+window.addEventListener('mousemove', () => document.body.classList.remove('using-keys'));
+
+function goBack(code) {
+    if (state === 'PLAYING' || state === 'PAUSED') window.togglePause();
+    else if (code !== 'Escape') return;
+    else if (state === 'LEVEL_SELECT') window.goToMenu();
+    else if (state === 'LEVEL_COMPLETE') window.goToLevelSelect();
+}
+
+// Arrow keys or W A S D move between menu buttons; Enter or Space presses one.
+function menuKey(e) {
+    const press = e.code === 'Space' || e.code === 'Enter';
+    // A jump still held when the level ended must not press a button.
+    if (press && e.repeat) return e.preventDefault();
+    const way = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[ALSO[e.code] || e.code];
+    if ((!way && !press) || e.repeat) return;
+    const buttons = [...document.querySelectorAll('.overlay:not(.hidden) button:not(:disabled):not(.hidden)')]
+        .filter(button => button.offsetParent);
+    const now = document.activeElement;
+    if (!buttons.includes(now)) {
+        // Focus was lost, e.g. to a click on the background or the hub's page.
+        e.preventDefault();
+        const start = document.querySelector(menuStart);
+        if (press) start?.click();
+        else start?.focus();
+        return;
+    }
+    if (press) return; // the browser presses the focused button
+    e.preventDefault();
+    const middle = el => { const r = el.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; };
+    const [x, y] = middle(now);
+    let best = null, bestCost = Infinity;
+    for (const button of buttons) {
+        const [bx, by] = middle(button), dx = bx - x, dy = by - y;
+        const ahead = dx * way[0] + dy * way[1], aside = Math.abs(dx * way[1]) + Math.abs(dy * way[0]);
+        if (ahead < 4 || (way[0] && aside > 20)) continue;
+        const cost = ahead + aside * 2;
+        if (cost < bestCost) { best = button; bestCost = cost; }
+    }
+    best?.focus();
+}
 
 canvas.addEventListener('click', () => canvas.focus());
 
@@ -185,20 +249,10 @@ class Slime {
         this.isBlinking = false;
         this.blinkDuration = 0;
 
-        // Colors
-        if (playerNum === 1) {
-            this.colorBase = '#ff00ff';
-            this.colorLight = '#ff88ff';
-            this.colorDark = '#aa00aa';
-            this.colorGlow = 'rgba(255, 0, 255, 0.35)';
-            this.controls = { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight' };
-        } else {
-            this.colorBase = '#00bfff';
-            this.colorLight = '#88ddff';
-            this.colorDark = '#0088bb';
-            this.colorGlow = 'rgba(0, 191, 255, 0.35)';
-            this.controls = { up: 'KeyW', down: 'KeyS', left: 'KeyA', right: 'KeyD' };
-        }
+        this.colorBase = SLIME_COLORS[playerNum - 1].base;
+        this.controls = playerNum === 1
+            ? { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight' }
+            : { up: 'KeyW', down: 'KeyS', left: 'KeyA', right: 'KeyD' };
     }
 
     get centerX() { return this.x + this.width / 2; }
@@ -472,6 +526,7 @@ class Slime {
         this.bouncing = true;
         this.coyoteTime = this.jumpBuffer = 0;
         this.body.impact(12);
+        stage?.bounced(Math.floor(this.centerX / TILE_SIZE), row, frameCount);
         spawnLandParticles(this.centerX, this.bottom, '#ffd36b');
     }
 
@@ -580,85 +635,33 @@ class Slime {
     draw() {
         if (!this.alive) return;
 
+        const beside = side => isSolid(Math.floor((this.centerX + side * (this.width / 2 + 5)) / TILE_SIZE), Math.floor((this.bottom - 4) / TILE_SIZE));
+        const under = side => isSolid(Math.floor((this.centerX + side * (this.width / 2 + 3)) / TILE_SIZE), Math.floor((this.bottom + 4) / TILE_SIZE));
         ctx.save();
         ctx.translate(this.centerX - camera.x, this.bottom - camera.y);
-        // A small contact shadow gives the soft body weight on the floor.
-        if (this.grounded) {
-            ctx.fillStyle = this.colorGlow;
-            ctx.beginPath();
-            ctx.ellipse(0, 0, this.width * 0.58, 4, 0, 0, Math.PI * 2);
-            ctx.fill();
-        }
-        this.drawBody(ctx);
+        drawSlime(ctx, this.body, SLIME_COLORS[this.playerNum - 1], {
+            time: frameCount, facing: this.facing, vy: this.vy, grounded: this.grounded, blink: this.isBlinking,
+            gripping: this.gripping ? this.wallSide : 0, mood: this.mood(),
+            wallLeft: beside(-1) || !under(-1), wallRight: beside(1) || !under(1)
+        });
         ctx.restore();
     }
 
-    drawBody(ctx) {
-        const pts = this.body.points;
-        const left = Math.min(...pts.map(p => p.x)), right = Math.max(...pts.map(p => p.x));
-        const top = Math.min(...pts.map(p => p.y)), bottom = Math.max(...pts.map(p => p.y));
-        const cx = (left + right) / 2, cy = (top + bottom) / 2;
-        const rx = Math.max(1, (right - left) / 2), ry = Math.max(1, (bottom - top) / 2);
-        this.body.trace(ctx);
-        // Gradient fill
-        const grad = ctx.createRadialGradient(
-            cx - rx * 0.2, cy - ry * 0.3, 2,
-            cx, cy + ry * 0.15, Math.max(rx, ry) * 1.15
-        );
-        grad.addColorStop(0, this.colorLight);
-        grad.addColorStop(0.55, this.colorBase);
-        grad.addColorStop(1, this.colorDark);
-        ctx.fillStyle = grad;
-        ctx.fill();
-
-        // Keep the rim inside the body so it does not bleed through a wall.
-        ctx.save();
-        ctx.clip();
-        ctx.strokeStyle = this.colorLight;
-        ctx.lineWidth = 2.5;
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.ellipse(cx - rx * 0.23, cy - ry * 0.42, rx * 0.34, ry * 0.16, -0.3, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(255,255,255,0.3)';
-        ctx.fill();
-        ctx.beginPath();
-        ctx.ellipse(cx + rx * 0.49, cy + ry * 0.25, rx * 0.09, ry * 0.11, 0, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(255,255,255,0.18)';
-        ctx.fill();
-        this.drawEyes(ctx, cx, top + (bottom - top) * 0.46, rx, ry);
-        ctx.restore();
-    }
-
-    drawEyes(ctx, cx, cy, rx, ry) {
-        const eyeW = Math.min(5.2, rx * 0.26);
-        const eyeH = Math.min(7.2, ry * 0.42);
-        const blink = this.isBlinking ? 0.1 : 1;
-        const faceX = cx + this.body.faceX;
-        for (const side of [-1, 1]) {
-            const ex = faceX + side * rx * 0.38;
-            ctx.beginPath();
-            ctx.ellipse(ex, cy, eyeW, eyeH * blink, this.gripping ? this.wallSide * 0.12 : 0, 0, Math.PI * 2);
-            ctx.fillStyle = '#fff7ff';
-            ctx.fill();
-            if (!this.isBlinking) {
-                const px = ex + this.facing * eyeW * 0.22;
-                const py = cy + Math.max(-1.5, Math.min(1.5, this.vy * 0.16));
-                ctx.beginPath();
-                ctx.ellipse(px, py, eyeW * 0.5, eyeH * 0.65, 0, 0, Math.PI * 2);
-                ctx.fillStyle = '#27173c';
-                ctx.fill();
-                ctx.beginPath();
-                ctx.arc(px - 0.7, py - 1.2, Math.min(1.3, eyeW * 0.22), 0, Math.PI * 2);
-                ctx.fillStyle = '#ffffff';
-                ctx.fill();
+    // What the face should show.
+    mood() {
+        if (this.gripping) return 'effort';
+        if (this.vy > 5) {
+            const col = Math.floor(this.centerX / TILE_SIZE), row = Math.floor(this.bottom / TILE_SIZE);
+            for (let r = row; r < row + 5; r++) {
+                const tile = getTile(col, r);
+                if (tile === TILE.TOXIC || tile === TILE.SPIKE_UP) return 'scared';
+                if (tile !== TILE.AIR) break;
             }
+            if (this.vy > 11) return 'scared';
         }
-        // The mouth and eyes follow the same lagging center of mass.
-        ctx.beginPath();
-        ctx.arc(faceX, cy + eyeH * 0.85, Math.min(2.3, ry * 0.15), 0.1, Math.PI - 0.1);
-        ctx.strokeStyle = this.colorDark;
-        ctx.lineWidth = 1.2;
-        ctx.stroke();
+        if (this.height < 30) return 'squeezed';
+        if (toast.time > 0) return 'happy';
+        return 'calm';
     }
 }
 
@@ -746,387 +749,14 @@ function drawParticles() {
         ctx.arc(sx, sy, Math.max(0.5, p.r * p.life), 0, Math.PI * 2);
         ctx.fillStyle = p.color;
         ctx.fill();
+        if (p.r * p.life > 2.4) {
+            ctx.beginPath();
+            ctx.arc(sx - p.r * p.life * 0.3, sy - p.r * p.life * 0.35, p.r * p.life * 0.24, 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(255,255,255,0.75)';
+            ctx.fill();
+        }
     }
     ctx.globalAlpha = 1;
-}
-
-// ═══════════════════════════════════════════════════════════════
-// RENDERING — BACKGROUND
-// ═══════════════════════════════════════════════════════════════
-
-function drawBackground() {
-    // Sky gradient
-    const grad = ctx.createLinearGradient(0, 0, 0, CANVAS_H);
-    grad.addColorStop(0, theme.sky[0]);
-    grad.addColorStop(0.4, theme.sky[1]);
-    grad.addColorStop(1, theme.sky[2]);
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
-
-    // Distant stars / particles
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.06)';
-    for (let i = 0; i < 35; i++) {
-        const sx = ((i * 97 + 13) % 800) / 800 * CANVAS_W;
-        const sy = ((i * 61 + 7) % 392) / 560 * CANVAS_H;
-        const pulse = Math.sin(frameCount * 0.015 + i * 0.8) * 0.4 + 0.6;
-        ctx.globalAlpha = 0.02 + pulse * 0.06;
-        ctx.beginPath();
-        ctx.arc(sx, sy, 0.5 + (i % 3) * 0.4, 0, Math.PI * 2);
-        ctx.fill();
-    }
-    ctx.globalAlpha = 1;
-
-    // Parallax cave layer 1 (distant)
-    // Faint, so distant rock is never mistaken for thorns.
-    drawParallaxLayer(0.06, 'rgba(0, 0, 0, 0.13)', 180, 90);
-
-    // Parallax cave layer 2 (mid)
-    drawParallaxLayer(0.15, 'rgba(0, 0, 0, 0.09)', 260, 55);
-}
-
-function drawParallaxLayer(factor, color, spacing, baseH) {
-    const offset = camera.x * factor;
-    ctx.fillStyle = color;
-
-    for (let i = -1; i * spacing < CANVAS_W + spacing; i++) {
-        const bx = i * spacing - (offset % spacing);
-        const h = baseH + Math.sin(i * 2.1 + 0.7) * baseH * 0.5;
-
-        // Stalagmite from bottom
-        ctx.beginPath();
-        ctx.moveTo(bx, CANVAS_H);
-        ctx.lineTo(bx + spacing * 0.15, CANVAS_H - h);
-        ctx.lineTo(bx + spacing * 0.3, CANVAS_H);
-        ctx.closePath();
-        ctx.fill();
-
-        // Stalactite from top
-        const th = h * 0.4 + Math.sin(i * 3.2) * 15;
-        ctx.beginPath();
-        ctx.moveTo(bx + spacing * 0.5, 0);
-        ctx.lineTo(bx + spacing * 0.55, th);
-        ctx.lineTo(bx + spacing * 0.6, 0);
-        ctx.closePath();
-        ctx.fill();
-    }
-}
-
-// ═══════════════════════════════════════════════════════════════
-// RENDERING — TILES
-// ═══════════════════════════════════════════════════════════════
-
-function drawTiles() {
-    const startCol = Math.floor(camera.x / TILE_SIZE) - 1;
-    const endCol = Math.ceil((camera.x + CANVAS_W) / TILE_SIZE) + 1;
-    // Past the map's top and sides, solid rock continues; everything else is sky.
-    const startRow = Math.floor(camera.y / TILE_SIZE) - 1;
-    const endRow = Math.min(tileMap.length - 1, Math.ceil((camera.y + CANVAS_H) / TILE_SIZE) + 1);
-
-    for (let r = startRow; r <= endRow; r++) {
-        for (let c = startCol; c <= endCol; c++) {
-            const tile = tileForDrawing(c, r);
-            if (tile === TILE.AIR) continue;
-            drawTile(c, r, tile);
-        }
-    }
-}
-
-function tileForDrawing(c, r) {
-    const col = Math.max(0, Math.min(c, tileMap[0].length - 1));
-    if (r >= 0 && col === c) return getTile(c, r);
-    return isSolid(col, Math.max(0, r)) ? TILE.SOLID : TILE.AIR;
-}
-
-function drawTile(c, r, type) {
-    const x = c * TILE_SIZE - camera.x;
-    const y = r * TILE_SIZE - camera.y;
-
-    switch (type) {
-        case TILE.SOLID: {
-            const isTop = tileForDrawing(c, r - 1) !== TILE.SOLID;
-            const isLeft = tileForDrawing(c - 1, r) !== TILE.SOLID;
-            const isRight = tileForDrawing(c + 1, r) !== TILE.SOLID;
-
-            // Base
-            // A slight overlap hides hairline seams when the view is scaled.
-            ctx.fillStyle = isTop ? theme.rockTop : theme.rock;
-            ctx.fillRect(x, y, TILE_SIZE + (isRight ? 0 : 0.6), TILE_SIZE);
-
-            // Edges
-            ctx.fillStyle = isTop ? theme.edgeTop : theme.edge;
-            ctx.fillRect(x, y, TILE_SIZE, 2);
-            if (isLeft) ctx.fillRect(x, y, 2, TILE_SIZE);
-
-            ctx.fillStyle = theme.seam;
-            ctx.fillRect(x, y + TILE_SIZE - 1, TILE_SIZE, 1);
-            if (isRight) ctx.fillRect(x + TILE_SIZE - 1, y, 1, TILE_SIZE);
-
-            // Surface moss / grass
-            if (isTop) {
-                ctx.fillStyle = theme.moss;
-                ctx.fillRect(x, y, TILE_SIZE, 3);
-                ctx.fillStyle = theme.mossLight;
-                const seed = c * 7 + r * 13;
-                if (seed % 5 < 2) ctx.fillRect(x + (seed % 7) * 4, y, 6, 2);
-                if (seed % 3 < 1) ctx.fillRect(x + ((seed + 3) % 8) * 4, y + 1, 4, 2);
-            }
-
-            // Inner detail
-            const detailSeed = c * 31 + r * 17;
-            ctx.fillStyle = 'rgba(255,255,255,0.02)';
-            if (detailSeed % 7 < 2) {
-                ctx.fillRect(x + (detailSeed % 20) + 4, y + (detailSeed % 12) + 6, 3, 2);
-            }
-            break;
-        }
-
-        case TILE.SPIKE_UP: {
-            // Metallic spike triangle
-            ctx.beginPath();
-            ctx.moveTo(x + TILE_SIZE / 2, y + 2);
-            ctx.lineTo(x + 3, y + TILE_SIZE);
-            ctx.lineTo(x + TILE_SIZE - 3, y + TILE_SIZE);
-            ctx.closePath();
-
-            const sGrad = ctx.createLinearGradient(x, y, x + TILE_SIZE, y + TILE_SIZE);
-            sGrad.addColorStop(0, '#c0c0d8');
-            sGrad.addColorStop(0.5, '#888898');
-            sGrad.addColorStop(1, '#555568');
-            ctx.fillStyle = sGrad;
-            ctx.fill();
-
-            // Highlight edge
-            ctx.beginPath();
-            ctx.moveTo(x + TILE_SIZE / 2, y + 2);
-            ctx.lineTo(x + 3, y + TILE_SIZE);
-            ctx.strokeStyle = 'rgba(255,255,255,0.3)';
-            ctx.lineWidth = 1;
-            ctx.stroke();
-
-            // Tip glow
-            ctx.beginPath();
-            ctx.arc(x + TILE_SIZE / 2, y + 5, 3, 0, Math.PI * 2);
-            ctx.fillStyle = 'rgba(255, 100, 100, 0.25)';
-            ctx.fill();
-            break;
-        }
-
-        case TILE.TOXIC: {
-            // Liquid body
-            ctx.fillStyle = '#003916';
-            ctx.fillRect(x, y, TILE_SIZE, TILE_SIZE);
-
-            // Animated surface
-            ctx.beginPath();
-            ctx.moveTo(x, y + 6);
-            for (let px = 0; px <= TILE_SIZE; px += 2) {
-                const wave = Math.sin(frameCount * 0.05 + (c * TILE_SIZE + px) * 0.08) * 3;
-                ctx.lineTo(x + px, y + 3 + wave);
-            }
-            ctx.lineTo(x + TILE_SIZE, y);
-            ctx.lineTo(x, y);
-            ctx.closePath();
-            ctx.fillStyle = '#00cc44';
-            ctx.fill();
-
-            // Body glow
-            const tGrad = ctx.createLinearGradient(x, y, x, y + TILE_SIZE);
-            tGrad.addColorStop(0, 'rgba(0, 200, 80, 0.25)');
-            tGrad.addColorStop(1, 'rgba(0, 40, 15, 0.4)');
-            ctx.fillStyle = tGrad;
-            ctx.fillRect(x, y + 6, TILE_SIZE, TILE_SIZE - 6);
-
-            // Glow above surface
-            ctx.fillStyle = 'rgba(0, 255, 80, 0.04)';
-            ctx.fillRect(x, y - 12, TILE_SIZE, 15);
-
-            // Occasional bubble
-            if ((frameCount + c * 13) % 50 < 4) {
-                const bx = x + TILE_SIZE / 2 + Math.sin(frameCount * 0.1 + c) * 8;
-                const by = y + Math.sin(frameCount * 0.15) * 4;
-                ctx.beginPath();
-                ctx.arc(bx, by, 1.5 + Math.sin(frameCount * 0.2) * 0.5, 0, Math.PI * 2);
-                ctx.fillStyle = 'rgba(100, 255, 150, 0.45)';
-                ctx.fill();
-            }
-            break;
-        }
-
-        case TILE.BOUNCE: {
-            // A springy mushroom cap, continuous across neighbouring tiles.
-            const first = getTile(c - 1, r) !== TILE.BOUNCE, last = getTile(c + 1, r) !== TILE.BOUNCE;
-            ctx.fillStyle = '#d8c7a6';
-            ctx.fillRect(x + (first ? 9 : 0), y + 12, TILE_SIZE - (first ? 9 : 0) - (last ? 9 : 0), TILE_SIZE - 12);
-            const dip = Math.sin(frameCount * 0.06 + c) * 0.8;
-            ctx.fillStyle = '#e8503f';
-            ctx.beginPath();
-            ctx.moveTo(x, y + 16);
-            if (first) ctx.quadraticCurveTo(x, y + dip, x + 14, y + dip); else ctx.lineTo(x, y + dip);
-            ctx.lineTo(x + (last ? TILE_SIZE - 14 : TILE_SIZE), y + dip);
-            if (last) ctx.quadraticCurveTo(x + TILE_SIZE, y + dip, x + TILE_SIZE, y + 16); else ctx.lineTo(x + TILE_SIZE, y + 16);
-            ctx.closePath();
-            ctx.fill();
-            ctx.fillStyle = '#ffe9c9';
-            ctx.beginPath();
-            ctx.ellipse(x + 11, y + 6, 4, 3, 0, 0, Math.PI * 2);
-            ctx.ellipse(x + 23, y + 10, 3, 2.2, 0, 0, Math.PI * 2);
-            ctx.fill();
-            break;
-        }
-
-        case TILE.CRUMBLE: {
-            const { gone, shake } = crumbles.look(c, r);
-            if (gone) {
-                // A faint outline shows where it will grow back.
-                ctx.strokeStyle = 'rgba(150, 230, 255, 0.2)';
-                ctx.lineWidth = 1;
-                ctx.strokeRect(x + 2, y + 1, TILE_SIZE - 4, 10);
-                break;
-            }
-            const jx = shake ? Math.sin(frameCount * 1.7 + c) * 1.8 : 0;
-            ctx.fillStyle = shake ? '#e6fbff' : '#8fdcf2';
-            ctx.beginPath();
-            ctx.moveTo(x + jx, y);
-            ctx.lineTo(x + TILE_SIZE + jx, y);
-            ctx.lineTo(x + 25 + jx, y + 11);
-            ctx.lineTo(x + 17 + jx, y + 8);
-            ctx.lineTo(x + 9 + jx, y + 14);
-            ctx.closePath();
-            ctx.fill();
-            ctx.strokeStyle = '#2f7f9c';
-            ctx.lineWidth = 1.3;
-            ctx.beginPath();
-            ctx.moveTo(x + 8 + jx, y); ctx.lineTo(x + 13 + jx, y + 5); ctx.lineTo(x + 10 + jx, y + 11);
-            ctx.moveTo(x + 24 + jx, y); ctx.lineTo(x + 20 + jx, y + 6);
-            ctx.stroke();
-            break;
-        }
-
-        case TILE.PLATFORM: {
-            // Semi-transparent platform
-            ctx.fillStyle = 'rgba(120, 140, 200, 0.55)';
-            ctx.fillRect(x, y, TILE_SIZE, 6);
-            ctx.fillStyle = 'rgba(160, 180, 240, 0.75)';
-            ctx.fillRect(x, y, TILE_SIZE, 3);
-
-            // Edge glow
-            ctx.fillStyle = 'rgba(180, 200, 255, 0.15)';
-            ctx.fillRect(x, y + 6, TILE_SIZE, 2);
-
-            // Dashed underline hint
-            ctx.setLineDash([4, 4]);
-            ctx.strokeStyle = 'rgba(120, 140, 200, 0.25)';
-            ctx.lineWidth = 1;
-            ctx.beginPath();
-            ctx.moveTo(x, y + 7);
-            ctx.lineTo(x + TILE_SIZE, y + 7);
-            ctx.stroke();
-            ctx.setLineDash([]);
-            break;
-        }
-    }
-}
-
-// ═══════════════════════════════════════════════════════════════
-// RENDERING — MOVING PLATFORMS AND FLAGS
-// ═══════════════════════════════════════════════════════════════
-
-function drawMovers() {
-    for (const m of movers) {
-        const x = m.x - camera.x, y = m.y - camera.y;
-        if (x > CANVAS_W + 20 || x + m.width < -20) continue;
-        // The dotted track shows where it goes.
-        ctx.strokeStyle = 'rgba(255, 220, 130, 0.28)';
-        ctx.lineWidth = 2;
-        ctx.setLineDash([2, 8]);
-        ctx.beginPath();
-        ctx.moveTo(m.baseX + m.width / 2 - camera.x, m.baseY + 7 - camera.y);
-        ctx.lineTo(m.baseX + m.rangeX + m.width / 2 - camera.x, m.baseY + m.rangeY + 7 - camera.y);
-        ctx.stroke();
-        ctx.setLineDash([]);
-        ctx.fillStyle = '#6b5a35';
-        roundRect(ctx, x, y, m.width, 14, 5);
-        ctx.fill();
-        ctx.fillStyle = '#e9b949';
-        roundRect(ctx, x, y, m.width, 7, 3);
-        ctx.fill();
-        ctx.fillStyle = '#3d3220';
-        for (const bx of [8, m.width - 8]) {
-            ctx.beginPath(); ctx.arc(x + bx, y + 9, 2, 0, Math.PI * 2); ctx.fill();
-        }
-    }
-}
-
-function drawFlags() {
-    if (!levelData) return;
-
-    // Checkpoints: red until touched, then gold
-    levelData.revivalFlags.forEach((rf, i) => {
-        drawFlag(rf.col * TILE_SIZE, rf.row * TILE_SIZE, i <= checkpoint ? '#ffb52e' : '#c23a4a', false);
-    });
-
-    // End flag (green)
-    drawFlag(levelData.endFlag.col * TILE_SIZE, levelData.endFlag.row * TILE_SIZE, '#33cc33', true);
-}
-
-function drawFlag(pixelX, pixelY, color, isEnd) {
-    const x = pixelX - camera.x + 12;
-    const y = pixelY - camera.y;
-
-    // Pole shadow
-    ctx.fillStyle = 'rgba(0,0,0,0.2)';
-    ctx.fillRect(x + 2, y - 46, 5, 48);
-
-    // Pole
-    ctx.fillStyle = '#5a3a1a';
-    ctx.fillRect(x, y - 48, 4, 50);
-
-    // Pole top ball
-    ctx.beginPath();
-    ctx.arc(x + 2, y - 49, 4, 0, Math.PI * 2);
-    ctx.fillStyle = '#ffd700';
-    ctx.fill();
-
-    // Flag cloth (animated wave)
-    const wave1 = Math.sin(frameCount * 0.07) * 4;
-    const wave2 = Math.sin(frameCount * 0.07 + 1.2) * 3;
-
-    ctx.beginPath();
-    ctx.moveTo(x + 4, y - 48);
-    ctx.quadraticCurveTo(x + 16 + wave1, y - 46, x + 28 + wave2, y - 42);
-    ctx.lineTo(x + 26 + wave1 * 0.7, y - 32);
-    ctx.quadraticCurveTo(x + 14 + wave2 * 0.5, y - 34, x + 4, y - 32);
-    ctx.closePath();
-
-    ctx.fillStyle = color;
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(0,0,0,0.2)';
-    ctx.lineWidth = 0.8;
-    ctx.stroke();
-
-    // Flag detail
-    if (isEnd) {
-        // Checkered pattern
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(x + 10 + wave1 * 0.3, y - 46, 4, 4);
-        ctx.fillRect(x + 18 + wave2 * 0.5, y - 42, 4, 4);
-        ctx.fillRect(x + 10 + wave1 * 0.3, y - 38, 4, 4);
-
-        // Glow effect for end flag
-        ctx.save();
-        ctx.shadowColor = '#33ff33';
-        ctx.shadowBlur = 12 + Math.sin(frameCount * 0.06) * 5;
-        ctx.beginPath();
-        ctx.arc(x + 16, y - 40, 6, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(50, 255, 50, 0.08)';
-        ctx.fill();
-        ctx.restore();
-    } else {
-        // White cross for revival
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(x + 11 + wave1 * 0.4, y - 44, 8, 2);
-        ctx.fillRect(x + 14 + wave1 * 0.4, y - 47, 2, 8);
-    }
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -1154,7 +784,7 @@ function drawHints() {
 
         const alpha = Math.pow(1 - nearestDist / maxDist, 1.5);
         ctx.save();
-        ctx.font = `${12 * uiScale}px Orbitron, sans-serif`;
+        ctx.font = `500 ${14 * uiScale}px Fredoka, system-ui, sans-serif`;
         const tw = ctx.measureText(text).width + 20 * uiScale;
         const half = tw / 2 + 6;
         // Keep the whole hint on screen when the view is narrow.
@@ -1169,13 +799,13 @@ function drawHints() {
         }
         const bob = Math.sin(frameCount * 0.04 + hint.col) * 4;
 
-        ctx.globalAlpha = alpha * 0.9;
+        ctx.globalAlpha = Math.min(1, alpha * 1.6);
 
         // Background pill
-        ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
+        ctx.fillStyle = 'rgba(14, 6, 30, 0.82)';
         roundRect(ctx, sx - tw / 2, sy - boxH / 2 + bob, tw, boxH, 8);
         ctx.fill();
-        ctx.strokeStyle = 'rgba(255, 0, 255, 0.25)';
+        ctx.strokeStyle = 'rgba(255, 170, 240, 0.7)';
         ctx.lineWidth = 1;
         roundRect(ctx, sx - tw / 2, sy - boxH / 2 + bob, tw, boxH, 8);
         ctx.stroke();
@@ -1213,19 +843,19 @@ function drawHUD() {
     ctx.scale(uiScale, uiScale);
 
     // Level name
-    ctx.font = '13px Orbitron, sans-serif';
-    ctx.fillStyle = 'rgba(255,255,255,0.6)';
+    ctx.font = '500 15px Fredoka, system-ui, sans-serif';
+    ctx.fillStyle = 'rgba(255,255,255,0.88)';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
     ctx.fillText(`Level ${levelData.id}: ${levelData.name}`, 12, 10);
 
     if (deaths > 0) {
-        ctx.font = '11px Orbitron, sans-serif';
-        ctx.fillStyle = 'rgba(255,255,255,0.45)';
-        ctx.fillText(`Pops: ${deaths}`, 12, 29);
+        ctx.font = '13px Fredoka, system-ui, sans-serif';
+        ctx.fillStyle = 'rgba(255,255,255,0.7)';
+        ctx.fillText(`Pops: ${deaths}`, 12, 31);
     }
     if (toast.time > 0) {
-        ctx.font = '16px Orbitron, sans-serif';
+        ctx.font = '600 21px Fredoka, system-ui, sans-serif';
         ctx.globalAlpha = Math.min(1, toast.time / 25);
         ctx.fillStyle = '#ffd77a';
         ctx.textAlign = 'center';
@@ -1239,58 +869,18 @@ function drawHUD() {
     for (let i = 0; i < playerCount; i++) {
         const p = players[i];
         const ix = indicatorStartX + i * 40;
-        const iy = 16;
+        const iy = 18;
 
-        // Mini slime blob
-        ctx.beginPath();
-        ctx.ellipse(ix, iy, 10, 8, 0, 0, Math.PI * 2);
-        ctx.fillStyle = p.alive ? p.colorBase : 'rgba(80, 80, 80, 0.4)';
-        ctx.fill();
-
-        if (!p.alive) {
-            ctx.strokeStyle = '#ff4444';
-            ctx.lineWidth = 2;
-            ctx.beginPath();
-            ctx.moveTo(ix - 5, iy - 5);
-            ctx.lineTo(ix + 5, iy + 5);
-            ctx.moveTo(ix + 5, iy - 5);
-            ctx.lineTo(ix - 5, iy + 5);
-            ctx.stroke();
-        }
+        drawBadge(ctx, ix, iy, SLIME_COLORS[i], p.alive);
 
         // Label
-        ctx.font = '9px Orbitron, sans-serif';
+        ctx.font = '500 10px Fredoka, system-ui, sans-serif';
         ctx.fillStyle = p.alive ? '#ccc' : '#555';
         ctx.textAlign = 'center';
         ctx.fillText(`P${i + 1}`, ix, iy + 14);
     }
 
     ctx.restore();
-}
-
-// ═══════════════════════════════════════════════════════════════
-// TOXIC BUBBLE SPAWNER
-// ═══════════════════════════════════════════════════════════════
-
-function spawnToxicBubbles() {
-    if (frameCount % 25 !== 0) return;
-    const startCol = Math.max(0, Math.floor(camera.x / TILE_SIZE));
-    const endCol = Math.min(tileMap[0].length, Math.ceil((camera.x + CANVAS_W) / TILE_SIZE));
-
-    for (let c = startCol; c < endCol; c++) {
-        for (let r = 0; r < tileMap.length; r++) {
-            if (tileMap[r][c] === TILE.TOXIC && Math.random() < 0.12) {
-                addParticle(
-                    c * TILE_SIZE + Math.random() * TILE_SIZE,
-                    r * TILE_SIZE,
-                    0, -0.3 - Math.random() * 0.4,
-                    1 + Math.random() * 2,
-                    'rgba(80, 255, 120, 0.4)',
-                    0.8, 0.012, 0
-                );
-            }
-        }
-    }
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -1317,7 +907,7 @@ function updateCamera() {
     // A narrow screen looks ahead of a lone slime so hazards appear in time.
     const lookAhead = alivePlayers.length === 1 && CANVAS_W < 600 ? first.facing * 70 : 0;
     // On a sideways phone the buttons cover the bottom corners, so aim lower.
-    const lookDown = CANVAS_H < 500 ? 56 : 0;
+    const lookDown = CANVAS_H < 500 && document.body.classList.contains('touch') ? 56 : 0;
     const target = cameraTarget((first.centerX + last.centerX) / 2 + lookAhead, (first.centerY + last.centerY) / 2 + lookDown);
 
     camera.x += (target.x - camera.x) * 0.08;
@@ -1417,7 +1007,6 @@ function update() {
 
     // Particles
     updateParticles();
-    spawnToxicBubbles();
 
     // Camera
     updateCamera();
@@ -1434,12 +1023,11 @@ function render() {
     ctx.save();
     ctx.translate(Math.round(shakeX), Math.round(shakeY));
 
-    drawBackground();
-    drawTiles();
-    drawMovers();
-    drawFlags();
+    stage.drawScenery(ctx, camera, frameCount);
+    stage.drawWorld(ctx, camera, frameCount, { movers, crumbles, checkpoint, flags: levelData.revivalFlags });
     drawParticles();
     for (const p of players) p.draw();
+    stage.drawVignette(ctx);
     drawHints();
     drawHUD();
 
@@ -1451,68 +1039,14 @@ function gameLoop(timestamp) {
         if (state === 'PLAYING') update();
         else frameCount++;
     });
+    if (state === 'PLAYING') watchPace(timestamp);
     if (state === 'PLAYING' || state === 'PAUSED') {
         render();
     } else {
-        // Animate background behind overlays
-        ctx.clearRect(0, 0, CANVAS_W, CANVAS_H);
-        drawBackground();
-
-        // Animate a demo slime on the menu
-        if (state === 'MENU') {
-            drawMenuSlime();
-        }
+        // The cave stays alive behind the menus.
+        stage.drawScenery(ctx, { x: frameCount * 0.6, y: 0 }, frameCount);
     }
     requestAnimationFrame(gameLoop);
-}
-
-// ── Demo slime for menu screen ──────────────────────────────
-
-function drawMenuSlime() {
-    const cx = CANVAS_W / 2;
-    const cy = CANVAS_H / 2 + 30;
-    const rx = 55;
-    const ry = 45;
-    const N = 10;
-    const pts = [];
-
-    for (let i = 0; i < N; i++) {
-        const angle = (i / N) * Math.PI * 2 - Math.PI / 2;
-        let rad = 1;
-        if (Math.sin(angle) > 0.2) rad -= (Math.sin(angle) - 0.2) * 0.1;
-        rad += Math.sin(frameCount * 0.06 + i * 1.2) * 0.05;
-        pts.push({
-            x: cx + Math.cos(angle) * rx * rad,
-            y: cy + Math.sin(angle) * ry * rad
-        });
-    }
-
-    ctx.save();
-    ctx.globalAlpha = 0.12;
-
-    ctx.beginPath();
-    const last = pts[N - 1];
-    ctx.moveTo((last.x + pts[0].x) / 2, (last.y + pts[0].y) / 2);
-    for (let i = 0; i < N; i++) {
-        const next = pts[(i + 1) % N];
-        ctx.quadraticCurveTo(pts[i].x, pts[i].y, (pts[i].x + next.x) / 2, (pts[i].y + next.y) / 2);
-    }
-    ctx.closePath();
-
-    const grad = ctx.createRadialGradient(cx - 10, cy - 15, 3, cx, cy, 60);
-    grad.addColorStop(0, '#ff88ff');
-    grad.addColorStop(0.6, '#ff00ff');
-    grad.addColorStop(1, '#880088');
-    ctx.fillStyle = grad;
-    ctx.fill();
-
-    ctx.shadowColor = 'rgba(255,0,255,0.4)';
-    ctx.shadowBlur = 25;
-    ctx.strokeStyle = '#ff00ff';
-    ctx.lineWidth = 2;
-    ctx.stroke();
-
-    ctx.restore();
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -1534,11 +1068,13 @@ function setState(newState) {
     switch (newState) {
         case 'MENU':
             menuOverlay.classList.remove('hidden');
+            focusMenu(playerCount > 1 ? '#btn-2p' : '#btn-1p');
             break;
 
         case 'LEVEL_SELECT':
             buildLevelSelect();
             levelSelectOverlay.classList.remove('hidden');
+            focusMenu('.level-btn.latest');
             break;
 
         case 'PLAYING':
@@ -1549,15 +1085,25 @@ function setState(newState) {
 
         case 'PAUSED':
             pauseOverlay.classList.remove('hidden');
+            focusMenu('#resume');
             break;
 
         case 'LEVEL_COMPLETE':
+            document.getElementById('next-level').classList.toggle('hidden', currentLevelIndex === levels.length - 1);
             document.getElementById('complete-subtitle').textContent = currentLevelIndex === levels.length - 1
                 ? 'You finished every level. You are the Slime Master!'
                 : deaths === 0 ? 'Not a single pop. Perfect!' : `Popped ${deaths} time${deaths === 1 ? '' : 's'}`;
             levelCompleteOverlay.classList.remove('hidden');
+            focusMenu('#level-complete-overlay .btn:not(.hidden)');
             break;
     }
+}
+
+// Give the keyboard a starting point on every menu.
+let menuStart = '#btn-1p';
+function focusMenu(selector) {
+    menuStart = selector;
+    document.querySelector(selector)?.focus({ preventScroll: true });
 }
 
 function buildLevelSelect() {
@@ -1602,7 +1148,7 @@ function startLevel(index) {
     toast = { text: '', time: 0 };
     movers = (levelData.movers || []).map(m => new MovingPlatform(m, TILE_SIZE));
     crumbles.reset();
-    theme = worlds[levelData.world].theme;
+    stage.show(levelData.world, levelData);
 
     // Create players
     players = [];
@@ -1655,6 +1201,11 @@ window.togglePause = () => {
     else if (state === 'PAUSED') setState('PLAYING');
 };
 
+window.toggleFullScreen = () => {
+    const done = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.();
+    done?.catch(() => {}); // the browser or the page around the game may refuse
+};
+
 window.goToMenu = () => {
     setState('MENU');
 };
@@ -1667,14 +1218,34 @@ window.goToLevelSelect = () => {
 // INITIALIZATION
 // ═══════════════════════════════════════════════════════════════
 
+// Trade sharpness for smoothness on slow devices: if the last couple of
+// seconds ran well below full speed, draw fewer pixels.
+let sharpness = 2;
+const pace = { last: 0, slow: 0, count: 0 };
+function watchPace(timestamp) {
+    const gap = timestamp - pace.last;
+    pace.last = timestamp;
+    if (gap <= 0 || gap > 250) return;
+    pace.count++;
+    if (gap > 23) pace.slow++;
+    if (pace.count < 120) return;
+    const struggling = pace.slow > 60;
+    pace.count = pace.slow = 0;
+    if (!struggling || sharpness <= 0.6) return;
+    sharpness = Math.max(0.6, canvas.width / canvas.clientWidth * 0.75);
+    resize();
+}
+
 // Match the drawing surface to its size on screen, at the device's sharpness.
 function resize() {
     const width = canvas.clientWidth || 800, height = canvas.clientHeight || 560;
-    const ratio = Math.min(2, window.devicePixelRatio || 1);
+    // Very large screens get at most about four million pixels.
+    const ratio = Math.min(sharpness, window.devicePixelRatio || 1, Math.sqrt(4e6 / (width * height)));
     const view = fitView(width, height, playerCount);
     canvas.width = Math.round(width * ratio);
     canvas.height = Math.round(height * ratio);
     ctx.setTransform(view.scale * ratio, 0, 0, view.scale * ratio, 0, 0);
+    stage.resize(view.width, view.height, view.scale * ratio);
     if (view.width === CANVAS_W && view.height === CANVAS_H) return;
     CANVAS_W = view.width;
     CANVAS_H = view.height;
@@ -1687,6 +1258,7 @@ function setTouchMode(on) {
 }
 
 function init() {
+    stage = new Stage();
     touchControls = new TouchControls(touchPads, { press: pressKey, release: releaseKey });
     setTouchMode(window.matchMedia('(pointer: coarse)').matches);
     // Follow whichever input is actually being used, e.g. a tablet keyboard.

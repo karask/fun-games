@@ -2,7 +2,7 @@
    SLIME TALES — Stylesheet
    ══════════════════════════════════════════════════════════════ */
 
-@import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&display=swap');
 
 * {
     margin: 0;
@@ -17,17 +17,16 @@ body {
     align-items: center;
     min-height: 100vh;
     overflow: hidden;
-    font-family: 'Orbitron', sans-serif;
+    font-family: 'Fredoka', sans-serif;
 }
 
 /* ── Game Container ──────────────────────────────────────────── */
 
 #game-container {
     position: relative;
-    /* Fill the window at the original 10:7 shape. */
-    width: min(100vw, calc(100vh * 10 / 7), 1120px);
-    aspect-ratio: 10 / 7;
-    border-radius: 12px;
+    /* Fill the window, but stop short of the widest monitors' full width. */
+    width: min(100vw, 220vh);
+    height: 100vh;
     overflow: hidden;
     box-shadow:
         0 0 40px rgba(255, 0, 255, 0.15),
@@ -50,8 +49,8 @@ body {
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    background: rgba(8, 8, 24, 0.88);
-    backdrop-filter: blur(6px);
+    background: rgba(8, 6, 24, 0.62);
+    backdrop-filter: blur(3px);
     z-index: 10;
     transition: opacity 0.35s ease;
 }
@@ -154,7 +153,7 @@ body {
 }
 
 .btn {
-    font-family: 'Orbitron', sans-serif;
+    font-family: 'Fredoka', sans-serif;
     font-size: 14px;
     font-weight: 700;
     letter-spacing: 2px;
@@ -284,7 +283,7 @@ body {
     height: 58px;
     border-radius: 12px;
     border: 2px solid transparent;
-    font-family: 'Orbitron', sans-serif;
+    font-family: 'Fredoka', sans-serif;
     font-size: 16px;
     font-weight: 700;
     cursor: pointer;
@@ -332,7 +331,7 @@ body {
 /* ── Level Complete ──────────────────────────────────────────── */
 
 .complete-overlay {
-    background: rgba(5, 20, 5, 0.88) !important;
+    background: rgba(5, 20, 12, 0.6) !important;
 }
 
 .complete-title {
@@ -378,13 +377,17 @@ body {
     padding: 6px 10px;
     border-radius: 6px;
     background: rgba(8, 8, 24, 0.88);
-    font: 10px/1.4 system-ui, sans-serif;
+    font: 12px/1.4 system-ui, sans-serif;
+    /* Shown when play starts or resumes, then out of the way. */
+    animation: hintFade 1s 7s forwards;
     letter-spacing: 0.5px;
     text-align: center;
     color: #d9c3e4;
     z-index: 5;
     pointer-events: none;
 }
+
+@keyframes hintFade { to { opacity: 0; } }
 
 #pause-hint.hidden {
     display: none;
@@ -430,8 +433,26 @@ body {
     touch-action: manipulation;
 }
 #pause-button.hidden { display: none; }
+#next-level.hidden { display: none; }
 #pause-button span { width: 5px; height: 17px; border-radius: 2px; background: #e4d5ee; }
 #pause-button:hover { background: rgba(255, 255, 255, 0.1); }
+
+/* ── Computers ───────────────────────────────────────────────── */
+
+.using-keys #gameCanvas { cursor: none; }
+.btn:focus-visible, .level-btn:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+@media (min-width: 1200px) and (min-height: 750px) {
+    body:not(.touch) .overlay { zoom: 1.3; }
+    body:not(.touch) #pause-hint { font-size: 14px; }
+}
+@media (min-width: 1700px) and (min-height: 900px) {
+    body:not(.touch) .overlay { zoom: 1.65; }
+    body:not(.touch) #pause-hint { font-size: 16px; }
+}
+@media (min-width: 2300px) and (min-height: 1250px) {
+    body:not(.touch) .overlay { zoom: 2.2; }
+    body:not(.touch) #pause-hint { font-size: 20px; }
+}
 
 /* ── Touch play ──────────────────────────────────────────────── */
 
@@ -442,9 +463,9 @@ body.touch {
     -webkit-user-select: none; user-select: none;
     -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
 }
-.touch #game-container { position: fixed; inset: 0; width: 100%; height: 100%; aspect-ratio: auto; border-radius: 0; }
+.touch #game-container { position: fixed; inset: 0; width: 100%; height: 100%; }
 .touch #gameCanvas { touch-action: none; }
-.touch #pause-hint, .touch .controls-info { display: none; }
+.touch #pause-hint, .touch .controls-info, .touch .keyboard-only { display: none; }
 
 .touch #touch-pads {
     display: block; position: absolute; inset: auto 0 0; z-index: 4;

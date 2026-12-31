@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { levels, worlds, TILE } from '../levels.js';
 import { FixedStepClock } from '../physics-clock.mjs';
 import { MovingPlatform, CrumbleTiles } from '../moving-parts.mjs';
+import { SLIME_COLORS } from '../art/slime.mjs';
 
 // An automatic player. It drives the shipped controller with ordinary key
 // presses and searches for a way from one flag to the next, just as a player
@@ -23,7 +24,7 @@ function loadGame({ strength = 1, hazardMargin = 4 }) {
         .replace('const margin = 4;', `const margin = ${hazardMargin};`);
     class StillBody { jump() {} impact() {} }
     return new Function('document', 'window', 'localStorage', 'requestAnimationFrame', 'levels', 'worlds', 'TILE',
-        'FixedStepClock', 'SlimeBody', 'MovingPlatform', 'CrumbleTiles', `${code}
+        'FixedStepClock', 'SlimeBody', 'MovingPlatform', 'CrumbleTiles', 'SLIME_COLORS', `${code}
         spawnLandParticles = spawnTrailParticle = spawnDeathParticles = spawnReviveParticles = () => {};
         return {
             keys,
@@ -37,7 +38,7 @@ function loadGame({ strength = 1, hazardMargin = 4 }) {
             setTime(time) { levelTime = time; for (const m of movers) m.place(time); },
             tick() { levelTime++; for (const m of movers) m.step(levelTime); crumbles.step(); players[0].update(); }
         };`)({ getElementById: element, addEventListener: noop }, { addEventListener: noop, matchMedia: () => ({ matches: false }) },
-        { getItem: () => null }, noop, levels, worlds, TILE, FixedStepClock, StillBody, MovingPlatform, CrumbleTiles);
+        { getItem: () => null }, noop, levels, worlds, TILE, FixedStepClock, StillBody, MovingPlatform, CrumbleTiles, SLIME_COLORS);
 }
 
 const SAVED = ['x', 'y', 'vx', 'vy', 'width', 'height', 'shrunk', 'grounded', 'jumpHeld', 'jumpBuffer', 'coyoteTime',

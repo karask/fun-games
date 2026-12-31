@@ -50,7 +50,7 @@ for (const playerNum of [1, 2]) {
             const spawn = playerNum === 1 ? level.spawnP1 : level.spawnP2;
             const game = at(spawn.col, spawn.row);
             game.run(`levelData = ${JSON.stringify(level)}; currentLevelIndex = 3;
-                players = [new Slime(${spawn.col * 32}, ${spawn.row * 32 - 38}, ${playerNum})];`);
+                playerCount = ${playerNum}; players = [new Slime(${spawn.col * 32}, ${spawn.row * 32 - 38}, ${playerNum})];`);
             const route = createSqueezeWorksRoute(offset), usedMoves = new Set();
             const controls = game.player.controls;
             for (let tick = 0; tick < 1500 && game.run('state') === 'PLAYING'; tick++) {
