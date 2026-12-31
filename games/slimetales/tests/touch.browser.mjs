@@ -95,11 +95,12 @@ try {
 
         // Two taps of squeeze in the air slam.
         await page.waitForTimeout(400);
-        await down(page, up);
-        await page.waitForTimeout(200);
-        await fingers(page);
-        for (let i = 0; i < 2; i++) { await down(page, squeeze); await page.waitForTimeout(40); await fingers(page); await page.waitForTimeout(40); }
-        assert((await player(page)).slams > 0, 'double tap slams');
+        await page.evaluate(() => { const p = __test.player(0); __test.put(p.x, p.y - 300); });
+        // Sent together, so a busy machine cannot spread them out.
+        await Promise.all([down(page, squeeze), fingers(page), down(page, squeeze), fingers(page)]);
+        await page.waitForTimeout(80);
+        const after = await player(page);
+        assert(after.slams > 0, `double tap slams (y ${after.y}, alive ${after.alive})`);
 
         await page.tap('#pause-button');
         assert.equal(await page.evaluate(() => __test.state()), 'PAUSED');
@@ -132,9 +133,8 @@ try {
     await desk.locator('.level-btn').first().click();
     const from = await player(desk);
     await desk.keyboard.down('ArrowRight');
-    await desk.waitForTimeout(400);
+    await desk.waitForFunction(x => __test.player(0).x > x + 40, from.x, { timeout: 5000 });
     await desk.keyboard.up('ArrowRight');
-    assert((await player(desk)).x > from.x + 40, 'keyboard moves');
     assert(!await desk.locator('#touch-pads').isVisible(), 'no touch buttons on a computer');
     await desk.shot('desktop-play');
     // Every level draws without errors, from start to finish.

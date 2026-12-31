@@ -42,8 +42,9 @@ export function buildMap(grid, { groups, rows, record, isOpen, latest, colors, c
         if (pictures.has(picture)) show();
         else jobs.push(() => { pictures.set(picture, paintPanel(group.scene, rows ? 760 : 400, rows ? 220 : 760)); show(); });
     });
-    // One picture per frame keeps the menu responsive.
-    const work = () => { const job = jobs.shift(); if (!job) return; job(); requestAnimationFrame(work); };
+    // One picture per frame keeps the menu responsive. Once a level starts the rest
+    // can wait, so that they never slow it down.
+    const work = () => { const job = jobs.shift(); if (!job || !grid.offsetParent) return; job(); requestAnimationFrame(work); };
     requestAnimationFrame(work);
 
     function node(level, [x, y]) {

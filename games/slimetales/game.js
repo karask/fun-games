@@ -129,7 +129,8 @@ function clearInput() {
     for (const player of players) {
         player.jumpHeld = false;
         player.jumpBuffer = 0;
-        player.jumpPressed = player.downPressed = false;
+        player.jumpPressed = false;
+        player.downPressed = 0;
     }
     physicsClock.reset();
 }
@@ -147,7 +148,7 @@ function pressKey(code) {
     if (!keys[code]) {
         for (const player of players) {
             if (code === player.controls.up) player.jumpPressed = true;
-            if (code === player.controls.down) player.downPressed = true;
+            if (code === player.controls.down) player.downPressed++; // a slow frame may hold two taps
         }
     }
     keys[code] = true;
@@ -284,7 +285,7 @@ class Slime {
         this.ride = null;      // the moving platform underfoot
         this.hanging = false;  // clinging to a sticky ceiling
         this.slamming = false;
-        this.downPressed = false;
+        this.downPressed = 0;
         this.downHeld = false;
         this.downTap = 0;      // time left for the second tap of a slam
         this.body = new SlimeBody(this.width, this.height);
@@ -366,12 +367,12 @@ class Slime {
         }
 
         // Two quick taps of down in the air slam the slime into the ground.
-        const tapped = this.downPressed || (wantDown && !this.downHeld);
-        this.downPressed = false;
+        const tapped = this.downPressed || (wantDown && !this.downHeld), twice = this.downPressed > 1;
+        this.downPressed = 0;
         this.downHeld = Boolean(wantDown);
         this.downTap = Math.max(0, this.downTap - 1);
         if (this.grounded) { this.slamming = false; this.downTap = 0; }
-        else if (tapped && this.downTap) {
+        else if (twice || (tapped && this.downTap)) {
             this.slamming = true;
             this.downTap = 0;
             this.vy = Math.max(this.vy, SLAM_SPEED);
@@ -695,7 +696,7 @@ class Slime {
         this.jumpBuffer = this.coyoteTime = this.wallJumpTime = this.wallSide = 0;
         this.gripping = this.bouncing = this.hanging = this.slamming = false;
         this.downHeld = Boolean(keys[this.controls.down]);
-        this.downPressed = false;
+        this.downPressed = 0;
         this.downTap = 0;
         this.ride = null;
         this.body = new SlimeBody(this.width, this.height);
