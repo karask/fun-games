@@ -2,21 +2,15 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta
-      name="viewport"
-      content="width=device-width, initial-scale=1, viewport-fit=cover"
-    />
-    <meta name="theme-color" content="#142126" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#0b0d12" />
     <meta
       name="description"
       content="An illustrated mystery adventure. Recover five memories, question an old promise, and decide the fate of a kingdom."
     />
     <title>The Shattered Crown</title>
     <script>
-      if (
-        !location.pathname.includes(".") &&
-        !location.pathname.endsWith("/")
-      ) {
+      if (!location.pathname.includes(".") && !location.pathname.endsWith("/")) {
         const base = document.createElement("base");
         base.href = location.pathname + "/";
         document.head.appendChild(base);
@@ -28,154 +22,78 @@
   <body>
     <main id="app">
       <section id="menu-screen" aria-labelledby="game-title">
-        <div class="cover">
-          <div id="cover-art" class="illustration" aria-hidden="true"></div>
-          <div class="cover-copy">
-            <p class="eyebrow">AN ILLUSTRATED MYSTERY ADVENTURE</p>
-            <h1 id="game-title">The Shattered<br /><em>Crown.</em></h1>
-            <p>
-              A memory lost. A promise broken.<br />A kingdom waiting for your
-              answer.
-            </p>
-          </div>
-        </div>
-        <div class="menu-body">
-          <div class="menu-primary">
-            <p class="eyebrow">YOUR NEXT CHAPTER</p>
-            <h2>Who will you become?</h2>
-            <p>
-              You awaken in a village of ashes. An old scholar offers a quest;
-              the world offers questions. Gather five fragments—and decide whom
-              to believe.
-            </p>
-            <div class="start-actions">
-              <button id="continue-btn" class="primary" hidden>
-                Continue journey</button
-              ><button id="new-btn" class="primary">
-                Begin a new journey <span aria-hidden="true">→</span>
-              </button>
-            </div>
-            <p id="save-status" class="muted small" role="status"></p>
-            <div class="menu-links">
-              <button id="prologue-btn" class="quiet">Read the prologue</button
-              ><button id="menu-settings" class="quiet">Reading & sound</button
-              ><button id="menu-checkpoint" class="quiet" hidden>
-                Replay final chapter
-              </button>
-            </div>
-            <p class="keyboard-note">
-              Explore at your own pace. Every clue has a text equivalent.<br />Keyboard
-              and touch · Automatic saves · Three endings
-            </p>
-          </div>
-          <aside class="collection-panel">
-            <p class="eyebrow">THE CHRONICLE</p>
-            <h2>Stories you have lived</h2>
-            <div id="menu-collection"></div>
-            <button id="chronicle-btn" class="quiet">
-              Open journey records
+        <img id="cover-art" alt="" />
+        <canvas id="cover-weather" class="weather" aria-hidden="true"></canvas>
+        <div class="cover-copy">
+          <h1 id="game-title">The Shattered <em>Crown</em></h1>
+          <p class="tagline">A memory lost. A promise broken. A kingdom waiting for your answer.</p>
+          <div class="start-actions">
+            <button id="continue-btn" class="primary" hidden>
+              <span>Continue</span><small id="continue-place"></small>
             </button>
-          </aside>
+            <button id="new-btn">Begin a new journey</button>
+            <button id="journeys-btn" hidden>Saved journeys</button>
+          </div>
+          <p id="save-status" class="muted" role="status"></p>
+          <div class="menu-links">
+            <button id="menu-checkpoint" class="quiet" hidden>Replay the final chapter</button>
+            <button id="chronicle-btn" class="quiet">Endings</button>
+            <button id="prologue-btn" class="quiet">Prologue</button>
+            <button id="menu-settings" class="quiet">Settings</button>
+          </div>
         </div>
       </section>
+
       <section id="game-screen" hidden aria-label="Your adventure">
         <header class="game-header">
-          <a href="#" id="title-home" aria-label="Save and return to menu"
-            >The Shattered <em>Crown</em></a
-          >
-          <nav aria-label="Adventure tools">
-            <button id="map-btn">Map <kbd>M</kbd></button
-            ><button id="journal-btn">
-              Journal <kbd>J</kbd
-              ><span id="new-evidence" hidden>•</span></button
-            ><button id="pack-btn">Pack <kbd>I</kbd></button
-            ><button id="settings-btn" aria-label="Reading and sound settings">
-              Settings</button
-            ><button id="menu-btn">Save & menu</button>
+          <button id="menu-btn" class="quiet" aria-label="Save and return to the menu">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg><span>Menu</span>
+          </button>
+          <div id="shard-tracker" aria-label="Recovered crown fragments"></div>
+          <nav class="tools" aria-label="Adventure tools">
+            <button id="map-btn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14" /></svg><span>Map</span><kbd>M</kbd></button>
+            <button id="journal-btn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h12a2 2 0 012 2v14H7a2 2 0 01-2-2zM5 18a2 2 0 012-2h12M9 8h6M9 11h4" /></svg><span>Journal</span><kbd>J</kbd><i id="new-evidence" hidden aria-label="New entry"></i></button>
+            <button id="pack-btn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9a6 6 0 0112 0v11H6zM9 9V6a3 3 0 016 0v3M6 14h12M10 14v3h4v-3" /></svg><span>Pack</span><kbd>I</kbd></button>
+            <button id="hint-btn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4M8 14a6 6 0 118 0c-1 1-1 2-1 2H9s0-1-1-2z" /></svg><span>Hint</span><kbd>?</kbd></button>
+            <button id="settings-btn" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9" /><circle cx="15" cy="7" r="2" /><circle cx="9" cy="17" r="2" /></svg><span>Settings</span></button>
           </nav>
         </header>
-        <div class="journey-strip">
-          <span id="region-title" class="eyebrow"></span>
-          <div id="shard-tracker" aria-label="Recovered crown fragments"></div>
-          <span id="action-count" class="muted small"></span>
-        </div>
-        <div class="adventure-grid">
-          <div class="story-column">
-            <div class="scene-frame">
-              <div id="room-art" class="illustration"></div>
-              <div class="scene-caption">
-                <span id="chapter-number"></span>
-                <h1 id="location-title"></h1>
-              </div>
-            </div>
-            <article class="reading-panel">
-              <p id="room-description"></p>
-              <nav id="exit-list" aria-label="Paths from this location"></nav>
-              <div class="story-rule"></div>
-              <div class="log-heading">
-                <span class="eyebrow">YOUR STORY</span
-                ><button id="reveal-text" class="quiet" hidden>
-                  Reveal text
-                </button>
-              </div>
-              <div id="narrative" aria-live="polite" aria-atomic="false"></div>
-            </article>
+
+        <div class="scene">
+          <div id="stage">
+            <div id="room-art"></div>
+            <canvas id="weather" class="weather" aria-hidden="true"></canvas>
+            <div id="spots"></div>
           </div>
-          <aside class="interaction-column">
-            <section class="panel">
-              <div class="panel-heading">
-                <h2>In this place</h2>
-                <button id="hint-btn" class="quiet">Hint <kbd>?</kbd></button>
-              </div>
-              <p class="muted small">Select a name to inspect it.</p>
-              <div id="nearby-items"></div>
-              <div id="nearby-people"></div>
-              <div id="nearby-objects"></div>
-              <div id="special-actions"></div>
-            </section>
-            <section id="puzzle-panel" class="panel" hidden></section>
+          <div id="spot-menu" role="dialog" aria-labelledby="spot-title" hidden></div>
+        </div>
+
+        <div class="desk">
+          <article class="story" aria-label="Story">
+            <h1 id="location-title"></h1>
+            <div id="narrative" aria-live="polite" aria-atomic="false"></div>
+            <div class="story-foot">
+              <button id="look-btn" class="quiet">Look around again <kbd>L</kbd></button>
+              <button id="reveal-text" class="quiet" hidden>Show all text</button>
+            </div>
+          </article>
+          <aside class="actions" aria-label="What you can do here">
             <section id="finale-panel" class="panel" hidden></section>
-            <section class="panel investigation-note">
-              <span class="eyebrow">AN UNFINISHED QUESTION</span>
-              <p id="current-question"></p>
-              <button id="clue-btn" class="quiet">
-                Consult your journal →
-              </button>
-            </section>
+            <section id="puzzle-panel" class="panel" hidden></section>
+            <div id="special-actions"></div>
+            <div id="nearby-people"></div>
+            <div id="nearby-items"></div>
+            <div id="nearby-objects"></div>
+            <nav id="exit-list" aria-label="Paths from this location"></nav>
+            <button id="question" class="quiet"><small>Unanswered</small><span id="current-question"></span></button>
           </aside>
         </div>
-        <details id="classic-panel">
-          <summary>
-            Classic commands <kbd>C</kbd
-            ><span>Build a verb-and-object command</span>
-          </summary>
-          <div class="classic-inner">
-            <div id="verb-list"></div>
-            <p id="command-line">Choose a verb.</p>
-            <div id="command-targets"></div>
-            <button id="cancel-command" class="quiet">
-              Cancel <kbd>Esc</kbd>
-            </button>
-          </div>
-        </details>
-        <nav class="mobile-tools" aria-label="Jump within this place">
-          <button id="quick-read">Read scene ↑</button
-          ><button id="quick-paths">Paths</button
-          ><button id="quick-actions">Explore objects ↓</button>
-        </nav>
-        <footer class="game-footnote">
-          <span
-            >Arrows / N S E W: travel · U / D: climb · M: map · J: journal · I:
-            pack</span
-          ><span id="autosave-label" role="status"
-            >Your progress is saved automatically.</span
-          >
-        </footer>
+        <p id="autosave-label" class="sr" role="status"></p>
       </section>
+
       <section id="ending-screen" hidden aria-labelledby="ending-title">
-        <div id="ending-art" class="illustration"></div>
+        <div id="ending-art"></div>
         <div class="ending-body">
-          <p class="eyebrow">A CHAPTER CLOSES</p>
           <h1 id="ending-title"></h1>
           <p id="ending-subtitle" class="muted"></p>
           <div id="ending-narrative"></div>
@@ -183,21 +101,17 @@
           <div id="epilogue"></div>
           <div id="journey-recap"></div>
           <div class="ending-actions">
-            <button id="ending-menu" class="primary">
-              Return to the chronicle</button
-            ><button id="ending-replay">Replay the final chapter</button>
+            <button id="ending-replay">Replay the final chapter</button>
+            <button id="ending-menu" class="primary">Return to the menu</button>
           </div>
         </div>
       </section>
     </main>
     <dialog id="dialog" aria-labelledby="dialog-title">
       <div class="dialog-heading">
-        <div>
-          <p class="eyebrow" id="dialog-eyebrow"></p>
-          <h2 id="dialog-title"></h2>
-        </div>
-        <button id="dialog-close" aria-label="Close dialog">
-          Close <kbd>Esc</kbd>
+        <h2 id="dialog-title"></h2>
+        <button id="dialog-close" class="quiet" aria-label="Close">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
         </button>
       </div>
       <div id="dialog-body"></div>
