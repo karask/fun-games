@@ -1,5 +1,5 @@
-import { COLORS, drawSprite, glow } from './art.mjs?v=4';
-import { drawScenery } from './scenery.mjs?v=4';
+import { COLORS, drawSprite, glow } from './art.mjs?v=5';
+import { drawScenery } from './scenery.mjs?v=5';
 const TAU = Math.PI * 2;
 const FONT = '"Exo 2", system-ui, sans-serif';
 function circle(ctx, x, y, r) { ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); }
@@ -162,6 +162,67 @@ function drawHazard(ctx, h, time, reducedMotion) {
     ctx.restore();
 }
 
+function drawArsenal(ctx, a, player, time, reducedMotion) {
+    ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = ctx.lineJoin = 'round';
+    for (const b of a.beams) {
+        const k = b.life / b.maxLife;
+        ctx.save(); ctx.translate(player.x, player.y); ctx.rotate(b.angle);
+        for (const [width, color, alpha] of [[3.2, '#ff2f7e', .3], [1.5, '#ff6fa5', .8], [.6, '#ffffff', 1]]) {
+            ctx.globalAlpha = alpha * Math.min(1, k * 2); ctx.fillStyle = color; ctx.fillRect(14, -b.width * width * k / 2, 1600, b.width * width * k);
+        }
+        ctx.restore(); glow(ctx, player.x + Math.cos(b.angle) * 20, player.y + Math.sin(b.angle) * 20, 40 * k, '#ff6fa5', 1);
+    }
+    for (const arc of a.arcs) {
+        const k = arc.life / arc.maxLife, dx = arc.x2 - arc.x1, dy = arc.y2 - arc.y1, length = Math.hypot(dx, dy) || 1;
+        ctx.globalAlpha = k; ctx.beginPath(); ctx.moveTo(arc.x1, arc.y1);
+        for (let i = 1; i < 6; i++) {
+            const off = Math.sin(i * 12.9 + arc.x1 + (reducedMotion ? 0 : Math.floor(time * 30) * 3)) * 11;
+            ctx.lineTo(arc.x1 + dx * i / 6 - dy / length * off, arc.y1 + dy * i / 6 + dx / length * off);
+        }
+        ctx.lineTo(arc.x2, arc.y2);
+        for (const [width, color] of [[7, '#3f7dff60'], [3, '#8fc4ff'], [1.2, '#ffffff']]) { ctx.lineWidth = width; ctx.strokeStyle = color; ctx.stroke(); }
+        glow(ctx, arc.x2, arc.y2, 26, '#7db8ff', k);
+    }
+    ctx.globalAlpha = 1;
+    for (const b of a.blades) {
+        for (let i = 1; i < 6; i++) { const t = b.angle - i * .11; glow(ctx, player.x + Math.cos(t) * 62, player.y + Math.sin(t) * 62, 17 - i * 1.6, '#b04dff', .6 - i * .1); }
+        glow(ctx, b.x, b.y, 24, '#d98bff', .7);
+    }
+    for (const m of a.missiles) for (let i = 1; i < 6; i++) glow(ctx, m.x - Math.cos(m.angle) * i * 6, m.y - Math.sin(m.angle) * i * 6, 13 - i * 1.7, '#ff8a4d', .9 - i * .14);
+    for (const d of a.drones) glow(ctx, d.x, d.y, 24, '#63f5a0', .5);
+    ctx.restore();
+    for (const b of a.blades) drawSprite(ctx, 'blade', b.x, b.y, 15, b.angle + Math.PI / 2);
+    for (const m of a.missiles) drawSprite(ctx, 'missile', m.x, m.y, 9, m.angle);
+    for (const d of a.drones) drawSprite(ctx, 'drone', d.x, d.y, 11, d.angle);
+    if (a.shieldUp) {
+        ctx.save(); ctx.globalCompositeOperation = 'lighter';
+        const r = 30 + (reducedMotion ? 0 : Math.sin(time * 4) * .8), g = ctx.createRadialGradient(player.x, player.y, r * .6, player.x, player.y, r);
+        g.addColorStop(0, '#5aa2ff00'); g.addColorStop(1, '#5aa2ff66');
+        ctx.fillStyle = g; ctx.strokeStyle = '#a9d0ff'; ctx.lineWidth = 1.6; ctx.beginPath();
+        for (let i = 0; i < 6; i++) { const t = i / 6 * TAU + time * (reducedMotion ? 0 : .4); ctx.lineTo(player.x + Math.cos(t) * r, player.y + Math.sin(t) * r); }
+        ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
+    }
+}
+
+/** Fill a small page canvas with one upgrade badge. */
+export function drawUpgradeIcon(canvas, id) {
+    const size = 200, c = canvas.getContext('2d');
+    canvas.width = canvas.height = size;
+    drawSprite(c, 'icon-' + id, size / 2, size / 2, 46);
+}
+/** Show every upgrade of the run in rows, with its level. */
+export function drawBuild(canvas, owned) {
+    const ids = Object.keys(owned), perRow = Math.min(8, Math.max(1, ids.length)), rows = Math.ceil(ids.length / perRow), cell = 44;
+    canvas.hidden = !ids.length; canvas.width = perRow * cell * 2; canvas.height = Math.max(1, rows * (cell + 12) * 2);
+    canvas.style.width = perRow * cell + 'px';
+    const c = canvas.getContext('2d'); c.scale(2, 2);
+    ids.forEach((id, i) => {
+        const x = (i % perRow + .5) * cell, y = Math.floor(i / perRow) * (cell + 12) + cell / 2;
+        drawSprite(c, 'icon-' + id, x, y, 10.5);
+        text(c, String(owned[id]), x, y + cell / 2 + 7, '#cfe6ef', 11);
+    });
+}
+
 function drawPickup(ctx, p, time, reducedMotion) {
     const calm = reducedMotion ? 0 : 1, blink = p.life < 2 ? .5 + .5 * (calm ? Math.sin(time * 10) ** 2 : 1) : 1;
     const y = p.y + Math.sin(time * 3 + p.x) * 2 * calm;
@@ -205,6 +266,7 @@ export function drawArena(ctx, scene) {
     drawParticles(ctx, particles.filter(p => p.kind !== 'shard'), reducedMotion);
     ctx.restore();
 
+    if (!scene.hidePlayer && scene.arsenal) drawArsenal(ctx, scene.arsenal, player, time, reducedMotion);
     if (!scene.hidePlayer) drawShip(ctx, player, aimAngle, time, reducedMotion);
     for (const [timer, color, radius] of [[player.powerups.rapidFireTimer, COLORS.rapidFire, 33], [player.powerups.multiShotTimer, COLORS.multiShot, 38]]) {
         if (timer <= 0) continue;

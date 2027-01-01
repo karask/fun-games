@@ -12,8 +12,8 @@
         }
     </script>
     <link href="https://fonts.googleapis.com/css2?family=Exo+2:ital,wght@0,600;0,800;1,900&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="menu.css?v=4">
-    <link rel="stylesheet" href="game.css?v=4">
+    <link rel="stylesheet" href="menu.css?v=5">
+    <link rel="stylesheet" href="game.css?v=5">
 </head>
 <body>
     <div id="game-container">
@@ -51,7 +51,7 @@
                         <div><dt>FIRE</dt><dd>Hold <kbd>Space</kbd><span> to auto-aim, or </span><kbd>Click</kbd><span> to aim</span></dd></div>
                         <div><dt>DODGE</dt><dd><kbd>Shift</kbd><span> / </span><kbd>Right click</kbd><span> · 2s</span></dd></div>
                     </dl>
-                    <p class="survival-tip">Collect power-ups. Stay clear of the swarm.</p>
+                    <p class="survival-tip">Choose an upgrade after every wave. Every fifth wave is a boss.</p>
                 </div>
                 <section class="records-panel" aria-labelledby="records-title">
                     <h2 id="records-title" class="eyebrow">PERSONAL BESTS</h2>
@@ -60,15 +60,25 @@
                 </section>
             </div>
         </section>
+        <section id="upgrade-screen" hidden role="dialog" aria-modal="true" aria-labelledby="upgrade-title" tabindex="-1">
+            <p class="eyebrow" id="upgrade-wave"></p><h2 id="upgrade-title">Choose an upgrade</h2>
+            <div class="offers">
+                <button class="offer" id="offer-0"><canvas id="offer-icon-0" aria-hidden="true"></canvas><span class="offer-copy"><small id="offer-level-0"></small><strong id="offer-name-0"></strong><span id="offer-text-0"></span></span><kbd class="for-keys" aria-hidden="true">1</kbd></button>
+                <button class="offer" id="offer-1"><canvas id="offer-icon-1" aria-hidden="true"></canvas><span class="offer-copy"><small id="offer-level-1"></small><strong id="offer-name-1"></strong><span id="offer-text-1"></span></span><kbd class="for-keys" aria-hidden="true">2</kbd></button>
+                <button class="offer" id="offer-2"><canvas id="offer-icon-2" aria-hidden="true"></canvas><span class="offer-copy"><small id="offer-level-2"></small><strong id="offer-name-2"></strong><span id="offer-text-2"></span></span><kbd class="for-keys" aria-hidden="true">3</kbd></button>
+            </div>
+        </section>
         <section id="pause-screen" hidden role="dialog" aria-modal="true" aria-labelledby="pause-title">
             <p class="eyebrow">ARENA ON HOLD</p><h2 id="pause-title">Take a breather.</h2>
             <p>Your run is paused. Ready when you are.</p>
+            <canvas class="build" id="pause-build" aria-hidden="true"></canvas>
             <button id="resume-btn">Resume run</button><button id="pause-menu-btn">Main menu</button>
         </section>
         
         <div id="game-over" role="dialog" aria-modal="true" aria-labelledby="game-over-title">
             <h2 id="game-over-title">Run complete.</h2>
             <div id="final-score">Score: 0</div>
+            <canvas class="build" id="final-build" aria-hidden="true"></canvas>
             
             <div id="game-over-leaderboard" style="margin-bottom: 20px; width: 300px; display: none;"></div>
             
