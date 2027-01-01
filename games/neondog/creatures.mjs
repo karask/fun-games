@@ -1,22 +1,8 @@
 // Draws the enemies, the bosses and their shots. Fixed parts are baked once as
 // pixel art, two units to a pixel, and then moved like paper puppets.
-import { pixelArt, light, CYAN, AMBER, GREEN, RED } from './art.mjs?v=4';
-import { box, leap, TURRET } from './enemies.mjs?v=4';
+import { pixelArt, light, shape, oval, rect, TAU, CYAN, AMBER, GREEN, RED } from './art.mjs?v=5';
+import { box, leap, TURRET } from './enemies.mjs?v=5';
 
-const TAU = Math.PI * 2;
-const shape = (c, color, points) => {
-    c.fillStyle = color;
-    c.beginPath();
-    points.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y));
-    c.fill();
-};
-const oval = (c, color, x, y, rx, ry = rx, turn = 0) => {
-    c.fillStyle = color;
-    c.beginPath();
-    c.ellipse(x, y, rx, ry, turn, 0, TAU);
-    c.fill();
-};
-const rect = (c, color, x, y, w, h) => { c.fillStyle = color; c.fillRect(x, y, w, h); };
 const stripes = (c, x, y, w, h, size = 5) => {
     c.save();
     c.beginPath(); c.rect(x, y, w, h); c.clip();

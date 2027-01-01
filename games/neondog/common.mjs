@@ -1,5 +1,5 @@
 // What the dog, the enemies and the bosses all need.
-import { TILE, AIR, GATE, cellAt, isSolid } from './builder.mjs?v=4';
+import { TILE, AIR, GATE, cellAt, isSolid } from './builder.mjs?v=5';
 
 export const GRAVITY = 1200, MAX_FALL = 900;
 const KNOCKBACK_TIME = 0.18;

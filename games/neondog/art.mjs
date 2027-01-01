@@ -1,6 +1,6 @@
 // Drawn pieces: everything that does not come from a picture file is made here
 // once, as small pixel art that matches the sheets, and then only copied.
-import { SHEET } from './sheet.mjs?v=4';
+import { SHEET } from './sheet.mjs?v=5';
 
 const makeCanvas = (width, height) => Object.assign(document.createElement('canvas'), { width: Math.ceil(width), height: Math.ceil(height) });
 
@@ -46,6 +46,22 @@ export function light(ctx, x, y, radiusX, radiusY, color, alpha) {
 }
 
 export const CYAN = '0, 210, 225', PINK = '255, 60, 150', AMBER = '255, 165, 60', GREEN = '60, 255, 90', RED = '255, 50, 50', PAPER = '255, 226, 150';
+
+// Small brushes for the drawn pieces.
+export const TAU = Math.PI * 2;
+export const shape = (c, color, points) => {
+    c.fillStyle = color;
+    c.beginPath();
+    points.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y));
+    c.fill();
+};
+export const oval = (c, color, x, y, rx, ry = rx, turn = 0) => {
+    c.fillStyle = color;
+    c.beginPath();
+    c.ellipse(x, y, rx, ry, turn, 0, TAU);
+    c.fill();
+};
+export const rect = (c, color, x, y, w, h) => { c.fillStyle = color; c.fillRect(x, y, w, h); };
 
 // Copies a piece of the street sheet, by name.
 export function piece(ctx, sheet, name, x, y, width, height, crop = [0, 0, 1, 1]) {
@@ -280,6 +296,6 @@ export const signs = () => SIGNS.map(([text, color, upright]) => neonSign(text, 
 let baked = null;
 export const sprites = () => baked ??= {
     drone: [drone(0), drone(1)], droneOff: drone(0, true),
-    barrel: barrel(), flames: [0, 1, 2, 3].map(flame), lamp: lamp(), kostasSign: neonSign('KOSTAS', CYAN),
+    barrel: barrel(), flames: [0, 1, 2, 3].map(flame), lamp: lamp(),
     bone: bone(), hydrant: hydrant(false), hydrantLit: hydrant(true), tank: tank(), dish: dish(), cooler: cooler(), gear: gear()
 };

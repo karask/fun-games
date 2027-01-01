@@ -1,4 +1,4 @@
-import { TILE } from './builder.mjs?v=4';
+import { TILE } from './builder.mjs?v=5';
 
 // How much of the world the screen shows. An upright phone fixes the width so
 // the dog stays large, and steps back for a boss (`far`, from 0 to 1); every other

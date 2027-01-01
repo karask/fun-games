@@ -1,7 +1,7 @@
 // The enemies on the road, and everything they shoot. A bark stuns them, a
 // strong bark finishes them, and the dog can bounce on their heads.
-import { TILE, SOLID } from './builder.mjs?v=4';
-import { GRAVITY, MAX_FALL, overlaps, middle, cellUnder, solidAt, say, hurt } from './common.mjs?v=4';
+import { TILE, SOLID } from './builder.mjs?v=5';
+import { GRAVITY, MAX_FALL, overlaps, middle, cellUnder, solidAt, say, hurt } from './common.mjs?v=5';
 
 export const along = (path, time) => (1 - Math.cos((time / path.time + path.phase) * Math.PI * 2)) / 2;
 const remove = (run, e) => run.entities.splice(run.entities.indexOf(e), 1);

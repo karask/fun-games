@@ -1,10 +1,10 @@
 // The rules of a run: the dog, his moves, the machines and the delivery.
 // Enemies and bosses have files of their own.
 // Nothing here draws or reads input devices, so tests can play whole runs.
-import { Builder, TILE, AIR, SOLID, PUDDLE, WIRE, BELT_RIGHT, BELT_LEFT, GOO, CRATE, cellAt, isSolid } from './builder.mjs?v=4';
-import { GRAVITY, MAX_FALL, overlaps, middle, cellUnder, say, hurt, loseLife, setGate } from './common.mjs?v=4';
-import { hunter, ratAt, along, isEnemy, moveEnemy, barkAt, moveShots } from './enemies.mjs?v=4';
-import { createBoss, moveBoss, barkAtBoss } from './bosses.mjs?v=4';
+import { Builder, TILE, AIR, SOLID, PUDDLE, WIRE, BELT_RIGHT, BELT_LEFT, GOO, CRATE, cellAt, isSolid } from './builder.mjs?v=5';
+import { GRAVITY, MAX_FALL, overlaps, middle, cellUnder, say, hurt, loseLife, setGate } from './common.mjs?v=5';
+import { hunter, ratAt, along, isEnemy, moveEnemy, barkAt, moveShots } from './enemies.mjs?v=5';
+import { createBoss, moveBoss, barkAtBoss } from './bosses.mjs?v=5';
 
 const JUMP_VELOCITY = -600;
 const SHORT_JUMP_VELOCITY = -390; // what is left when the button is let go early

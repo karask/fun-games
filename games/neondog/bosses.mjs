@@ -2,9 +2,9 @@
 // to barks for a moment. Two points of harm end that moment, and every third
 // of its strength it loses makes it faster. A bark takes one point, a strong
 // bark two.
-import { TILE } from './builder.mjs?v=4';
-import { overlaps, middle, say, hurt, setGate } from './common.mjs?v=4';
-import { shoot, lob } from './enemies.mjs?v=4';
+import { TILE } from './builder.mjs?v=5';
+import { overlaps, middle, say, hurt, setGate } from './common.mjs?v=5';
+import { shoot, lob } from './enemies.mjs?v=5';
 
 export const BOSSES = {
     sweeper: { name: 'THE STREET SWEEPER', width: 170, height: 112, hp: 6 },
