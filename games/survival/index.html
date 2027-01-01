@@ -12,19 +12,20 @@
         }
     </script>
     <link href="https://fonts.googleapis.com/css2?family=Exo+2:ital,wght@0,600;0,800;1,900&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="menu.css?v=3">
-    <link rel="stylesheet" href="game.css?v=3">
+    <link rel="stylesheet" href="menu.css?v=4">
+    <link rel="stylesheet" href="game.css?v=4">
 </head>
 <body>
     <div id="game-container">
         <canvas id="gameCanvas" width="800" height="600" tabindex="0" aria-label="Neon Survival arena. WASD or arrows move, hold Space or the mouse button to fire, Shift dashes, P pauses. On a touch screen, drag to move; firing is automatic."></canvas>
         <div id="ui">
             <div class="hud-score"><span class="hud-label">SCORE</span><strong id="score-val">0</strong></div>
-            <div class="hud-level"><span class="hud-label">LEVEL <span id="level-val">1</span></span><progress id="level-meter" max="200" value="0" aria-label="Progress to next level"></progress><span id="time-val">0:00</span></div>
+            <div class="hud-level"><span class="hud-label">WAVE <span id="level-val">1</span></span><progress id="level-meter" max="1" value="0" aria-label="Share of this wave defeated"></progress><span id="time-val">0:00</span></div>
             <div class="hud-health"><span class="hud-label">HULL <span id="health-val">100</span></span><progress id="health-meter" max="100" value="100" aria-label="Hull health"></progress></div>
             <button id="pause-btn" aria-label="Pause or resume game">Pause</button>
         </div>
         <div id="combat-status"><span><span id="dash-status">DASH READY</span><progress id="dash-meter" max="2" value="2" aria-label="Dash recharge"></progress></span><span id="powerup-status"></span><span class="combat-help">SHIFT dash · P pause</span></div>
+        <div id="boss-bar" hidden><span id="boss-name"></span><progress id="boss-meter" aria-label="Boss health"></progress></div>
         <button id="dash-btn" aria-label="Dash">DASH</button>
         
         <section id="start-screen" aria-labelledby="menu-title">

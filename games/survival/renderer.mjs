@@ -1,5 +1,5 @@
-import { COLORS, drawSprite, glow } from './art.mjs';
-import { drawScenery } from './scenery.mjs';
+import { COLORS, drawSprite, glow } from './art.mjs?v=4';
+import { drawScenery } from './scenery.mjs?v=4';
 const TAU = Math.PI * 2;
 const FONT = '"Exo 2", system-ui, sans-serif';
 function circle(ctx, x, y, r) { ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); }
@@ -80,7 +80,7 @@ function drawShip(ctx, player, aimAngle, time, reducedMotion) {
 }
 
 function drawEnemy(ctx, e, player, time, reducedMotion, W, H) {
-    const color = COLORS[e.kind];
+    const color = COLORS[e.kind] || '#ffffff';
     if (e.spawnTime > 0) {
         // A rift opens where the enemy will break in.
         const x = Math.max(24, Math.min(W - 24, e.x)), y = Math.max(24, Math.min(H - 24, e.y)), k = 1 - e.spawnTime / .65;
@@ -92,19 +92,74 @@ function drawEnemy(ctx, e, player, time, reducedMotion, W, H) {
         text(ctx, '!', x, y + 6, '#fff', 17);
         return;
     }
-    const angle = Math.atan2(player.y - e.y, player.x - e.x), r = e.size * 1.15;
-    const pace = e.kind === 'wasp' ? 5 : e.kind === 'stalker' ? 1.1 : 2;
+    const angle = e.angle ?? Math.atan2(player.y - e.y, player.x - e.x), r = e.size * 1.15;
+    const pace = { wasp: 5, stalker: 1.1, mite: 4, warden: 1.5, queen: 4, oracle: .6, colossus: .9, hydra: .8, emperor: .7 }[e.kind] || 2;
+    if (e.tell > 0 && (e.lane || e.kind === 'wasp')) {
+        // Where the lunge will go.
+        const length = e.boss ? 330 : 280, half = e.size * (e.boss ? .9 : .7);
+        ctx.save(); ctx.translate(e.x, e.y); ctx.rotate(angle); ctx.globalCompositeOperation = 'lighter';
+        const lane = ctx.createLinearGradient(0, 0, length, 0);
+        lane.addColorStop(0, '#ff5a4f80'); lane.addColorStop(1, '#ff5a4f00');
+        ctx.fillStyle = lane; ctx.globalAlpha = .3 + e.tell * .7; ctx.fillRect(0, -half, length * (.4 + e.tell * .6), half * 2);
+        ctx.restore();
+    }
     ctx.save(); ctx.globalCompositeOperation = 'lighter';
     glow(ctx, e.x, e.y, r * 2.7, color, .5);
+    if (e.tell > 0) glow(ctx, e.x + Math.cos(angle) * r * .5, e.y + Math.sin(angle) * r * .5, r * (1 + e.tell * 1.6), COLORS.shot, e.tell);
     if (e.kind === 'wasp') for (let i = 1; i < 5; i++)
         glow(ctx, e.x - Math.cos(angle) * r * (1.1 + i * .75), e.y - Math.sin(angle) * r * (1.1 + i * .75), r * (1.1 - i * .17), '#ff6a3c', .6 - i * .11);
     ctx.restore();
-    drawSprite(ctx, e.kind, e.x, e.y, r, angle, time * pace + e.phase, e.hitFlash > 0 && !reducedMotion);
+    const flash = e.hitFlash > 0 && !reducedMotion;
+    drawSprite(ctx, e.kind, e.x, e.y, r, angle, time * pace + e.phase, flash && !e.boss);
+    if (flash && e.boss) { // hit many times a second, so only a faint glint
+        ctx.save(); ctx.globalAlpha = e.hitFlash * 3; drawSprite(ctx, e.kind, e.x, e.y, r, angle, time * pace + e.phase, true); ctx.restore();
+    }
+    if (e.shield > 0) drawShield(ctx, e, angle, r, time);
+    if (e.boss) return; // its health has a bar of its own
     if (e.health < e.maxHealth) {
         const w = r * 2, left = e.x - w / 2, top = e.y - r * 1.75;
         ctx.fillStyle = '#040812d0'; ctx.fillRect(left - 1.5, top - 1.5, w + 3, 6);
         ctx.fillStyle = color; ctx.fillRect(left, top, w * e.health / e.maxHealth, 3);
     }
+}
+
+function drawShield(ctx, e, angle, r, time) {
+    const strength = e.shield / e.maxShield, hit = e.shieldFlash / .15;
+    ctx.save(); ctx.translate(e.x, e.y); ctx.rotate(angle); ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round';
+    const field = ctx.createRadialGradient(0, 0, r * .9, 0, 0, r * 1.75);
+    field.addColorStop(0, '#5aa2ff00'); field.addColorStop(.75, '#5aa2ff38'); field.addColorStop(1, '#bfe0ffb0');
+    ctx.globalAlpha = .55 + hit * .45; ctx.fillStyle = field;
+    ctx.beginPath(); ctx.arc(0, 0, r * 1.75, -1.15, 1.15); ctx.arc(0, 0, r * .9, 1.15, -1.15, true); ctx.fill();
+    ctx.globalAlpha = .35 + strength * .65; ctx.strokeStyle = hit > 0 ? '#ffffff' : '#9fd0ff'; ctx.lineWidth = 1.5 + strength * 2;
+    ctx.beginPath(); ctx.arc(0, 0, r * 1.75, -1.15, 1.15); ctx.stroke();
+    ctx.lineWidth = 1; ctx.globalAlpha *= .5;
+    for (const a of [-.77, -.38, 0, .38, .77]) { ctx.beginPath(); ctx.moveTo(Math.cos(a) * r * 1.35, Math.sin(a) * r * 1.35); ctx.lineTo(Math.cos(a) * r * 1.75, Math.sin(a) * r * 1.75); ctx.stroke(); }
+    ctx.restore();
+}
+
+function drawHazard(ctx, h, time, reducedMotion) {
+    const ready = Math.min(1, h.age / h.warn), live = h.age >= h.warn, left = 1 - Math.max(0, h.age - h.warn) / (h.life - h.warn);
+    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    if (h.type === 'blast') {
+        if (live) glow(ctx, h.x, h.y, h.radius * 1.9, '#ffb14d', left);
+        ctx.fillStyle = '#ff5a3c'; ctx.globalAlpha = .12 + ready * .2; circle(ctx, h.x, h.y, h.radius * ready); ctx.fill();
+        ctx.strokeStyle = '#ff8a5c'; ctx.globalAlpha = .9; ctx.lineWidth = 2; ctx.translate(h.x, h.y); ctx.rotate(reducedMotion ? 0 : time);
+        ctx.setLineDash([12, 8]); circle(ctx, 0, 0, h.radius); ctx.stroke();
+    } else {
+        ctx.translate(h.owner.x, h.owner.y); ctx.rotate(h.angle);
+        if (!live) {
+            ctx.strokeStyle = '#ff5f8f'; ctx.globalAlpha = .35 + ready * .5; ctx.lineWidth = 1.5;
+            for (const s of [-1, 1]) { const y = s * h.width / 2 * (1.9 - ready * .9); ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(1600, y); ctx.stroke(); }
+            ctx.fillStyle = '#ff2f6e'; ctx.globalAlpha = .08 + ready * .12; ctx.fillRect(0, -h.width / 2, 1600, h.width);
+        } else {
+            const open = Math.min(1, left * 4) * (reducedMotion ? 1 : .92 + Math.sin(time * 50) * .08);
+            for (const [width, color, alpha] of [[2.4, '#ff2f6e', .28], [1.25, '#ff4f8a', .75], [.55, '#ffffff', 1]]) {
+                ctx.fillStyle = color; ctx.globalAlpha = alpha; ctx.fillRect(0, -h.width * width * open / 2, 1600, h.width * width * open);
+            }
+            glow(ctx, 30, 0, h.width * 2.2, '#ff9fc0', 1);
+        }
+    }
+    ctx.restore();
 }
 
 function drawPickup(ctx, p, time, reducedMotion) {
@@ -119,7 +174,7 @@ function drawPickup(ctx, p, time, reducedMotion) {
 }
 
 export function drawArena(ctx, scene) {
-    const { player, enemies, bullets, particles, powerups, labels, time, reducedMotion,
+    const { player, enemies, shots = [], hazards = [], bullets, particles, powerups, labels, time, reducedMotion,
         width: W, height: H, aimAngle, stick, shake = 0, ripples = [], level = 1 } = scene;
     ctx.save();
     if (shake > 0 && !reducedMotion) {
@@ -129,6 +184,7 @@ export function drawArena(ctx, scene) {
     }
     drawScenery(ctx, { W, H, player, level, time, ripples, reducedMotion });
 
+    for (const h of hazards) drawHazard(ctx, h, time, reducedMotion);
     for (const p of powerups) drawPickup(ctx, p, time, reducedMotion);
     drawShards(ctx, particles);
     for (const e of enemies) drawEnemy(ctx, e, player, time, reducedMotion, W, H);
@@ -139,6 +195,12 @@ export function drawArena(ctx, scene) {
             ctx.strokeStyle = color; ctx.lineWidth = width;
             ctx.beginPath(); ctx.moveTo(b.x - b.dx * tail, b.y - b.dy * tail); ctx.lineTo(b.x, b.y); ctx.stroke();
         }
+    }
+    for (const s of shots) {
+        const beat = reducedMotion ? 1 : 1 + Math.sin(time * 16 + s.x) * .12;
+        glow(ctx, s.x, s.y, s.size * 3.4 * beat, COLORS.shot, .9);
+        ctx.fillStyle = COLORS.shot; circle(ctx, s.x, s.y, s.size * 1.05); ctx.fill();
+        ctx.fillStyle = '#fff'; circle(ctx, s.x, s.y, s.size * .55); ctx.fill();
     }
     drawParticles(ctx, particles.filter(p => p.kind !== 'shard'), reducedMotion);
     ctx.restore();

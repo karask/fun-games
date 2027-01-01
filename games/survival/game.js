@@ -1,8 +1,9 @@
 // The version keeps a browser from pairing this file with older cached modules.
-import { arenaSize, closestTarget, createClock, movePlayer, segmentHitsCircle, stickVector } from './physics.mjs?v=3';
-import { drawArena, drawHero } from './renderer.mjs?v=3';
-import { COLORS } from './art.mjs';
-import { SECTORS, sectorOf } from './scenery.mjs';
+import { arenaSize, closestTarget, createClock, movePlayer, segmentHitsCircle, stickVector } from './physics.mjs?v=4';
+import { drawArena, drawHero } from './renderer.mjs?v=4';
+import { COLORS } from './art.mjs?v=4';
+import { BOSS_EVERY, crowdLimit, hazardHits, makeBoss, makeEnemy, shieldBlocks, spawnDelay, spread, stepBoss, stepEnemy, waveRoster } from './enemies.mjs?v=4';
+import { SECTORS, sectorOf } from './scenery.mjs?v=4';
 import { isHighScore, saveHighScore, generateLeaderboardHTML } from '../../assets/highscore.js';
 
 const canvas = document.getElementById('gameCanvas');
@@ -130,8 +131,12 @@ let bullets = [];
 let particles = [];
 let powerups = [];
 
+let shots = []; // fired by enemies
+let hazards = []; // blasts and beams that warn before they strike
 let enemySpawnTimer = 0;
-let baseEnemySpawnRate = 1.0; // seconds
+let spawnQueue = []; // the rest of this wave
+let waveSize = 1;
+let waveBreak = 0; // seconds until the next wave
 
 function initGame() {
     gameStarted = false;
@@ -143,7 +148,6 @@ function initGame() {
     clearKeys(); clock.reset();
     pauseOverlay.hidden = true;
     pauseButton.textContent = 'Pause';
-    announce('ARENA ONLINE', SECTORS[0].name);
     shake = 0; ripples = []; player.heading = -Math.PI / 2; player.muzzle = 0;
     player.vx = 0; player.vy = 0; player.aimX = 1; player.aimY = 0;
     player.dashTime = 0; player.dashCooldown = 0; player.invulnerable = 0;
@@ -155,11 +159,12 @@ function initGame() {
     player.powerups = { rapidFireTimer: 0, multiShotTimer: 0 };
 
     enemies = [];
+    shots = []; hazards = [];
     bullets = [];
     particles = [];
     powerups = [];
 
-    enemySpawnTimer = 1;
+    startWave();
 
     updateUI();
     gameOverElement.style.display = 'none';
@@ -186,7 +191,7 @@ function showMenu() {
     paused = false; pauseOverlay.hidden = true; clearKeys();
     startScreenElement.style.display = 'flex';
     startLeaderboardElement.innerHTML = generateLeaderboardHTML('survival');
-    enemies = []; bullets = []; particles = []; powerups = []; labels = [];
+    enemies = []; shots = []; hazards = []; spawnQueue = []; bossUI(); bullets = []; particles = []; powerups = []; labels = [];
     announcementTime = 0; damageFlash = 0;
     player.x = WORLD_W / 2; player.y = WORLD_H / 2;
     document.querySelector('.start-button').focus();
@@ -202,7 +207,8 @@ function updateUI() {
     document.getElementById('dash-status').textContent = player.dashCooldown > 0 ? 'DASH ' + player.dashCooldown.toFixed(1) + 's' : 'DASH READY';
     document.getElementById('dash-meter').value = 2 - player.dashCooldown;
     dashButton.style.setProperty('--charge', 1 - player.dashCooldown / 2);
-    document.getElementById('level-meter').value = score % 200;
+    document.getElementById('level-meter').value = waveBreak > 0 ? 1 : 1 - (spawnQueue.length + enemies.length) / Math.max(waveSize, spawnQueue.length + enemies.length);
+    bossUI();
     document.getElementById('powerup-status').textContent = [
         player.powerups.rapidFireTimer > 0 ? 'RAPID ' + Math.ceil(player.powerups.rapidFireTimer) + 's' : '',
         player.powerups.multiShotTimer > 0 ? 'TRIPLE ' + Math.ceil(player.powerups.multiShotTimer) + 's' : ''
@@ -285,77 +291,66 @@ function update(dt) {
         }
     }
 
-    // Spawn Enemies
-    enemySpawnTimer -= dt;
-    let currentSpawnRate = Math.max(0.2, baseEnemySpawnRate - (level * 0.05));
-    if (enemySpawnTimer <= 0) {
-        spawnEnemy();
-        enemySpawnTimer = currentSpawnRate;
-    }
+    stepWave(dt);
 
-    // Update Enemies & Check Collisions
+    // Update Enemies & Check Collisions. New arrivals join the end of the list.
     for (let i = enemies.length - 1; i >= 0; i--) {
-        let e = enemies[i];
-
+        const e = enemies[i];
+        if (!e) continue; // a boss took the rest of the list with it
         e.hitFlash = Math.max(0, e.hitFlash - dt);
+        e.shieldFlash = Math.max(0, (e.shieldFlash || 0) - dt);
         if (e.spawnTime > 0) { e.spawnTime -= dt; continue; }
-        // Move towards player
-        let edx = player.x - e.x;
-        let edy = player.y - e.y;
-        let dist = Math.sqrt(edx * edx + edy * edy);
-
-        if (dist > 0) {
-            e.x += (edx / dist) * e.speed * dt;
-            e.y += (edy / dist) * e.speed * dt;
-        }
+        if (e.boss) stepBoss(e, arena, dt);
+        else stepEnemy(e, arena, dt);
 
         // Use positions after movement and allow a brief recovery after a hit.
-        dist = Math.hypot(player.x - e.x, player.y - e.y);
-        if (dist < player.size + e.size && player.invulnerable <= 0) {
-            player.health = Math.max(0, player.health - e.damage);
-            player.invulnerable = .85;
-            damageFlash = .25;
-            labels.push({x:player.x,y:player.y-28,text:'−'+e.damage,color:'#ff91a4',life:.8});
-            updateUI();
-            explode(e.x, e.y, e.color, e.size);
-            shake = 1;
-            enemies.splice(i, 1); // destroyed on impact
-            if (player.health <= 0) {
-                triggerGameOver();
-                return;
-            }
-            continue; // skip other updates for this enemy
+        if (player.invulnerable <= 0 && Math.hypot(player.x - e.x, player.y - e.y) < player.size + e.size) {
+            if (!e.boss) { explode(e.x, e.y, e.color, e.size); enemies.splice(i, 1); } // destroyed on impact
+            if (hurtPlayer(e.damage)) return;
+            if (!e.boss) continue;
         }
 
-        // Check collision with bullets
         for (let j = bullets.length - 1; j >= 0; j--) {
-            let b = bullets[j];
-            if (segmentHitsCircle(b.previousX, b.previousY, b.x, b.y, e.x, e.y, e.size + b.size)) {
-                // Hit!
-                e.health -= b.damage;
-                e.hitFlash = .09;
-                bullets.splice(j, 1);
-                createParticles(b.x, b.y, e.color, 5);
-
-                if (e.health <= 0) {
-                    // Enemy dies
-                    explode(e.x, e.y, e.color, e.size);
-                    shake = Math.max(shake, .35);
-                    score += e.scoreValue;
-                    labels.push({x:e.x,y:e.y,text:'+'+e.scoreValue,color:'#a4eee3',life:.7});
-                    checkLevelUp();
-                    updateUI();
-
-                    // Drop chance - increases with difficulty (level)
-                    let dropChance = 0.1 + (level * 0.03); // Base 13% at lvl 1, +3% per level
-                    if (Math.random() < Math.min(0.5, dropChance)) spawnPowerup(e.x, e.y);
-
-                    enemies.splice(i, 1);
-                    break;
-                }
+            const b = bullets[j];
+            if (!segmentHitsCircle(b.previousX, b.previousY, b.x, b.y, e.x, e.y, e.size + b.size + (e.shield > 0 ? 8 : 0))) continue;
+            bullets.splice(j, 1);
+            if (e.entering) continue;
+            if (shieldBlocks(e, b)) {
+                e.shield -= b.damage; e.shieldFlash = .15;
+                createParticles(b.x, b.y, '#9fd0ff', 4);
+                if (e.shield <= 0) { ripple(e.x, e.y, 14); addEffect({ x: e.x, y: e.y, kind: 'ring', color: '#9fd0ff', size: 60, life: .4 }); }
+                continue;
             }
+            e.health -= b.damage;
+            e.hitFlash = .09;
+            createParticles(b.x, b.y, e.color, 5);
+            // Half-way through a boss fight, a repair kit gives a second wind.
+            if (e.boss && !e.halfway && e.health > 0 && e.health < e.maxHealth / 2) { e.halfway = true; spawnPowerup(WORLD_W / 2, WORLD_H / 2, 'health'); }
+            if (e.health <= 0) { killEnemy(e); break; }
         }
     }
+    spread(enemies, dt);
+
+    for (const s of shots) { s.x += s.dx * s.speed * dt; s.y += s.dy * s.speed * dt; s.age += dt; }
+    shots = shots.filter(s => s.x > -20 && s.x < WORLD_W + 20 && s.y > -20 && s.y < WORLD_H + 20);
+    if (player.invulnerable <= 0) {
+        // A little smaller than the ship, so a graze is forgiven.
+        const hit = shots.findIndex(s => Math.hypot(s.x - player.x, s.y - player.y) < s.size + player.size * .7);
+        if (hit >= 0) {
+            const [s] = shots.splice(hit, 1);
+            createParticles(s.x, s.y, COLORS.shot, 10);
+            if (hurtPlayer(s.damage)) return;
+        }
+    }
+    for (const h of hazards) {
+        const before = h.age; h.age += dt;
+        if (before < h.warn && h.age >= h.warn) {
+            shake = Math.max(shake, .6);
+            if (h.type === 'blast') { explode(h.x, h.y, '#ff7a3c', h.radius * .42); }
+        }
+        if (player.invulnerable <= 0 && hazardHits(h, player) && hurtPlayer(h.damage)) return;
+    }
+    hazards = hazards.filter(h => h.age < h.life && !(h.owner && h.owner.health <= 0));
 
     // Update Powerups & Check Collisions
     for (let i = powerups.length - 1; i >= 0; i--) {
@@ -432,42 +427,113 @@ function shoot() {
     }
 }
 
-function spawnEnemy() {
-    // Determine spawn location outside canvas
-    let edge = Math.floor(Math.random() * 4);
-    let ex, ey;
+// What enemies may see and do.
+const arena = {
+    player, random: Math.random,
+    get W() { return WORLD_W; }, get H() { return WORLD_H; }, get wave() { return level; },
+    shot(x, y, angle, speed, damage) {
+        if (shots.length < 220) shots.push({ x, y, dx: Math.cos(angle), dy: Math.sin(angle), speed, damage, size: 6, age: 0 });
+    },
+    spawn: addEnemy,
+    hazard(h) { hazards.push({ ...h, age: 0 }); }
+};
 
-    if (edge === 0) { ex = Math.random() * WORLD_W; ey = -30; } // top
-    else if (edge === 1) { ex = WORLD_W + 30; ey = Math.random() * WORLD_H; } // right
-    else if (edge === 2) { ex = Math.random() * WORLD_W; ey = WORLD_H + 30; } // bottom
-    else { ex = -30; ey = Math.random() * WORLD_H; } // left
-
-    // Randomize enemy type slightly based on level
-    let isFast = Math.random() < Math.min(.45, level * 0.05);
-
-    enemies.push({
-        x: ex,
-        y: ey,
-        size: isFast ? 12 : 18,
-        speed: isFast ? 220 : Math.min(190, 120 + (level * 7)),
-        health: isFast ? 40 : Math.min(240, 60 + (level * 12)),
-        maxHealth: isFast ? 40 : Math.min(240, 60 + (level * 12)),
-        kind: isFast ? 'wasp' : Math.random() < .5 ? 'mauler' : 'stalker',
-        isFast, spawnTime: .65, phase: Math.random(), hitFlash: 0,
-        damage: 15,
-        scoreValue: isFast ? 20 : 10,
-    });
-    const added = enemies[enemies.length - 1];
-    added.color = COLORS[added.kind];
+function addEnemy(kind, x, y) {
+    const e = makeEnemy(kind, level, x, y);
+    e.color = COLORS[kind];
+    enemies.push(e);
+    return e;
 }
 
-function spawnPowerup(x, y) {
+function spawnEnemy() {
+    const kind = spawnQueue.shift() || 'mauler';
+    if (kind === 'boss') { enemies.push(makeBoss(level, WORLD_W)); return; }
+    const edge = Math.floor(Math.random() * 4), along = Math.random();
+    if (edge === 0) addEnemy(kind, along * WORLD_W, -30);
+    else if (edge === 1) addEnemy(kind, WORLD_W + 30, along * WORLD_H);
+    else if (edge === 2) addEnemy(kind, along * WORLD_W, WORLD_H + 30);
+    else addEnemy(kind, -30, along * WORLD_H);
+}
+
+function startWave() {
+    spawnQueue = waveRoster(level); waveSize = spawnQueue.length; waveBreak = 0;
+    const boss = level % BOSS_EVERY === 0, sector = sectorOf(level);
+    enemySpawnTimer = boss ? 1.6 : 1;
+    if (boss) announce('WARNING', makeBoss(level, WORLD_W).name);
+    else announce('WAVE ' + level, level === 1 || sector !== sectorOf(level - 1) ? SECTORS[sector].name : '');
+}
+
+function stepWave(dt) {
+    if (waveBreak > 0) {
+        waveBreak -= dt;
+        if (waveBreak <= 0) { level++; startWave(); }
+        return;
+    }
+    enemySpawnTimer -= dt;
+    if (spawnQueue.length) {
+        if (enemySpawnTimer <= 0 && enemies.length < crowdLimit(level)) { spawnEnemy(); enemySpawnTimer = spawnDelay(level); }
+    } else if (!enemies.length) {
+        waveBreak = 2.6; shots = []; hazards = [];
+        const bonus = level * 10;
+        score += bonus;
+        announce('WAVE CLEARED', '+' + bonus);
+        // A repair kit after every second wave, and always after a boss.
+        if (level % 2 === 0 || level % BOSS_EVERY === 0) spawnPowerup(WORLD_W / 2, WORLD_H / 2, 'health');
+    }
+}
+
+/** Returns true if the hit ended the run. */
+function hurtPlayer(damage) {
+    player.health = Math.max(0, player.health - damage);
+    player.invulnerable = .85;
+    damageFlash = .25; shake = Math.max(shake, 1);
+    labels.push({ x: player.x, y: player.y - 28, text: '−' + damage, color: '#ff91a4', life: .8 });
+    updateUI();
+    if (player.health > 0) return false;
+    explode(player.x, player.y, COLORS.ship, 30);
+    triggerGameOver();
+    return true;
+}
+
+function killEnemy(e) {
+    enemies.splice(enemies.indexOf(e), 1);
+    explode(e.x, e.y, e.color, e.size);
+    shake = Math.max(shake, .35);
+    score += e.scoreValue;
+    labels.push({ x: e.x, y: e.y, text: '+' + e.scoreValue, color: '#a4eee3', life: .7 });
+    if (e.kind === 'brood') for (let i = 0; i < 3; i++) {
+        const a = i / 3 * Math.PI * 2 + Math.random();
+        addEnemy('mite', e.x + Math.cos(a) * 16, e.y + Math.sin(a) * 16).spawnTime = 0;
+    }
+    if (e.boss) {
+        // Its helpers and everything it fired go with it.
+        for (const other of enemies) explode(other.x, other.y, other.color, other.size);
+        for (let i = 0; i < 5; i++) explode(e.x + (Math.random() - .5) * 110, e.y + (Math.random() - .5) * 110, e.color, 22);
+        // Emptied in place, because the caller is still walking through the list.
+        enemies.length = 0; spawnQueue = []; shots = []; hazards = [];
+        shake = 1.5;
+        spawnPowerup(e.x - 30, e.y, 'rapidFire'); spawnPowerup(e.x + 30, e.y, 'multiShot');
+    } else if (e.kind !== 'mite' && Math.random() < .09) spawnPowerup(e.x, e.y);
+    updateUI();
+}
+
+const bossBar = document.getElementById('boss-bar');
+function bossUI() {
+    const boss = enemies.find(e => e.boss);
+    bossBar.hidden = !boss;
+    if (!boss) return;
+    document.getElementById('boss-name').textContent = boss.name;
+    const meter = document.getElementById('boss-meter');
+    meter.max = boss.maxHealth; meter.value = Math.max(0, boss.health);
+}
+
+function spawnPowerup(x, y, wanted) {
     const types = [
         { type: 'health', color: COLORS.health },
         { type: 'rapidFire', color: COLORS.rapidFire },
         { type: 'multiShot', color: COLORS.multiShot }
     ];
-    let pick = types[Math.floor(Math.random() * types.length)];
+    const pick = types.find(t => t.type === wanted) || types[Math.floor(Math.random() * types.length)];
 
     powerups.push({
         x: x,
@@ -516,19 +582,10 @@ function createParticles(x, y, color, count) {
     }
 }
 
-function checkLevelUp() {
-    while (score >= level * 200) {
-        level++;
-        const sector = sectorOf(level);
-        announce('LEVEL ' + level, sector !== sectorOf(level - 1) ? 'ENTERING ' + SECTORS[sector].name : 'THREAT RISING');
-        updateUI();
-    }
-}
-
 function triggerGameOver() {
     gameOver = true;
     clearKeys();
-    finalScoreElement.textContent = score + ' points · Level ' + level + ' · ' + Math.floor(elapsed) + 's survived';
+    finalScoreElement.textContent = score + ' points · Wave ' + level + ' · ' + Math.floor(elapsed) + 's survived';
 
     // High Score logic
     if (isHighScore('survival', score)) {
@@ -580,7 +637,7 @@ function draw() {
             drawHero(heroContext, W, H, performance.now() / 1000, reducedMotion.matches);
         }
     }
-    drawArena(ctx, { player, enemies, bullets, particles, powerups, labels,
+    drawArena(ctx, { player, enemies, shots, hazards, bullets, particles, powerups, labels,
         width: WORLD_W, height: WORLD_H, aimAngle: aimAngle(),
         stick: stick && { ...stick, radius: STICK_RADIUS / worldScale },
         shake, ripples, level: gameStarted ? level : 1, announcementDetail,
@@ -596,7 +653,7 @@ function resizeCanvas() {
         const turned = (next.width > next.height) !== (WORLD_W > WORLD_H);
         // Keep everything at the same relative place when the window changes shape.
         const sx = next.width / WORLD_W, sy = next.height / WORLD_H;
-        for (const item of [player, ...enemies, ...bullets, ...particles, ...powerups, ...labels]) {
+        for (const item of [player, ...enemies, ...shots, ...hazards, ...bullets, ...particles, ...powerups, ...labels]) {
             item.x *= sx; item.y *= sy;
         }
         mouse.x *= sx; mouse.y *= sy;

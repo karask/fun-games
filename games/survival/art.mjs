@@ -1,10 +1,11 @@
 // All sprites are drawn in code, nose pointing right, in units where the hit circle has radius 50.
 // Each animation frame is baked once into its own small canvas, so the glow costs nothing in play.
+import { BOSS_COLORS, bossSprites } from './bosses-art.mjs?v=4';
 const TAU = Math.PI * 2;
 const FRAMES = 12;
 
-export const COLORS = { ship: '#5ff5ea', mauler: '#ff4f7b', stalker: '#c77bff', wasp: '#ffb44a',
-    health: '#63f5a0', rapidFire: '#ffe14d', multiShot: '#a99bff' };
+export const COLORS = { ship: '#5ff5ea', mauler: '#ff4f7b', stalker: '#c77bff', wasp: '#ffb44a', brood: '#b4f03c', mite: '#b4f03c', warden: '#5aa2ff', shot: '#ff4d8d',
+    health: '#63f5a0', rapidFire: '#ffe14d', multiShot: '#a99bff', ...BOSS_COLORS };
 
 function plate(c, d, light, dark, { rim, width = 2, axis = [0, -50, 0, 50] } = {}) {
     const path = new Path2D(d);
@@ -185,7 +186,11 @@ function gem(c, color, dark) {
     neon(c, 'M0 -58L50 -29L50 29L0 58L-50 29L-50 -29Z', color, 2.6, 12);
 }
 
+Object.assign(SPRITES, bossSprites({ plate, neon, orb, both, limb }));
+const STILL = ['ship', 'turret', 'health', 'rapidFire', 'multiShot'];
+
 const baked = new Map();
+let bakedBoss = '';
 function bake(name, frame, px, flash) {
     const half = 112, canvas = document.createElement('canvas');
     canvas.width = canvas.height = Math.max(8, Math.ceil(half * 2 * px));
@@ -202,12 +207,17 @@ function bake(name, frame, px, flash) {
 export function drawSprite(ctx, name, x, y, radius, angle = 0, time = 0, flash = false) {
     const scale = ctx.getTransform(), density = Math.hypot(scale.a, scale.b);
     const px = Math.max(.02, Math.round(radius / 50 * density * 40) / 40);
-    const frames = ['mauler', 'stalker', 'wasp'].includes(name) ? FRAMES : 1;
+    const frames = STILL.includes(name) ? 1 : FRAMES;
     const frame = Math.floor((time % 1 + 1) % 1 * frames);
     const key = `${name}|${frame}|${px}|${flash}`;
     let image = baked.get(key);
     if (!image) {
-        if (baked.size > 260) baked.clear(); // sizes only change with the window
+        if (baked.size > 320) baked.clear(); // sizes only change with the window
+        if (name in BOSS_COLORS && name !== bakedBoss) {
+            // Boss frames are large: keep only the one on screen.
+            for (const old of baked.keys()) if (old.startsWith(bakedBoss + '|')) baked.delete(old);
+            bakedBoss = name;
+        }
         baked.set(key, image = bake(name, frame, px, flash));
     }
     const size = 224 * radius / 50;

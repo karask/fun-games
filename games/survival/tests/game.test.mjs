@@ -4,11 +4,12 @@ import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
 import { COLORS } from '../art.mjs';
 import { SECTORS, sectorOf } from '../scenery.mjs';
+import * as foes from '../enemies.mjs';
 import * as physics from '../physics.mjs';
 const source = readFileSync(new URL('../game.js', import.meta.url),'utf8').replace(/^import .*;\n/gm,'');
 function game(qualifies = false, touch = false) {
     const elements = new Map(); const events = new Map();
-    const context = vm.createContext({...physics,COLORS,SECTORS,sectorOf,drawArena(){},drawHero(){},
+    const context = vm.createContext({...physics,...foes,COLORS,SECTORS,sectorOf,drawArena(){},drawHero(){},
         generateLeaderboardHTML:()=>'',isHighScore:()=>qualifies,saveHighScore(){},
         performance:{now:()=>0},requestAnimationFrame:()=>1,cancelAnimationFrame(){},
         window:{devicePixelRatio:1,matchMedia:query=>({matches:touch&&query.includes('coarse')}),addEventListener:(name,cb)=>events.set(name,cb)},
@@ -102,4 +103,26 @@ test('turning the screen keeps relative positions and pauses',()=>{
 test('a key still held at the end of a run cannot press a results button',()=>{
     const {run,events}=game();run('triggerGameOver()');
     assert.equal(press(events,'Space',{repeat:true}),true);assert.equal(press(events,'Space'),false);
+});
+
+test('a wave ends when its last enemy falls, and the next one starts after a break',()=>{
+    const {run}=game();run('spawnQueue=[];update(1/120)');
+    assert.ok(run('waveBreak')>0);assert.equal(run('level'),1);
+    run('for(let i=0;i<400;i++)update(1/120)');assert.equal(run('level'),2);assert.ok(run('spawnQueue.length+enemies.length')>10);
+});
+test('killing a boss clears its helpers and shots without breaking the update',()=>{
+    const {run}=game();run(`level=5;startWave();spawnEnemy();const boss=enemies[0];boss.entering=false;boss.mode='rest';boss.x=600;boss.y=300;boss.health=1;
+        player.x=100;for(let i=0;i<4;i++)enemies.unshift({...${enemy},x:700,y:500+i});arena.shot(50,50,0,0,5);
+        bullets=[{x:560,y:300,dx:1,dy:0,speed:600,size:4,damage:25}];update(1/120)`);
+    assert.equal(run('enemies.length'),0);assert.equal(run('shots.length'),0);assert.equal(run('powerups.length'),2);
+    run('update(1/120)');assert.ok(run('waveBreak')>0);
+});
+test('enemy shots hurt once, and a dash passes through them',()=>{
+    const {run}=game();run('arena.shot(400,300,0,0,10);dash();update(1/120)');assert.equal(run('player.health'),100);
+    run('player.invulnerable=0;player.dashTime=0;shots[0].x=player.x;update(1/120)');
+    assert.equal(run('player.health'),90);assert.equal(run('shots.length'),0);
+});
+test('a brood splits into three mites',()=>{
+    const {run}=game();run("const b=addEnemy('brood',600,300);killEnemy(b)");
+    assert.equal(run("enemies.map(e=>e.kind).join()"),'mite,mite,mite');
 });
