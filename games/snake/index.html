@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-    <meta name="theme-color" content="#101611">
+    <meta name="theme-color" content="#0b0830">
     <title>Neon Snake</title>
     <script>
         if (!location.pathname.includes('.') && !location.pathname.endsWith('/')) {
@@ -15,6 +15,7 @@
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
+    <canvas id="scene" aria-hidden="true"></canvas>
     <main id="app">
         <header class="topbar">
             <a class="wordmark" href="../../index.html" target="_top" aria-label="Back to Arcade Hub"><span aria-hidden="true">↖</span> ARCADE <span class="wordmark-game">/ NEON SNAKE</span></a>
@@ -24,6 +25,7 @@
             </div>
         </header>
         <section id="start-screen" class="menu-screen" aria-labelledby="menu-title">
+            <canvas id="menu-art" aria-hidden="true"></canvas>
             <div class="menu-main">
                 <p class="eyebrow">THE CLASSIC. WITH A LITTLE BITE.</p>
                 <h1 id="menu-title">NEON<br> <span>SNAKE</span><span class="title-dot" aria-hidden="true">.</span></h1>
@@ -44,12 +46,11 @@
                 <p class="hint touch-hint">Swipe anywhere, or use the arrow buttons. Two players each swipe on their own half of the screen.</p>
             </div>
             <aside class="menu-side">
-                <div class="snake-mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i class="snake-head">••</i><b>◆</b></div>
                 <section class="food-guide" aria-labelledby="food-title">
                     <h2 id="food-title">KNOW YOUR BITES</h2>
-                    <div><span class="food-symbol apple">●</span><p>Apple <small>+10 points · Grow 1</small></p></div>
-                    <div><span class="food-symbol golden">◆</span><p>Gold <small>+50 points · Grow 3</small></p></div>
-                    <div><span class="food-symbol shrink">−</span><p>Shrink <small>−20 points · Shorten by 2</small></p></div>
+                    <div><canvas data-food="normal" aria-hidden="true"></canvas><p>Apple <small>+10 points · Grow 1</small></p></div>
+                    <div><canvas data-food="golden" aria-hidden="true"></canvas><p>Star fruit <small>+50 points · Grow 3</small></p></div>
+                    <div><canvas data-food="shrink" aria-hidden="true"></canvas><p>Shrink mushroom <small>−20 points · Shorten by 2</small></p></div>
                     <p class="hint">Apples stay. Bonuses last 8 seconds.<br>Chase them, or let them go.</p>
                 </section>
                 <section class="leaderboard" aria-labelledby="leaderboard-title">
@@ -94,7 +95,7 @@
                 </div>
             <footer class="game-footer">
                 <p id="controls-help">Arrows / WASD to steer · Space to pause</p>
-                <p><span class="apple">● +10</span> <span class="golden">◆ +50</span> <span class="shrink">− Shrink</span></p>
+                <p><span class="apple">Apple +10</span> <span class="golden">Star fruit +50</span> <span class="shrink">Mushroom shrinks you</span></p>
             </footer>
             <nav id="touch-controls" aria-label="Snake direction controls">
                 <button data-direction="up" aria-label="Move up">↑</button>

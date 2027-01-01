@@ -1,0 +1,196 @@
+import { mix, light, dark, fade, surface, linear, radial, disc } from './paint.js';
+
+export const SKINS = {
+    viper: { base: '#5fd62f', deep: '#0e5a33', mark: '#0b7a4b', accent: '#d8ff5a', rim: '#35f2d0', eye: '#ffe14d', pattern: 'diamond' },
+    cobra: { base: '#4a7dff', deep: '#1a1f7a', mark: '#7a2bd6', accent: '#ff7be5', rim: '#6fd8ff', eye: '#ffb0f2', pattern: 'band' },
+};
+const STEP = 2, PERIOD = 40, WIDTH = 20, STRIP = PERIOD + 24, RUN = 10;
+const textures = new Map();
+
+const stunned = skin => Object.fromEntries(Object.entries(skin).map(([key, value]) => [key, key === 'pattern' ? value : mix(value, '#59627c', .72)]));
+
+function markings(skin, s, u) {
+    if (skin.pattern === 'band') {
+        const d = Math.abs((s % 20) / 10 - 1) + Math.abs(u) * .18;
+        return d < .34 ? skin.mark : d < .5 ? skin.accent : skin.base;
+    }
+    const d = Math.abs((s % 20) / 10 - 1) + Math.abs(u) * .95;
+    return d < .5 ? skin.mark : d < .78 ? skin.accent : Math.abs(u) > .72 ? mix(skin.base, skin.deep, .35) : skin.base;
+}
+
+// A repeating strip of snakeskin: overlapping scales, then round shading, then a bright rim.
+function skinTexture(skin, scale) {
+    const key = JSON.stringify(skin) + scale.toFixed(2);
+    if (textures.has(key)) return textures.get(key);
+    if (textures.size > 12) textures.clear();
+    const canvas = surface(STRIP * scale, WIDTH * scale), g = canvas.getContext('2d');
+    g.scale(scale, scale);
+    g.fillStyle = skin.deep;
+    g.fillRect(0, 1, STRIP, WIDTH - 2);
+    const long = 4, across = 2.9;
+    for (let column = STRIP / 4 + 1; column >= -2; column--) for (const half of [1, 0]) {
+        const s = (column + half / 2) * long;
+        for (let row = -3; row <= 3; row++) {
+            const y = WIDTH / 2 + (row + half / 2) * across, u = (y - WIDTH / 2) / (WIDTH / 2);
+            if (Math.abs(u) > .98) continue;
+            const color = markings(skin, ((s + 2) % PERIOD + PERIOD) % PERIOD, u);
+            g.beginPath();
+            g.moveTo(s - .6, y);
+            g.quadraticCurveTo(s + 1, y - across * .62, s + 2.8, y - across * .36);
+            g.quadraticCurveTo(s + 4.4, y - .4, s + 4.7, y);
+            g.quadraticCurveTo(s + 4.4, y + .4, s + 2.8, y + across * .36);
+            g.quadraticCurveTo(s + 1, y + across * .62, s - .6, y);
+            g.fillStyle = linear(g, s, y, s + 4.7, y, [0, dark(color, .38)], [.55, color], [1, light(color, .38)]);
+            g.fill();
+        }
+    }
+    g.globalCompositeOperation = 'source-atop';
+    g.fillStyle = linear(g, 0, 0, 0, WIDTH, [0, fade(dark(skin.deep, .6), .9)], [.16, fade(skin.deep, .5)], [.34, fade(skin.deep, 0)], [.42, '#ffffff2e'],
+        [.5, '#ffffff4a'], [.58, '#ffffff2e'], [.66, fade(skin.deep, 0)], [.84, fade(skin.deep, .5)], [1, fade(dark(skin.deep, .6), .9)]);
+    g.fillRect(0, 0, STRIP, WIDTH);
+    g.globalCompositeOperation = 'source-over';
+    g.fillStyle = skin.rim;
+    g.fillRect(0, 1, STRIP, .9); g.fillRect(0, WIDTH - 1.9, STRIP, .9);
+    textures.set(key, canvas);
+    return canvas;
+}
+
+const smooth = t => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
+const taper = length => Math.min(56, length * .8);
+function girth(s, length, bulges) {
+    let width = (.72 + .2 * smooth(s / 22)) * (.02 + .98 * Math.max(0, Math.min(1, (length - s) / taper(length))) ** .62);
+    for (const bulge of bulges) width += .3 * Math.exp(-(((s - bulge) / 9) ** 2));
+    return width;
+}
+
+// points come from smoothPath with its default step.
+export function drawBody(g, skin, { points, length }, { scale, bulges = [], greyTo = 0, glowing = true }) {
+    const base = g.getTransform();
+    if (glowing && points.length > 1) {
+        g.save();
+        g.globalCompositeOperation = 'lighter';
+        g.lineCap = g.lineJoin = 'round';
+        g.beginPath();
+        for (let i = 0; i < points.length; i += 3) g.lineTo(points[i].x, points[i].y);
+        for (const [width, alpha] of [[34, .028], [31, .032], [28, .036], [25, .04], [22, .05]]) { g.lineWidth = width; g.strokeStyle = fade(skin.rim, alpha); g.stroke(); }
+        g.restore();
+    }
+    // A soft shadow lifts the snake off the ground.
+    g.save(); g.translate(0, 3.5); g.lineCap = g.lineJoin = 'round'; g.beginPath();
+    for (let i = 0; i < points.length - 4; i += 3) g.lineTo(points[i].x, points[i].y);
+    g.lineWidth = 15; g.strokeStyle = '#00000055'; g.stroke(); g.restore();
+
+    const lively = skinTexture(skin, scale), grey = greyTo > 0 ? skinTexture(stunned(skin), scale) : null;
+    // Straight, even stretches are drawn a whole cell at a time, which keeps very long snakes fast.
+    const even = i => {
+        const near = (i - RUN + 1) * STEP, far = i * STEP;
+        if (near < 24 || far > length - taper(length) - 2 || (grey && near < greyTo && far >= greyTo) || bulges.some(s => s > near - 32 && s < far + 32)) return false;
+        for (let k = 0; k < RUN; k++) if (Math.abs(points[i - k].angle - points[i].angle) > 1e-6) return false;
+        return true;
+    };
+    for (let i = points.length - 1; i >= 0; i--) {
+        let long = STEP + 1.6;
+        if (i >= RUN && even(i)) { i -= RUN - 1; long = RUN * STEP + 1; }
+        // On a bend the outside edge needs longer slices to stay closed.
+        else if (Math.abs((points[i + 1] || points[i]).angle - (points[i - 1] || points[i]).angle) > .02) long = STEP + 4;
+        const { x, y, angle } = points[i], s = i * STEP, tall = WIDTH * girth(s, length, bulges);
+        const cos = Math.cos(angle), sin = Math.sin(angle);
+        g.setTransform(base.a * cos, base.d * sin, -base.a * sin, base.d * cos, base.e + base.a * x, base.f + base.d * y);
+        g.drawImage(s < greyTo ? grey : lively, (s % PERIOD) * scale, 0, long * scale, WIDTH * scale, -.8, -tall / 2, long, tall);
+    }
+    g.setTransform(base);
+}
+
+function headShape(g) {
+    g.beginPath();
+    g.moveTo(-11, 0);
+    g.bezierCurveTo(-11, -6, -8, -8, -5, -10.4);
+    g.bezierCurveTo(-1, -12.6, 5, -10.6, 9, -7.4);
+    g.bezierCurveTo(13, -5.4, 15, -3.2, 15, 0);
+    g.bezierCurveTo(15, 3.2, 13, 5.4, 9, 7.4);
+    g.bezierCurveTo(5, 10.6, -1, 12.6, -5, 10.4);
+    g.bezierCurveTo(-8, 8, -11, 6, -11, 0);
+    g.closePath();
+}
+
+function eye(g, skin, side, { mood, blink, look }) {
+    const x = 2.8, y = side * 6.9, wide = mood === 'scared' ? 1.14 : 1;
+    disc(g, x - .2, y, 5.1 * wide, dark(skin.deep, .55), 4.7 * wide);
+    if (mood === 'dead') {
+        g.strokeStyle = '#ffffff'; g.lineWidth = 1.5; g.lineCap = 'round';
+        g.beginPath(); g.moveTo(x - 2.3, y - 2.3); g.lineTo(x + 2.3, y + 2.3); g.moveTo(x + 2.3, y - 2.3); g.lineTo(x - 2.3, y + 2.3); g.stroke();
+        return;
+    }
+    if (mood === 'happy' || blink > .6) {
+        g.strokeStyle = mood === 'happy' ? skin.accent : mix(skin.base, skin.deep, .3); g.lineWidth = 1.7; g.lineCap = 'round';
+        disc(g, x, y, 4.2, mix(skin.base, skin.deep, .25), 3.9);
+        g.beginPath(); g.arc(x - 1.6, y, 3, -1.05, 1.05); g.stroke();
+        return;
+    }
+    disc(g, x, y, 4.3 * wide, radial(g, x + 1, y - 1, 5.4, [0, '#ffffff'], [.4, light(skin.eye, .45)], [.8, skin.eye], [1, dark(skin.eye, .45)]), 3.95 * wide);
+    const px = x + .7 + look.x * 1.4, py = y + look.y * 1.2;
+    disc(g, px, py, mood === 'scared' ? 1.1 : 2.5, '#0a0a18', mood === 'scared' ? 1.1 : 1.75);
+    disc(g, px + 1, py - .9, mood === 'scared' ? .5 : .95, '#ffffff');
+    if (mood !== 'scared') {
+        // A heavy brow gives the snake some attitude.
+        g.strokeStyle = dark(skin.deep, .3); g.lineWidth = 1.5; g.lineCap = 'round';
+        g.beginPath(); g.arc(x, y, 4.7, side > 0 ? -2.5 : .75, side > 0 ? -.75 : 2.5); g.stroke();
+    }
+}
+
+function skull(g, skin, face) {
+    headShape(g);
+    g.fillStyle = radial(g, 1, 0, 17, [0, light(skin.base, .32)], [.45, skin.base], [1, skin.deep]);
+    g.fill();
+    g.save(); g.clip();
+    // Crown marking and large head plates.
+    g.fillStyle = skin.mark;
+    g.beginPath(); g.moveTo(-12, -3.2); g.quadraticCurveTo(-3, -5.4, 1, 0); g.quadraticCurveTo(-3, 5.4, -12, 3.2); g.fill();
+    g.strokeStyle = skin.accent; g.lineWidth = .9; g.stroke();
+    g.strokeStyle = fade(skin.deep, .5); g.lineWidth = .6;
+    g.beginPath();
+    for (const side of [-1, 1]) {
+        g.moveTo(2, 0); g.quadraticCurveTo(6, side * 1.2, 8.6, side * 4.4);
+        g.moveTo(8.6, side * 4.4); g.quadraticCurveTo(9.8, side * 2, 11, 0);
+        g.moveTo(-9, side * 6); g.quadraticCurveTo(-5, side * 6.4, -3.6, side * 10);
+    }
+    g.stroke();
+    disc(g, 8, 0, 4.6, '#ffffff38', 2.1);
+    g.restore();
+    headShape(g);
+    g.strokeStyle = skin.rim; g.lineWidth = 1.05; g.stroke();
+    for (const side of [-1, 1]) disc(g, 12.6, side * 2, .85, dark(skin.deep, .6), .6, side * .6);
+    for (const side of [-1, 1]) eye(g, skin, side, face);
+}
+
+function tongue(g, reach) {
+    if (reach <= 0) return;
+    const end = 14 + 9 * reach, sway = Math.sin(reach * 9) * 1.1;
+    g.strokeStyle = '#ff3d77'; g.lineWidth = 1.5; g.lineCap = g.lineJoin = 'round';
+    g.beginPath(); g.moveTo(12, 0); g.quadraticCurveTo(16, sway, end, sway);
+    g.moveTo(end + 4 * reach, sway - 2.8 * reach); g.lineTo(end, sway); g.lineTo(end + 4 * reach, sway + 2.8 * reach); g.stroke();
+}
+
+// face: mood 'calm' | 'scared' | 'happy' | 'dead', plus mouth, tongue and blink from 0 to 1.
+export function drawHead(g, skin, { x, y, angle, size = 1, mouth = 0, tongue: reach = 0, blink = 0, mood = 'calm', look = { x: 0, y: 0 } }) {
+    const colors = mood === 'dead' ? stunned(skin) : skin, face = { mood, blink, look };
+    g.save();
+    g.translate(x, y); g.rotate(angle); g.scale(size, size);
+    if (mood === 'dead') reach = Math.max(reach, .8);
+    if (mouth < .05) { tongue(g, reach); skull(g, colors, face); g.restore(); return; }
+    // The jaws swing open around the back of the head, showing the mouth and fangs.
+    const swing = mouth * .42;
+    g.fillStyle = radial(g, 1, 0, 15, [0, '#3a0420'], [.6, '#a3123f'], [1, '#ff4f78']);
+    g.beginPath(); g.moveTo(-6, 0); g.arc(-6, 0, 17, -swing, swing); g.closePath(); g.fill();
+    tongue(g, mouth * .25);
+    for (const side of [-1, 1]) {
+        g.save();
+        g.translate(-6, 0); g.rotate(side * swing); g.translate(6, 0);
+        g.fillStyle = '#ffffff';
+        g.beginPath(); g.moveTo(11.4, side * .4); g.lineTo(10, -side * 3.6 * mouth); g.lineTo(8.4, side * .4); g.fill();
+        g.beginPath(); g.rect(-20, side > 0 ? 0 : -20, 40, 20); g.clip();
+        skull(g, colors, face);
+        g.restore();
+    }
+    g.restore();
+}
