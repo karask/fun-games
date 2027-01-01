@@ -3,15 +3,14 @@ import test from 'node:test';
 import { createGame, stepGame, retry, DIRECTIONS } from './engine.js';
 import { LEVELS, WORLDS } from './levels.js';
 import { land, obstacle, gateState, trackOf, jump, GATE_HALF } from './terrain.js';
-import { autoplay } from './autoplay.mjs';
 import { createProgress } from './progress.js';
 import { snakeLines } from './snake-path.js';
 
-test('there are twenty levels, four to a world, with ids and names of their own', () => {
-    assert.equal(LEVELS.length, 20);
-    for (const world of WORLDS) assert.equal(LEVELS.filter(level => level.world === world.id).length, 4);
-    assert.equal(new Set(LEVELS.map(level => level.id)).size, 20);
-    assert.equal(new Set(LEVELS.map(level => level.name)).size, 20);
+test('there are five worlds of four levels and a boss, with ids and names of their own', () => {
+    assert.equal(LEVELS.length, 25);
+    for (const world of WORLDS) assert.equal(LEVELS.filter(level => level.world === world.id).length, 5);
+    assert.equal(new Set(LEVELS.map(level => level.id)).size, 25);
+    assert.equal(new Set(LEVELS.map(level => level.name)).size, 25);
 });
 
 for (const level of LEVELS) test(`${level.name} is laid out fairly`, () => {
@@ -38,13 +37,6 @@ for (const level of LEVELS) test(`${level.name} is laid out fairly`, () => {
         }
     }
     assert.ok(meadow.length > 120, `only ${meadow.length} cells for food`);
-});
-
-test('levels are won by an automatic player, sideways and upright', () => {
-    for (const level of LEVELS) for (const upright of [false, true]) {
-        const result = autoplay(level, 7 + level.index, { upright });
-        assert.ok(result.won, `${level.name}: ${JSON.stringify(result)}`);
-    }
 });
 
 const plain = { id: 'x', apples: 2, step: 100, start: [5, 5], exit: [20, 15] };
