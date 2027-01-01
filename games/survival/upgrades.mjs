@@ -23,23 +23,25 @@ export const OVERDRIVE = { name: 'Overdrive', max: Infinity, type: 'weapon', col
 export const upgradeInfo = id => UPGRADES[id] || OVERDRIVE;
 
 /** Three different offers. The first choice of a run always includes a new weapon. */
-export function offer(owned, random = Math.random) {
+export function offer(owned, random = Math.random, first = !Object.keys(owned).length) {
     const open = Object.keys(UPGRADES).filter(id => (owned[id] || 0) < UPGRADES[id].max);
     const picks = [];
     const take = list => { if (list.length) { const id = list[Math.floor(random() * list.length)]; picks.push(id); open.splice(open.indexOf(id), 1); } };
-    if (!Object.keys(owned).length) take(['missiles', 'laser', 'drone', 'blades']);
+    if (first) take(['missiles', 'laser', 'drone', 'blades'].filter(id => !owned[id]));
     // What the ship already has comes up more often, so a plan can work out.
     while (picks.length < 3 && open.length) take(open.flatMap(id => owned[id] ? [id, id] : [id]));
     while (picks.length < 3) picks.push('overdrive');
     return [...new Set(picks)];
 }
 
-export function shipStats(owned) {
+/** `ship` may scale the hull, speed, dash time, bolt damage and time between shots. */
+export function shipStats(owned, ship = {}) {
+    const { hull = 1, speed = 1, dash = 1, damage = 1, fireRate = 1 } = ship;
     const n = id => owned[id] || 0;
     return {
-        power: 1 + n('overdrive') * .1, damage: 25 * (1 + n('cannon') * .3), fireRate: .2 * .87 ** n('rapid'),
-        bolts: 1 + n('split'), pierce: n('pierce'), maxHealth: 100 + n('hull') * 25, repair: n('repair') * .5,
-        speed: 250 * (1 + n('engine') * .08), dashTime: 2 * .82 ** n('engine'),
+        power: 1 + n('overdrive') * .1, damage: 25 * damage * (1 + n('cannon') * .3), fireRate: .2 * fireRate * .87 ** n('rapid'),
+        bolts: 1 + n('split'), pierce: n('pierce'), maxHealth: Math.round(100 * hull) + n('hull') * 25, repair: n('repair') * .5,
+        speed: 250 * speed * (1 + n('engine') * .08), dashTime: 2 * dash * .82 ** n('engine'),
         magnet: 90 + n('salvage') * 80, drops: .09 + n('salvage') * .04
     };
 }

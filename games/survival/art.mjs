@@ -1,7 +1,8 @@
 // All sprites are drawn in code, nose pointing right, in units where the hit circle has radius 50.
 // Each animation frame is baked once into its own small canvas, so the glow costs nothing in play.
-import { BOSS_COLORS, bossSprites } from './bosses-art.mjs?v=5';
-import { UPGRADES } from './upgrades.mjs?v=5';
+import { BOSS_COLORS, bossSprites } from './bosses-art.mjs?v=6';
+import { shipSprites } from './ships-art.mjs?v=6';
+import { UPGRADES } from './upgrades.mjs?v=6';
 const TAU = Math.PI * 2;
 const FRAMES = 12;
 
@@ -48,7 +49,7 @@ function limb(c, points, widths, color, edge) {
 }
 
 const SPRITES = {
-    ship(c) {
+    'ship-vanguard'(c) {
         const N = COLORS.ship;
         both(c, () => {
             // Swept wing, its darker flap, and the wing-tip blade.
@@ -222,8 +223,8 @@ SPRITES.blade = c => {
     plate(c, 'M-40 -10C-10 -30 40 -26 78 12C40 0 0 2 -40 14Z', '#f0d4ff', '#7a35b8', { axis: [0, -24, 0, 14] });
     neon(c, 'M-34 -8C-6 -26 40 -22 74 9', '#d98bff', 5, 12);
 };
-Object.assign(SPRITES, bossSprites({ plate, neon, orb, both, limb }));
-const STILL = ['ship', 'turret', 'health', 'rapidFire', 'multiShot', 'drone', 'missile', 'blade'];
+Object.assign(SPRITES, bossSprites({ plate, neon, orb, both, limb }), shipSprites({ plate, neon, orb, both }));
+const STILL = ['turret', 'health', 'rapidFire', 'multiShot', 'drone', 'missile', 'blade'];
 
 const baked = new Map();
 let bakedBoss = '';
@@ -243,7 +244,7 @@ function bake(name, frame, px, flash) {
 export function drawSprite(ctx, name, x, y, radius, angle = 0, time = 0, flash = false) {
     const scale = ctx.getTransform(), density = Math.hypot(scale.a, scale.b);
     const px = Math.max(.02, Math.round(radius / 50 * density * 40) / 40);
-    const frames = STILL.includes(name) || name.startsWith('icon-') ? 1 : FRAMES;
+    const frames = STILL.includes(name) || /^(icon|ship)-/.test(name) ? 1 : FRAMES;
     const frame = Math.floor((time % 1 + 1) % 1 * frames);
     const key = `${name}|${frame}|${px}|${flash}`;
     let image = baked.get(key);
