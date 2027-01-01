@@ -34,7 +34,11 @@ There are eight pickups: wide paddle (10 seconds), slow ball (8⅓ seconds), mul
 
 `physics.mjs` runs gameplay at 120 Hz with half-frame updates in the level data's original 60 Hz units. It sweeps the ball against rectangle faces and rounded corners, resolves earliest collisions, and caps stall catch-up at 100 ms. Launch, paddle returns and slow expiration use a single level-speed source. Explosions run inside the simulation, avoiding delayed callbacks affecting a new level. One animation loop serves every screen.
 
-`layout.mjs` picks the arena shape: 800 × 560 on wide screens, and up to 800 × 1400 on upright ones, where bricks, ball, paddle and speeds grow with the height. Turning the device mid-game reshapes the level in place and pauses. `controls.mjs` holds keys and touch, `progress.mjs` the saved progress. The canvas renders at up to 2× pixel density; reduced-motion preferences remove ball trails, glow, pickup rotation and expanding impact rings.
+`layout.mjs` picks the arena shape: 800 × 560 on wide screens, and up to 800 × 1400 on upright ones, where bricks, ball, paddle and speeds grow with the height. Turning the device mid-game reshapes the level in place and pauses. `controls.mjs` holds keys and touch, `progress.mjs` the saved progress. The canvas renders at up to 2× pixel density, and steps down when a device cannot keep up; reduced-motion preferences stop the backdrop, trails, glass pieces, camera shake and rings.
+
+## Graphics
+
+Everything is drawn in code, with no picture files. Levels belong to five worlds of four levels: Neon City, Sunken Reef, Ember Forge, Aurora Ice and Deep Void (`worlds.mjs`). `backdrops.mjs` paints each world once per size and animates a few parts of it. `sprites.mjs` paints the bricks once per world and stamps them afterwards. `scene.mjs` draws a whole frame from a read-only view of the game, and `menu-scene.mjs` composes the picture on the menu, which is also the hub's thumbnail. `shards.mjs` cuts broken bricks into pieces. `paint.mjs` has the shared colors, noise and glow.
 
 Run tests:
 
