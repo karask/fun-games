@@ -10,14 +10,14 @@ export const FOOD_TYPES = {
 };
 const sameCell = (a, b) => a.x === b.x && a.y === b.y;
 
-export function createGame({ mode = 1, difficulty = 'classic', random = Math.random, width = 40, height = 30 } = {}) {
+export function createGame({ mode = 1, difficulty = 'classic', random = Math.random, width = 28, height = 20 } = {}) {
     const players = Array.from({ length: mode }, (_, index) => {
         const x = index === 0 ? Math.floor(width / 4) : width - 1 - Math.floor(width / 4);
         return {
             id: index + 1,
             segments: Array.from({ length: 3 }, (_, i) => ({ x: x + (index === 0 ? -i : i), y: Math.floor(height / 2) })),
             direction: index === 0 ? 'right' : 'left', turns: [],
-            growPending: 0, score: 0, dead: false, cause: '',
+            growPending: 0, tailFrom: null, score: 0, dead: false, cause: '',
         };
     });
     const game = { players, foods: [], elapsed: 0, apples: 0, over: false, cleared: false, random, width, height, mode, difficulty, nextBonusAt: 6000 };
@@ -36,9 +36,9 @@ export function queueTurn(player, direction) {
 }
 
 export function getStepMs(game) {
-    if (game.difficulty === 'relaxed') return 150;
-    if (game.difficulty === 'fast') return 70;
-    return Math.max(60, 110 - Math.floor(game.apples / 5) * 6);
+    if (game.difficulty === 'relaxed') return 170;
+    if (game.difficulty === 'fast') return 90;
+    return Math.max(86, 140 - Math.floor(game.apples / 5) * 6);
 }
 
 function spawnFood(game, type) {
@@ -87,11 +87,13 @@ export function stepGame(game) {
         meals.push(food);
         player.growPending += food ? FOOD_TYPES[food.type].grow : 0;
         player.segments.unshift(head);
+        player.tailFrom = null;
         if (player.growPending > 0) {
             player.growPending--;
         } else {
             const remove = Math.min(1 - player.growPending, player.segments.length - 3);
-            player.segments.splice(player.segments.length - remove, remove);
+            // The renderer slides the tail out of the cell it has just left.
+            player.tailFrom = player.segments.splice(player.segments.length - remove, remove)[0] ?? null;
             player.growPending = 0;
         }
     }

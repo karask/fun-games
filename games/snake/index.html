@@ -19,14 +19,14 @@
         <header class="topbar">
             <a class="wordmark" href="../../index.html" target="_top" aria-label="Back to Arcade Hub"><span aria-hidden="true">↖</span> ARCADE <span class="wordmark-game">/ NEON SNAKE</span></a>
             <div class="settings">
-                <button id="sound-btn" class="utility" aria-pressed="false">Sound off</button>
-                <button id="effects-btn" class="utility" aria-pressed="false">Reduced effects</button>
+                <button data-setting="sound" class="utility" aria-pressed="false">Sound off</button>
+                <button data-setting="reduced" class="utility" aria-pressed="false">Reduced effects</button>
             </div>
         </header>
         <section id="start-screen" class="menu-screen" aria-labelledby="menu-title">
             <div class="menu-main">
                 <p class="eyebrow">THE CLASSIC. WITH A LITTLE BITE.</p>
-                <h1 id="menu-title">NEON<br><span>SNAKE</span><span class="title-dot" aria-hidden="true">.</span></h1>
+                <h1 id="menu-title">NEON<br> <span>SNAKE</span><span class="title-dot" aria-hidden="true">.</span></h1>
                 <p class="intro">Find your rhythm. Take the tight turn.<br>Leave a little room to grow.</p>
                 <fieldset id="difficulty-options">
                     <legend>CHOOSE YOUR PACE</legend>
@@ -41,7 +41,7 @@
                     <button id="duel-btn">2 Players <span aria-hidden="true">↔</span></button>
                 </div>
                 <p class="hint">Solo high scores · Two-player best of five</p>
-                <p class="hint touch-hint">Swipe or use the direction pad. Two players need a keyboard.</p>
+                <p class="hint touch-hint">Swipe anywhere, or use the arrow buttons. Two players each swipe on their own half of the screen.</p>
             </div>
             <aside class="menu-side">
                 <div class="snake-mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i class="snake-head">••</i><b>◆</b></div>
@@ -63,16 +63,22 @@
             <div class="hud">
                 <div class="player-score p1"><span id="p1-label">SCORE</span><strong id="score-p1-val">0</strong><small id="wins-p1"></small></div>
                 <div class="round-info"><span id="mode-label">CLASSIC</span><strong id="round-label">LEVEL 1</strong><small id="speed-label">9.1 moves / sec</small></div>
-                <div class="player-score p2" id="ui-p2" hidden><span>P2 · ARROWS</span><strong id="score-p2-val">0</strong><small id="wins-p2"></small></div>
+                <div class="player-score p2" id="ui-p2" hidden><span id="p2-label">P2 · ARROWS</span><strong id="score-p2-val">0</strong><small id="wins-p2"></small></div>
                 <button id="pause-btn" class="utility">Pause <span class="keyboard-hint">[Space]</span></button>
             </div>
-            <div id="board">
-                <canvas id="gameCanvas" width="800" height="600" tabindex="0" aria-label="Snake board. Arrow keys or WASD steer. Space pauses."></canvas>
+            <div id="stage"><div id="board">
+                <canvas id="gameCanvas" width="560" height="400" tabindex="0" aria-label="Snake board. Arrow keys or WASD steer. Space pauses."></canvas>
                 <div id="countdown" class="overlay countdown" hidden><p id="countdown-caption">READY?</p><strong id="countdown-number">3</strong><p id="countdown-controls">Arrows or WASD to steer</p></div>
+            </div></div>
                 <div id="pause-screen" class="overlay" hidden role="dialog" aria-modal="true" aria-labelledby="pause-title">
                     <p class="eyebrow">TAKE A BREATHER</p><h2 id="pause-title">Paused</h2>
                     <p id="pause-reason">Your snake and bonus timers are on hold.</p>
                     <div class="dialog-actions"><button id="resume-btn" class="primary">Resume</button><button id="pause-menu-btn">Main menu</button></div>
+                    <div class="settings">
+                        <button data-setting="sound" class="utility" aria-pressed="false">Sound off</button>
+                        <button data-setting="reduced" class="utility" aria-pressed="false">Reduced effects</button>
+                        <button data-setting="pad" class="utility touch-only" aria-pressed="true">Arrow buttons on</button>
+                    </div>
                 </div>
                 <div id="game-over" class="overlay" hidden role="dialog" aria-modal="true" aria-labelledby="winner-text">
                     <p class="eyebrow" id="result-label">RUN COMPLETE</p><h2 id="winner-text">Game over</h2>
@@ -84,9 +90,8 @@
                     <p id="score-message" role="status"></p>
                     <div id="game-over-leaderboard" class="result-leaderboard" hidden></div>
                     <div class="dialog-actions"><button id="replay-btn" class="primary">Play again</button><button id="main-menu-btn">Main menu</button></div>
-                    <p class="hint">Space to play again</p>
+                    <p class="hint keyboard-hint">Space to play again</p>
                 </div>
-            </div>
             <footer class="game-footer">
                 <p id="controls-help">Arrows / WASD to steer · Space to pause</p>
                 <p><span class="apple">● +10</span> <span class="golden">◆ +50</span> <span class="shrink">− Shrink</span></p>
