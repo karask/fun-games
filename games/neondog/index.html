@@ -3,7 +3,7 @@
 
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Neon Dog Platformer</title>
     <script>
         if (window.location.pathname.indexOf('.') === -1 && !window.location.pathname.endsWith('/')) {
@@ -12,102 +12,97 @@
             document.head.appendChild(base);
         }
     </script>
-    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="style.css?v=full-screen-1">
     <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&display=swap" rel="stylesheet">
 </head>
 
 <body>
     <div id="game-container">
-        <div id="hud">
-            <div id="score">SCORE: <span id="score-val">0m</span></div>
-            <div id="health" style="display: flex; align-items: center; gap: 10px;">
-                <span class="hud-label">HEALTH:</span>
-                <div class="lives-display">
-                    <div class="life-ball" id="life-0"></div>
-                    <div class="life-ball" id="life-1"></div>
-                    <div class="life-ball" id="life-2"></div>
-                </div>
-            </div>
-            <div id="news-hud" style="display: flex; align-items: center; gap: 5px;">
-                <span class="hud-label">OBJECTIVE:</span> <span id="news-status"
-                    style="color: #ff4757; font-weight: 700;">FIND NEWS</span>
-            </div>
-        </div>
-
         <canvas id="gameCanvas" width="800" height="560"></canvas>
 
-        <!-- Start Screen -->
-        <div class="overlay" id="start-screen">
-            <div class="game-title"
-                style="font-size: 52px; font-weight: 900; letter-spacing: 4px; background: linear-gradient(135deg, #00d2d3, #ff4757, #fd79a8); background-clip: text; -webkit-background-clip: text; -webkit-text-fill-color: transparent; filter: drop-shadow(0 0 20px rgba(255, 71, 87, 0.8)); margin-bottom: 8px;">
-                NEON DOG</div>
-            <div class="subtitle"
-                style="font-size: 11px; letter-spacing: 5px; color: rgba(160, 160, 180, 0.6); margin-bottom: 20px; text-transform: uppercase;">
-                A Post-Apocalyptic Delivery</div>
-            <div id="start-leaderboard" style="margin-bottom: 20px; width: 300px;"></div>
-            <button class="btn btn-primary" onclick="window.startGame()">START GAME</button>
-            <div class="controls-grid">
-                <span class="ctrl-key">A / D or ← / →</span><span>Move</span>
-                <span class="ctrl-key">W or ↑ or SPACE</span><span>Jump</span>
-                <span class="ctrl-key">E or B</span><span>Bark (Stun)</span>
+        <div id="hud">
+            <div id="score"><span class="hud-label">SCORE</span> <span id="score-val">0</span></div>
+            <div class="lives-display" role="img" aria-label="Lives">
+                <div class="life-ball" id="life-0"></div>
+                <div class="life-ball" id="life-1"></div>
+                <div class="life-ball" id="life-2"></div>
+            </div>
+            <span id="news-status">FIND NEWS</span>
+            <button id="pause-button" aria-label="Pause" onclick="window.togglePause()"><span></span><span></span></button>
+        </div>
+
+        <!-- Buttons for touch screens; they press the same codes as the keyboard -->
+        <div id="touch-pads" aria-hidden="true">
+            <div class="pad-group">
+                <div class="pad-btn" data-code="ArrowLeft">←</div>
+                <div class="pad-btn" data-code="ArrowRight">→</div>
+            </div>
+            <div class="pad-group">
+                <div class="pad-btn bark" data-code="KeyB">BARK</div>
+                <div class="pad-btn jump" data-code="Space">↑<small>JUMP</small></div>
             </div>
         </div>
 
-        <!-- Game Over Screen -->
+        <div class="overlay" id="start-screen">
+            <div class="big-title rainbow">NEON DOG</div>
+            <div class="subtitle">A Post-Apocalyptic Delivery</div>
+            <div class="leaderboard" id="start-leaderboard"></div>
+            <button class="btn btn-primary" onclick="window.startGame()">START GAME</button>
+            <p class="how-to">Find the newspaper on top of the pipes and bring it to Kostas at the end of the street. Bark to stun the drones.</p>
+            <div class="controls-grid">
+                <span class="ctrl-key">A / D or ← / →</span><span>Move</span>
+                <span class="ctrl-key">W, ↑ or SPACE</span><span>Jump (hold to go higher)</span>
+                <span class="ctrl-key">E or B</span><span>Bark (stun)</span>
+                <span class="ctrl-key">P or ESC</span><span>Pause</span>
+                <span class="ctrl-key">F</span><span>Full screen</span>
+            </div>
+        </div>
+
+        <div class="overlay hidden" id="pause-screen">
+            <div class="big-title rainbow">PAUSED</div>
+            <div class="menu-buttons">
+                <button class="btn btn-primary" onclick="window.togglePause()">CONTINUE</button>
+                <button class="btn btn-secondary" onclick="window.restartGame()">START AGAIN</button>
+                <button class="btn btn-secondary" onclick="window.showMenu()">MAIN MENU</button>
+            </div>
+        </div>
+
         <div class="overlay hidden" id="gameover-screen">
-            <div class="gameover-title"
-                style="font-size: 52px; font-weight: 900; letter-spacing: 4px; color: #ff4757; text-shadow: 0 0 30px rgba(255, 71, 87, 0.8); margin-bottom: 10px;">
-                WASTED</div>
-            <div class="final-score"
-                style="font-size: 16px; color: rgba(160, 160, 180, 0.8); letter-spacing: 2px; margin-bottom: 10px;">
-                DISTANCE: <span id="go-score-val" style="color: #ffd32a;">0</span>m</div>
-                
-            <div id="go-leaderboard" style="margin-bottom: 20px; width: 300px; display: none;"></div>
-            
-            <div id="go-hs-input" style="display:none; flex-direction: column; align-items: center; margin-bottom: 20px;">
-                <h3 style="color:#00d2d3; margin-bottom: 10px; text-shadow: 0 0 10px rgba(0, 210, 211, 0.5); font-family: Orbitron, sans-serif;">NEW HIGH SCORE!</h3>
-                <p style="margin-bottom: 15px; font-weight: bold; color: #fff;">PLEASE ENTER YOUR INITIALS:</p>
-                <div style="display: flex; gap: 10px; margin-bottom: 20px;">
-                    <input type="text" id="go-hs-initials" maxlength="3" autocomplete="off" style="font-size: 24px; text-align: center; width: 80px; text-transform: uppercase; background: #000; color: #00d2d3; border: 2px solid #00d2d3; border-radius: 4px; padding: 5px; outline: none; font-family: Orbitron;">
+            <div class="big-title red">WASTED</div>
+            <div class="final-score">SCORE: <span id="go-score-val">0</span></div>
+            <div class="leaderboard" id="go-leaderboard"></div>
+            <div class="hs-input hidden" id="go-hs-input">
+                <h3>NEW HIGH SCORE!</h3>
+                <label for="go-hs-initials">ENTER YOUR INITIALS</label>
+                <div class="hs-row">
+                    <input type="text" id="go-hs-initials" maxlength="3" autocomplete="off" autocapitalize="characters" enterkeyhint="done">
                     <button class="btn btn-primary" id="go-hs-submit">SUBMIT</button>
                 </div>
             </div>
-
-            <div id="go-buttons" style="display: flex; flex-direction: column; gap: 10px;">
+            <div class="menu-buttons" id="go-buttons">
                 <button class="btn btn-primary" onclick="window.restartGame()">TRY AGAIN</button>
                 <button class="btn btn-secondary" onclick="window.showMenu()">MAIN MENU</button>
             </div>
         </div>
 
-        <!-- Victory Screen -->
         <div class="overlay hidden" id="victory-screen">
-            <div class="win-title"
-                style="font-size: 44px; font-weight: 900; letter-spacing: 4px; margin-bottom: 10px; background: linear-gradient(135deg, #ffd32a, #fd79a8, #00d2d3); background-clip: text; -webkit-background-clip: text; -webkit-text-fill-color: transparent; filter: drop-shadow(0 0 20px rgba(255, 211, 42, 0.8));">
-                DELIVERED!</div>
-            <div class="level-info"
-                style="font-size: 13px; color: rgba(160, 160, 180, 0.7); letter-spacing: 3px; margin-bottom: 10px;">GOOD
-                BOY HERMES! KOSTAS IS HAPPY.</div>
-            <div class="final-score"
-                style="font-size: 16px; color: rgba(160, 160, 180, 0.8); letter-spacing: 2px; margin-bottom: 10px;">
-                SCORE: <span id="win-score-val" style="color: #ffd32a;">0</span></div>
-                
-            <div id="win-leaderboard" style="margin-bottom: 20px; width: 300px; display: none;"></div>
-            
-            <div id="win-hs-input" style="display:none; flex-direction: column; align-items: center; margin-bottom: 20px;">
-                <h3 style="color:#00d2d3; margin-bottom: 10px; text-shadow: 0 0 10px rgba(0, 210, 211, 0.5); font-family: Orbitron, sans-serif;">NEW HIGH SCORE!</h3>
-                <p style="margin-bottom: 15px; font-weight: bold; color: #fff;">PLEASE ENTER YOUR INITIALS:</p>
-                <div style="display: flex; gap: 10px; margin-bottom: 20px;">
-                    <input type="text" id="win-hs-initials" maxlength="3" autocomplete="off" style="font-size: 24px; text-align: center; width: 80px; text-transform: uppercase; background: #000; color: #00d2d3; border: 2px solid #00d2d3; border-radius: 4px; padding: 5px; outline: none; font-family: Orbitron;">
+            <div class="big-title gold">DELIVERED!</div>
+            <div class="subtitle">Good boy Hermes! Kostas is happy.</div>
+            <div class="final-score">SCORE: <span id="win-score-val">0</span></div>
+            <div class="leaderboard" id="win-leaderboard"></div>
+            <div class="hs-input hidden" id="win-hs-input">
+                <h3>NEW HIGH SCORE!</h3>
+                <label for="win-hs-initials">ENTER YOUR INITIALS</label>
+                <div class="hs-row">
+                    <input type="text" id="win-hs-initials" maxlength="3" autocomplete="off" autocapitalize="characters" enterkeyhint="done">
                     <button class="btn btn-primary" id="win-hs-submit">SUBMIT</button>
                 </div>
             </div>
-
-            <div id="win-buttons" style="display: flex; flex-direction: column; gap: 10px;">
+            <div class="menu-buttons" id="win-buttons">
                 <button class="btn btn-primary" onclick="window.restartGame()">PLAY AGAIN</button>
                 <button class="btn btn-secondary" onclick="window.showMenu()">MAIN MENU</button>
             </div>
         </div>
-
     </div>
 
     <!-- Hidden Images for Canvas -->
@@ -118,7 +113,6 @@
         <img id="newsImg" src="assets/newspaper.png">
         <img id="hoboImg" src="assets/hobo.png">
         <img id="pipesImg" src="assets/pipes.png">
-        <img id="tilesImg" src="assets/tileset.png">
     </div>
 
     <script type="module">
