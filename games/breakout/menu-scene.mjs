@@ -7,7 +7,7 @@ const ROWS = ['1234567123', '7s56x712s4', '61234x6.35', 'us7x5...6u', '.356....1
 export function menuMoment(world, H, time, still, boostColors) {
     const r = random(12), brickH = 34, top = Math.min(54, H * .08), rows = ROWS.slice(0, Math.max(3, Math.min(5, Math.floor((H - 190) / 62))));
     const bricks = rows.flatMap((row, ri) => [...row].flatMap((ch, ci) => ch === '.' ? [] : [{
-        x: 27.5 + ci * 75, y: top + ri * 39, w: 70, h: brickH, row: ri, flash: 0, colIdx: Number(ch) - 1, maxHits: 2, hits: ci === 1 ? 2 : 1,
+        x: 27.5 + ci * 75, y: top + ri * 39, w: 70, h: brickH, row: ri, col: ci, flash: 0, colIdx: Number(ch) - 1, maxHits: 2, hits: ci === 1 ? 2 : 1,
         type: { s: 'strong', u: 'unbreakable', x: 'explosive' }[ch] || 'basic',
     }]));
     const hitY = top + rows.length * 39 - 30, ball = { x: 492, y: hitY + 34, r: 15 };
@@ -20,6 +20,6 @@ export function menuMoment(world, H, time, still, boostColors) {
         balls: [{ ...ball, y: ball.y + bob, trail }], paddle: { x: 340, y: paddleY, w: 170, h: 21, flash: 0 },
         particles: Array.from({ length: 26 }, () => ({ x: 400 + r() * 210, y: hitY - 30 + r() * 130, r: 1.5 + r() * 3.5, life: .8, color: world.colors[Math.floor(r() * 4)] })),
         impactRings: [{ x: 500, y: hitY, life: .55, color: world.accent, ui: 2 }],
-        powerups: H > 480 ? [{ type: 'MULTI', x: 655, y: H * .62 + bob * 2, r: 19, angle: time * .3 }] : [], boosts: {}, boostColors, aim: 0,
+        portals: [], gate: 0, regrowTime: 1, powerups: H > 480 ? [{ type: 'MULTI', x: 655, y: H * .62 + bob * 2, r: 19, angle: time * .3 }] : [], boosts: {}, boostColors, aim: 0,
     };
 }

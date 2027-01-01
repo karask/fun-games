@@ -5,6 +5,7 @@ import { arenaFor, fitArena } from './layout.mjs';
 import { createProgress } from './progress.mjs';
 import { actionFor, createDrag } from './controls.mjs';
 import { WORLDS, LEVELS_PER_WORLD, worldOf } from './worlds.mjs';
+import { LEVEL_DATA, COLS, typeOf, isTarget, isSolid, isThere, slideOffset } from './levels.mjs';
 import { createScene } from './scene.mjs';
 import { brickColor } from './sprites.mjs';
 import { shatter } from './shards.mjs';
@@ -23,7 +24,6 @@ let BALL_RADIUS = arena.ballR;
 let BRICK_H = arena.brickH;
 let BRICK_START_Y = arena.brickY;
 const BRICK_W = 70, BRICK_GAP = 5;
-const COLS = 10;
 const BRICK_START_X = (W - COLS * BRICK_W - (COLS - 1) * BRICK_GAP) / 2;
 const MAX_LIVES = 3;
 const MAX_LEVELS = 20;
@@ -31,6 +31,8 @@ const HIGH_SCORE_KEY = 'neon_breakout_hs';
 // When play stalls, lightning breaks a brick (times in 60 Hz frames).
 const LAST_BRICKS = 3;
 const STRIKE_AFTER = 20 * 60, STRIKE_AFTER_LAST = 12 * 60;
+const GATE_TIME = 9 * 60, REGROW_TIME = 11 * 60;
+const MAX_TRIPS = 4;
 const STEER_RATE = .012;
 
 const canvas = document.getElementById('gameCanvas');
@@ -60,257 +62,6 @@ const BOOSTS = {
 };
 
 // ─────────────────────────────────────────────
-//  LEVEL DEFINITIONS  (20 levels)
-//  Each row is a string of chars:
-//    '.' = empty, 'b' = basic, 's' = strong (2 hits), 'u' = unbreakable, 'x' = explosive
-//    digit 1-7 = basic with colour index
-// ─────────────────────────────────────────────
-const LEVEL_DATA = [
-    // Level 1 – simple rows
-    {
-        rows: [
-            '1111111111',
-            '2222222222',
-            '3333333333',
-        ],
-        ballSpeed: 6, paddleW: 110, powerupFreq: 0.2
-    },
-    // Level 2
-    {
-        rows: [
-            '1.1.1.1.1.',
-            '2222222222',
-            '.3.3.3.3.3',
-            '1111111111',
-        ],
-        ballSpeed: 6.2, paddleW: 108, powerupFreq: 0.22
-    },
-    // Level 3 – checkerboard
-    {
-        rows: [
-            '1.2.3.2.1.',
-            '.4.5.4.5.4',
-            '1.2.3.2.1.',
-            '.4.5.4.5.4',
-        ],
-        ballSpeed: 6.6, paddleW: 106, powerupFreq: 0.22
-    },
-    // Level 4 – diamond with strong center
-    {
-        rows: [
-            '...sbbs...',
-            '..s1111s..',
-            '.s111111s.',
-            'ss111111ss',
-            '.s111111s.',
-            '..s1111s..',
-        ],
-        ballSpeed: 6.9, paddleW: 104, powerupFreq: 0.23
-    },
-    // Level 5 – fortress
-    {
-        rows: [
-            'uuuuuuuuuu',
-            'u123456765',
-            'u........u',
-            'u.ss..ss.u',
-            'u........u',
-            'ssssssssss',
-        ],
-        ballSpeed: 7.2, paddleW: 102, powerupFreq: 0.25
-    },
-    // Level 6 – cross
-    {
-        rows: [
-            '...11111..',
-            '...11116..',
-            '1111161111',
-            '1111171111',
-            '...11116..',
-            '...11111..',
-        ],
-        ballSpeed: 7.5, paddleW: 100, powerupFreq: 0.25
-    },
-    // Level 7 – wave
-    {
-        rows: [
-            '1...2...3.',
-            '.1.2.3.4.5',
-            '.123456712',
-            '1111111111',
-            '2222222222',
-        ],
-        ballSpeed: 6, paddleW: 98, powerupFreq: 0.26
-    },
-    // Level 8 – star of strong bricks
-    {
-        rows: [
-            '..s....s..',
-            '.sssssss..',
-            '..sssss...',
-            '.sssssss..',
-            '..s....s..',
-            '1111111111',
-            '3333333333',
-        ],
-        ballSpeed: 6.2, paddleW: 96, powerupFreq: 0.27
-    },
-    // Level 9 – explosive mayhem
-    {
-        rows: [
-            '1x1x1x1x1x',
-            'x2x2x2x2x2',
-            '1x1x1x1x1x',
-            '3333333333',
-            '4444444444',
-        ],
-        ballSpeed: 6.4, paddleW: 95, powerupFreq: 0.28
-    },
-    // Level 10 – mid-boss level (lots of strong bricks)
-    {
-        rows: [
-            'uussussuuu',
-            'sss1111sss',
-            'ss111111ss',
-            's11111111s',
-            'ss111111ss',
-            'sss1111sss',
-            'uussussuuu',
-        ],
-        ballSpeed: 6.6, paddleW: 94, powerupFreq: 0.3
-    },
-    // Level 11
-    {
-        rows: [
-            '1234567654',
-            '7654321234',
-            '1234567654',
-            '7654321234',
-            'ssssssssss',
-        ],
-        ballSpeed: 6.8, paddleW: 92, powerupFreq: 0.3
-    },
-    // Level 12 – spiral effect
-    {
-        rows: [
-            '1111111111',
-            '1........1',
-            '1.222222.1',
-            '1.2....2.1',
-            '1.233332.1',
-            '1.2....2.1',
-            '1.222222.1',
-            '1........1',
-            '1111111111',
-        ],
-        ballSpeed: 7, paddleW: 90, powerupFreq: 0.3
-    },
-    // Level 13
-    {
-        rows: [
-            'x.x.x.x.x.',
-            '.x.x.x.x.x',
-            'ss.ss.ss.s',
-            'sss.ssssss',
-            '1111111111',
-            '3333333333',
-            '5555555555',
-        ],
-        ballSpeed: 7.2, paddleW: 90, powerupFreq: 0.3
-    },
-    // Level 14 – alternating thick layers
-    {
-        rows: [
-            'uuuuu.uuuu',
-            's5s5s5s5s5',
-            '6666666666',
-            's3s3s3s3s3',
-            'uuuuu.uuuu',
-            '1111111111',
-            '4444444444',
-        ],
-        ballSpeed: 7.4, paddleW: 88, powerupFreq: 0.3
-    },
-    // Level 15
-    {
-        rows: [
-            'ssssssssss',
-            's12345678s',
-            's23456781s',
-            's34567812s',
-            's45678123s',
-            'ssssssssss',
-        ],
-        ballSpeed: 7.6, paddleW: 87, powerupFreq: 0.3
-    },
-    // Level 16 – explosive grid
-    {
-        rows: [
-            'x1x1x1x1x1',
-            '1x1x1x1x1x',
-            'x2x2x2x2x2',
-            '2x2x2x2x2x',
-            'ssssssssss',
-            '..uuuuuu..',
-        ],
-        ballSpeed: 7.8, paddleW: 86, powerupFreq: 0.32
-    },
-    // Level 17 – castle
-    {
-        rows: [
-            'u.u.u.u.u.',
-            'uuuuuuuuuu',
-            'ussssssssu',
-            'us444444su',
-            'ussssssssu',
-            'uuuu..uuuu', // Gate keeps the castle reachable without a lucky power-up.
-            'u.u.u.u.u.',
-        ],
-        ballSpeed: 8, paddleW: 85, powerupFreq: 0.33
-    },
-    // Level 18 – chaos
-    {
-        rows: [
-            'sxsxsxsxsx',
-            'xs.xs.xs.x',
-            '1s3s5s7s1s',
-            's2s4s6s1s3',
-            'ssssssssss',
-            'ususususus',
-        ],
-        ballSpeed: 8.3, paddleW: 84, powerupFreq: 0.33
-    },
-    // Level 19 – near-final
-    {
-        rows: [
-            'uuuuuuuuuu',
-            'ussssssssu',
-            'us1s1s1ssu',
-            'uss1s1s1su',
-            'us1s1s1ssu',
-            'ussssssssu',
-            'ssuu..uuss',
-        ],
-        ballSpeed: 8.6, paddleW: 82, powerupFreq: 0.35
-    },
-    // Level 20 – FINAL BOSS
-    {
-        rows: [
-            'uuuuuuuuuu',
-            'u.ssxss.su',
-            'ussxsxsssu',
-            'uxsssssxsu',
-            'ssxsxsxsxs',
-            'ssssssssss',
-            'uuuuu.uuuu',
-            '7654321234',
-            '1234567654',
-        ],
-        ballSpeed: 9, paddleW: 80, powerupFreq: 0.35
-    },
-];
-
-// ─────────────────────────────────────────────
 //  GAME STATE
 // ─────────────────────────────────────────────
 let state = {
@@ -337,6 +88,9 @@ let stallTime = 0;
 let startingBricks = 0;
 let strikes = [];
 let shards = [];
+let portals = [];
+let levelTime = 0;
+let gateTime = 0;
 let shake = 0;
 let world = worldOf(1);
 let sceneTime = 0;
@@ -382,38 +136,31 @@ function spawnRingParticles(x, y, color, count = 20) {
 //  LEVEL BUILDER
 // ─────────────────────────────────────────────
 function buildBricks(levelIdx) {
-    const lvl = LEVEL_DATA[levelIdx];
-    const rows = lvl.rows;
-    const result = [];
-
-    rows.forEach((row, ri) => {
-        // Trim to COLS chars
-        const rowStr = row.padEnd(COLS, '.').substring(0, COLS);
-        rowStr.split('').forEach((ch, ci) => {
-            if (ch === '.') return;
-            const x = BRICK_START_X + ci * (BRICK_W + BRICK_GAP);
-            const y = BRICK_START_Y + ri * (BRICK_H + BRICK_GAP);
-
-            let type = 'basic', hits = 1, colIdx = 0, score = 10;
-
-            if (ch === 'u') {
-                type = 'unbreakable'; hits = Infinity; score = 0;
-                result.push({ x, y, w: BRICK_W, h: BRICK_H, type, hits, score, maxHits: hits, row: ri });
-                return;
-            } else if (ch === 's') {
-                type = 'strong'; hits = 2; colIdx = -1; score = 80;
-            } else if (ch === 'x') {
-                type = 'explosive'; hits = 1; colIdx = -2; score = 60;
-            } else if (ch >= '1' && ch <= '9') {
-                colIdx = (parseInt(ch) - 1) % COLOR_SCORES.length;
-                score = COLOR_SCORES[colIdx];
-            }
-
-            result.push({ x, y, w: BRICK_W, h: BRICK_H, type, hits, maxHits: hits, colIdx, score, row: ri });
-        });
-    });
-
-    return result;
+    const { rows, slides } = LEVEL_DATA[levelIdx];
+    return rows.flatMap((line, row) => [...line].flatMap((mark, col) => {
+        const type = typeOf(mark);
+        if (!type) return [];
+        const baseX = BRICK_START_X + col * (BRICK_W + BRICK_GAP), y = BRICK_START_Y + row * (BRICK_H + BRICK_GAP);
+        const colIdx = type === 'basic' ? Number(mark) - 1 : -1;
+        const hits = type === 'strong' ? 2 : type === 'unbreakable' || type === 'gate' || type === 'switch' ? Infinity : 1;
+        const score = type === 'basic' ? COLOR_SCORES[colIdx] : { strong: 80, explosive: 60, living: 5 }[type] || 0;
+        const brick = { x: baseX, baseX, y, w: BRICK_W, h: BRICK_H, row, col, type, hits, maxHits: hits, colIdx, score, slide: slides[row] };
+        if (brick.slide) brick.x += slideOffset(brick.slide, 0, BRICK_W + BRICK_GAP);
+        return [brick];
+    }));
+}
+function buildPortals(levelIdx) {
+    const found = LEVEL_DATA[levelIdx].rows.flatMap((line, row) => [...line].flatMap((mark, col) => 'AB'.includes(mark) ? [{ mark, row, col }] : []));
+    for (const portal of found) portal.to = found.find(other => other !== portal && other.mark === portal.mark);
+    return placePortals(found);
+}
+function placePortals(list) {
+    for (const portal of list) {
+        portal.x = BRICK_START_X + portal.col * (BRICK_W + BRICK_GAP) + BRICK_W / 2;
+        portal.y = BRICK_START_Y + portal.row * (BRICK_H + BRICK_GAP) + BRICK_H / 2;
+        portal.r = 17 * arena.ui ** .6;
+    }
+    return list;
 }
 
 // ─────────────────────────────────────────────
@@ -476,7 +223,11 @@ function initLevel(levelIdx) {
     const angle = -Math.PI / 2 + (Math.random() - 0.5) * 0.5;
     balls = [makeBall(paddle.x, paddle.y - PADDLE_H - BALL_RADIUS - 2, angle, speed, true)];
 
+    levelTime = 0; gateTime = 0;
     bricks = buildBricks(levelIdx);
+    portals = buildPortals(levelIdx);
+    document.getElementById('level-name').textContent = lvl.name;
+    document.getElementById('level-tip').textContent = lvl.tip;
     startingBricks = countBreakable();
     particles = [];
     powerups = [];
@@ -756,7 +507,7 @@ function applyPowerup(type) {
 function basePaddleWidth() { return LEVEL_DATA[state.level - 1].paddleW * arena.paddleScale; }
 function widePaddleWidth() { return Math.min(160 * arena.paddleScale, basePaddleWidth() * 1.6); }
 function smallBallRadius() { return BALL_RADIUS * 4 / 7; }
-function countBreakable() { return bricks.filter(brick => brick.type !== 'unbreakable' && brick.hits > 0).length; }
+function countBreakable() { return bricks.filter(brick => isTarget(brick) && brick.hits > 0).length; }
 function currentBallSpeed() { return state.ballSpeed * (activePowerups.SLOW > 0 ? .7 : 1); }
 function setBallSpeed(ball, speed) {
     const magnitude = Math.hypot(ball.vx, ball.vy);
@@ -775,14 +526,22 @@ function launchBalls() {
     fireLaser();
 }
 function damageBrick(brick, ball = null) {
-    if (brick.type === 'unbreakable') { sound.play('steel'); brick.flash = 2; return; }
+    if (brick.type === 'switch') { openGates(); brick.flash = 4; return; }
+    if (isSolid(brick)) { sound.play('steel'); brick.flash = 2; return; }
     if (brick.hits <= 0) return;
-    brick.hits--; brick.flash = 6; stallTime = 0;
+    brick.hits--; brick.flash = 6;
+    if (isTarget(brick)) stallTime = 0;
     sound.play(brick.hits > 0 ? 'armor' : 'brick');
     const color = brickColor(brick, world);
     spawnParticles(brick.x + brick.w/2, brick.y + brick.h/2, color, 8, 3);
     if (!reducedMotion.matches) shards.push(...shatter(brick, color, ball, brick.hits > 0 ? 4 : 11, 170 - shards.length));
     if (brick.hits > 0) return;
+    if (brick.type === 'living') {
+        // Pays once; growing back gives no more points or boosts.
+        brick.regrow = REGROW_TIME; brick.flash = 0;
+        addScore(brick.score); brick.score = 0;
+        return;
+    }
     state.rally++; state.bestRally = Math.max(state.bestRally, state.rally);
     addScore(brick.score);
     impactRings.push({x:brick.x+brick.w/2,y:brick.y+brick.h/2,life:1,color,ui:arena.ui});
@@ -802,7 +561,7 @@ function resolveExplosions() {
             if (brick.hits > 0 && Math.hypot(brick.x-source.x,rows)<110) damageBrick(brick);
         }
     }
-    bricks = bricks.filter(brick => brick.hits > 0);
+    bricks = bricks.filter(brick => brick.hits > 0 || brick.type === 'living');
 }
 // Help with the end of a level: balls bend towards the last bricks they can see,
 // and lightning breaks a brick when nothing has been hit for a while.
@@ -810,13 +569,15 @@ function steerToLastBricks(ball, dt) {
     const speed = Math.hypot(ball.vx, ball.vy);
     if (!speed) return;
     let best = null;
+    // While gates are closed, their switch is worth hitting too.
+    const locked = bricks.some(brick => brick.type === 'gate' && !brick.open);
     for (const brick of bricks) {
-        if (brick.type === 'unbreakable' || brick.hits <= 0 || ball.contacts.has(brick)) continue;
+        if (!(isTarget(brick) || locked && brick.type === 'switch') || brick.hits <= 0 || ball.contacts.has(brick)) continue;
         const dx = brick.x + brick.w/2 - ball.x, dy = brick.y + brick.h/2 - ball.y;
         const distance = Math.hypot(dx, dy);
         const ahead = (dx*ball.vx + dy*ball.vy) / (distance * speed);
         if (ahead < .2 || (best && distance >= best.distance)) continue;
-        if (bricks.some(other => other.type === 'unbreakable' && sweepCircleRect(ball.x, ball.y, dx, dy, ball.r, other))) continue;
+        if (bricks.some(other => other !== brick && isSolid(other) && isThere(other) && sweepCircleRect(ball.x, ball.y, dx, dy, ball.r, other))) continue;
         best = { dx, dy, distance };
     }
     if (!best) return;
@@ -826,8 +587,62 @@ function steerToLastBricks(ball, dt) {
     if (Math.abs(vy) < speed * .18) return;
     ball.vx = Math.cos(angle) * speed; ball.vy = vy;
 }
+const touching = (ball, brick) => {
+    const dx = ball.x - Math.max(brick.x, Math.min(brick.x + brick.w, ball.x)), dy = ball.y - Math.max(brick.y, Math.min(brick.y + brick.h, ball.y));
+    return { dx, dy, distance: Math.hypot(dx, dy) };
+};
+function openGates() {
+    if (gateTime < GATE_TIME - 20) sound.play('switch');
+    gateTime = GATE_TIME;
+    for (const brick of bricks) if (brick.type === 'gate') brick.open = true;
+}
+function closeGates() {
+    sound.play('gate');
+    for (const brick of bricks) if (brick.type === 'gate') { brick.open = false; passBalls(brick); }
+}
+// A brick that appears on top of a ball lets it out before it turns solid.
+function passBalls(brick) { for (const ball of balls) if (touching(ball, brick).distance < ball.r) ball.contacts.add(brick); }
+function moveLevel(dt) {
+    levelTime += dt;
+    if (gateTime > 0) { gateTime = Math.max(0, gateTime - dt); if (!gateTime) closeGates(); }
+    for (const brick of bricks) {
+        if (brick.regrow > 0) {
+            brick.regrow = Math.max(0, brick.regrow - dt);
+            if (!brick.regrow) { brick.hits = brick.maxHits; passBalls(brick); }
+        }
+        if (!brick.slide) continue;
+        brick.x = brick.baseX + slideOffset(brick.slide, levelTime, BRICK_W + BRICK_GAP);
+        if (!isThere(brick)) continue;
+        for (const ball of balls) {
+            if (ball.sticky || ball.contacts.has(brick)) continue;
+            const { dx, dy, distance } = touching(ball, brick);
+            if (distance >= ball.r) continue;
+            // The brick ran into the ball: count it as a hit and push the ball clear.
+            if (distance && !(ball.through && !isSolid(brick))) {
+                const nx = dx / distance, ny = dy / distance, out = ball.r - distance + .01, dot = ball.vx * nx + ball.vy * ny;
+                ball.x = Math.max(ball.r, Math.min(W - ball.r, ball.x + nx * out)); ball.y = Math.max(ball.r, ball.y + ny * out);
+                if (dot < 0) { ball.vx -= 2 * dot * nx; ball.vy -= 2 * dot * ny; }
+            }
+            ball.contacts.add(brick);
+            damageBrick(brick, ball);
+        }
+    }
+}
+function usePortals(ball) {
+    if (ball.portal && Math.hypot(ball.x - ball.portal.x, ball.y - ball.portal.y) > ball.portal.r + ball.r) ball.portal = null;
+    // Side portals and walls can trap a ball in a loop, so they let it pass after a few trips.
+    if (ball.portal || ball.trips >= MAX_TRIPS) return;
+    const from = portals.find(portal => Math.hypot(ball.x - portal.x, ball.y - portal.y) < portal.r);
+    if (!from) return;
+    for (const portal of [from, from.to]) impactRings.push({ x: portal.x, y: portal.y, life: 1, color: portal.mark === 'A' ? '#5fd8ff' : '#ffb04a', ui: arena.ui });
+    ball.trips = (ball.trips || 0) + 1;
+    const turn = ball.trips > 1 ? (Math.random() - .5) * .35 : 0, cos = Math.cos(turn), sin = Math.sin(turn);
+    [ball.vx, ball.vy] = [ball.vx * cos - ball.vy * sin, ball.vx * sin + ball.vy * cos];
+    ball.x = from.to.x; ball.y = from.to.y; ball.portal = from.to; ball.trail = []; ball.contacts.clear();
+    sound.play('portal');
+}
 function strikeBrick() {
-    const targets = bricks.filter(brick => brick.type !== 'unbreakable' && brick.hits > 0);
+    const targets = bricks.filter(brick => isTarget(brick) && brick.hits > 0);
     if (!targets.length) return;
     const brick = targets[Math.floor(Math.random() * targets.length)];
     const x = brick.x + brick.w/2, y = brick.y + brick.h/2;
@@ -846,7 +661,7 @@ function advanceBall(ball, dt) {
     // Contacts persist until the ball exits a brick, preventing repeated through hits.
     for (const brick of ball.contacts) {
         if (ball.x+ball.r < brick.x || ball.x-ball.r > brick.x+brick.w ||
-            ball.y+ball.r < brick.y || ball.y-ball.r > brick.y+brick.h || brick.hits<=0) ball.contacts.delete(brick);
+            ball.y+ball.r < brick.y || ball.y-ball.r > brick.y+brick.h || !isThere(brick)) ball.contacts.delete(brick);
     }
     for (let iteration=0; iteration<8 && remaining>1e-6; iteration++) {
         const dx=ball.vx*remaining, dy=ball.vy*remaining;
@@ -864,7 +679,7 @@ function advanceBall(ball, dt) {
                 consider({t,nx:0,ny:-1},'paddle');
         }
         for(const brick of bricks) {
-            if(brick.hits<=0 || ball.contacts.has(brick))continue;
+            if(!isThere(brick) || ball.contacts.has(brick))continue;
             consider(sweepCircleRect(ball.x,ball.y,dx,dy,ball.r,brick),'brick',brick);
         }
         if(!hit){ball.x+=dx;ball.y+=dy;break;}
@@ -875,12 +690,12 @@ function advanceBall(ball, dt) {
             sound.play('paddle');
             Object.assign(ball,paddleBounce((ball.x-paddle.x)/(paddle.w/2),currentBallSpeed()));
             ball.y=paddle.y-PADDLE_H/2-ball.r-.01;
-            state.rally=0; paddle.flash=8;
+            state.rally=0; paddle.flash=8; ball.trips=0;
             spawnParticles(ball.x,paddle.y-PADDLE_H/2,world.accent,8,2.5);
             if(activePowerups.MAGNET>0){ball.sticky=true;ball.trail=[];break;}
         } else {
             if(hit.brick) { ball.contacts.add(hit.brick);damageBrick(hit.brick,ball); }
-            if(!ball.through || !hit.brick || hit.brick.type==='unbreakable') {
+            if(!ball.through || !hit.brick || isSolid(hit.brick)) {
                 const dot=ball.vx*hit.nx+ball.vy*hit.ny;
                 ball.vx-=2*dot*hit.nx;ball.vy-=2*dot*hit.ny;
                 ball.x+=hit.nx*.01;ball.y+=hit.ny*.01;
@@ -957,15 +772,17 @@ function update(dt) {
     const fewLeft = startingBricks > LAST_BRICKS && countBreakable() <= LAST_BRICKS;
     if(balls.some(ball=>!ball.sticky)) stallTime+=dt;
     if(stallTime>=(fewLeft?STRIKE_AFTER_LAST:STRIKE_AFTER)) strikeBrick();
+    moveLevel(dt);
     for(const ball of balls) {
         if(ball.sticky)continue;
         if(fewLeft)steerToLastBricks(ball,dt);
         ball.trail.unshift({x:ball.x,y:ball.y});if(ball.trail.length>24)ball.trail.pop();
         advanceBall(ball,dt);
+        if(portals.length && !ball.sticky)usePortals(ball);
     }
     resolveExplosions();
 
-    if (!bricks.some(brick=>brick.type!=='unbreakable')) {
+    if (!countBreakable()) {
         updateLiveStatus(); showLevelClear(); return;
     }
     // Remove dead balls
@@ -996,7 +813,7 @@ function update(dt) {
     for(const laser of lasers) {
         let nearest=null;
         for(const brick of bricks) {
-            if(brick.hits<=0)continue;
+            if(!isThere(brick))continue;
             const hit=sweepCircleRect(laser.x,laser.y,0,laser.vy*arena.speed*dt,1,brick);
             if(hit && (!nearest||hit.t<nearest.t))nearest={...hit,brick};
         }
@@ -1034,7 +851,7 @@ function update(dt) {
     updateLiveStatus();
 
     // Check level clear – count destructible bricks
-    const remaining = bricks.filter(b => b.type !== 'unbreakable').length;
+    const remaining = countBreakable();
     if (remaining === 0) {
         showLevelClear();
     }
@@ -1047,6 +864,7 @@ function draw(now) {
     scene.draw(ctx, {
         world, H, brickW: BRICK_W, brickH: BRICK_H, ui: arena.ui, time: sceneTime, still: reducedMotion.matches,
         bricks, balls, paddle, powerups, lasers, particles, shards, impactRings, strikes, shake,
+        portals, portalsRest: balls.length > 0 && balls.every(ball => ball.trips >= MAX_TRIPS), gate: gateTime / GATE_TIME, regrowTime: REGROW_TIME,
         boosts: activePowerups, boostColors: BOOSTS, danger: state.lives === 1 ? 1 : 0,
         aim: -Math.PI / 2 + launchDirection * .22,
     }, now);
@@ -1118,6 +936,7 @@ function reshapeArena(next) {
             ball.y + ball.r > brick.y && ball.y - ball.r < brick.y + brick.h) ball.contacts.add(brick);
     }
     for (const item of powerups) { item.y *= sy; item.vy = 1.6 * next.speed; item.r = 10 * next.ui; }
+    placePortals(portals);
     lasers = []; strikes = []; impactRings = []; particles = []; shards = [];
 }
 window.addEventListener('resize', () => {

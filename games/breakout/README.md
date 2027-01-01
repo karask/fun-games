@@ -26,9 +26,18 @@ Sound effects are enabled by default and start only after player interaction. **
 
 ## Bricks and boosts
 
-Colored bricks break in one hit; violet armored bricks require two and display damage. Gold blast bricks damage nearby bricks and can trigger chain reactions. Steel reflects balls and blocks lasers without taking damage. Level 17's castle has an entrance so its interior is reachable without a power-up.
+Colored bricks break in one hit; violet armored bricks require two and display damage. Gold blast bricks damage nearby bricks and can trigger chain reactions. Steel reflects balls and blocks lasers without taking damage.
 
 There are eight pickups: wide paddle (10 seconds), slow ball (8⅓ seconds), multiball (up to six balls), laser (8⅓ seconds), extra life (up to three), small ball (8⅓ seconds), through ball (6⅔ seconds), and magnet (5 seconds). Repeated timed pickups refresh their effect rather than compound it. Through balls damage each brick once per crossing but still bounce off steel. Magnet catches remain attached until released. The footer shows remaining boost time and the current brick rally; rallies do not multiply score.
+
+## Levels
+
+`levels.mjs` holds the 20 levels as text pictures with a legend at the top. Each world adds something: armored and blast bricks in Neon City, sliding rows and living bricks in Sunken Reef, gates and switches in Ember Forge, portals in Aurora Ice, and all of them in Deep Void. Ball speed, paddle width and boost chance change in even steps from level to level.
+
+- **Sliding rows** move on a visible track. A brick that runs into a ball counts as hit.
+- **Living bricks** grow back after 11 seconds, pay once, and are not needed to clear a level.
+- **Gates** act like steel until a switch opens them for 9 seconds; the bar under the switch shows the time left.
+- **Portals** carry a ball to their twin. After four trips without touching the paddle they let it pass, so a ball can't be trapped between them.
 
 ## Implementation and verification
 

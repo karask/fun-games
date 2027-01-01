@@ -31,7 +31,9 @@ button:hover { background: #2b4853; }
 .play-actions .icon-btn { width: 46px; height: 46px; padding: 0; display: grid; place-items: center; }
 .icon-btn svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .icon-btn[aria-pressed="true"] .sound-cross, .icon-btn[aria-pressed="false"] .sound-waves { display: none; }
-#launch-hint { position: absolute; bottom: 32%; left: 0; right: 0; text-align: center; color: #eefaff; font-size: 15px; font-weight: 600; text-shadow: 0 1px 8px #000, 0 0 3px #000; pointer-events: none; padding: 0 16px; }
+#launch-hint { position: absolute; bottom: 17%; left: 0; right: 0; text-align: center; color: #eefaff; font-size: 15px; font-weight: 600; text-shadow: 0 1px 8px #000, 0 0 3px #000; pointer-events: none; padding: 0 16px; }
+#launch-hint strong { display: block; font-size: 26px; font-weight: 800; letter-spacing: -.5px; color: var(--accent); margin-bottom: 6px; }
+#level-tip { display: block; margin-bottom: 10px; }
 .for-touch { display: none; }
 #launch-hint[hidden] { display: none; }
 .overlay { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 12px; padding: 32px; background: #060b16b8; z-index: 20; overflow-y: auto; text-align: center; }
@@ -86,6 +88,7 @@ kbd { display: inline-block; border: 1px solid #47616e; border-bottom-width: 2px
     #hud { padding: 2px 4px 8px; gap: 10px; }.hud-best { display: none; }
     .play-actions { padding-bottom: 6px; }
     #arena { margin: 0; }
+    #launch-hint { bottom: 30%; }
     .play-footer { min-height: 92px; align-content: flex-start; padding-top: 10px; }
 }
 /* Phone on its side: the arena takes the full height, everything else moves beside it. */
