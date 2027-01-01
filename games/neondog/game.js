@@ -1,13 +1,14 @@
 import { isHighScore, saveHighScore, generateLeaderboardHTML } from '../../assets/highscore.js';
 import { TouchControls } from '../slimetales/touch.mjs';
 import { FixedStepClock } from '../slimetales/physics-clock.mjs';
-import { TILE, AIR, PUDDLE, WIRE, GOO, SECRET, cellAt, isSolid } from './builder.mjs?v=3';
-import { createRun, endlessStreet, nextStreet, retry, step, goalDirection } from './run.mjs?v=3';
-import { LEVELS, DISTRICTS } from './levels.mjs?v=3';
-import { Progress, clockText } from './progress.mjs?v=3';
-import { fitView, cameraTarget } from './view.mjs?v=3';
-import { Scenery } from './scenery.mjs?v=3';
-import { light, sprites, AMBER, CYAN, PAPER, RED } from './art.mjs?v=3';
+import { TILE, AIR, PUDDLE, WIRE, GOO, SECRET, cellAt, isSolid } from './builder.mjs?v=4';
+import { CHARGE, createRun, endlessStreet, nextStreet, retry, step, goalDirection } from './run.mjs?v=4';
+import { LEVELS, DISTRICTS } from './levels.mjs?v=4';
+import { Progress, clockText } from './progress.mjs?v=4';
+import { fitView, cameraTarget } from './view.mjs?v=4';
+import { Scenery } from './scenery.mjs?v=4';
+import { drawBoss, drawGuard, drawJumper, drawRat, drawShot, drawTurret } from './creatures.mjs?v=4';
+import { light, sprites, AMBER, CYAN, PAPER, RED } from './art.mjs?v=4';
 
 const $ = id => document.getElementById(id);
 const canvas = $('gameCanvas');
@@ -22,14 +23,20 @@ let gameState = 'start'; // start, map, playing, paused, gameover, victory
 let levelIndex = null;    // null in the endless run
 let run = createRun(LEVELS[0].make());
 let view = fitView(800, 560);
+let far = 0; // 1 while the view has stepped back for a boss
 const camera = { x: 0, y: 0 };
 let particles = [];
+let shake = 0;       // how hard the picture shakes, in units
+const trail = [];    // where a dash passed
+const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
 let animTime = 0;  // Hermes' own clock; stands still while paused
 let sceneTime = 0; // rain, signs and fire never stop
 
 const clock = new FixedStepClock();
 
-const progress = new Progress((() => { try { return window.localStorage; } catch { return null; } })());
+const progress = new Progress((() => { try { return window.localStorage; } catch { return null; } })(), LEVELS.map(l => l.id));
+const fighting = () => run.boss && !['asleep', 'gone'].includes(run.boss.state) ? run.boss : null;
+const aim = () => cameraTarget(run.dog, view, run.level, fighting());
 
 const SCREENS = { start: 'start-screen', map: 'map-screen', paused: 'pause-screen', gameover: 'gameover-screen', victory: 'victory-screen' };
 
@@ -45,18 +52,22 @@ function setState(next) {
 
 function begin(next) {
     run = next;
+    if (far) { far = 0; frame(); }
     particles = [];
-    Object.assign(camera, cameraTarget(run.dog, view, run.level));
+    trail.length = shake = 0;
+    Object.assign(camera, aim());
     setState('playing');
     updateHud();
 }
 
+const label = index => LEVELS[index].boss ? `Boss: ${LEVELS[index].name}` : `${Number(LEVELS[index].id) + 1}. ${LEVELS[index].name}`;
+
 window.playLevel = index => {
     levelIndex = index;
     begin(createRun(LEVELS[index].make()));
-    announce(`${index + 1}. ${LEVELS[index].name}`, LEVELS[index].hint);
+    announce(label(index), LEVELS[index].hint);
 };
-window.playNext = () => window.playLevel(progress.next(LEVELS.length));
+window.playNext = () => window.playLevel(progress.next());
 window.playAfter = () => window.playLevel(Math.min(levelIndex + 1, LEVELS.length - 1));
 window.playEndless = () => {
     levelIndex = null;
@@ -66,7 +77,7 @@ window.playEndless = () => {
 window.playAgain = () => levelIndex === null ? window.playEndless() : window.playLevel(levelIndex);
 window.backToHydrant = () => {
     retry(run);
-    Object.assign(camera, cameraTarget(run.dog, view, run.level));
+    Object.assign(camera, aim());
     setState('playing');
     updateHud();
 };
@@ -86,18 +97,18 @@ window.toggleFullScreen = () => {
 const boneIcons = (have, count = 3) => Array.from({ length: count }, (_, i) => `<i class="bone${have > i ? ' got' : ''}"></i>`).join('');
 
 function showStart() {
-    const next = progress.next(LEVELS.length), started = progress.of(0).done;
+    const next = progress.next(), started = progress.of(0).done;
     $('play-button').textContent = started ? 'CONTINUE' : 'PLAY';
-    $('play-next').textContent = `Level ${next + 1}: ${LEVELS[next].name}`;
+    $('play-next').textContent = label(next);
 }
 
 function buildMap() {
-    $('map-bones').innerHTML = `${boneIcons(1, 1)} ${progress.bones()} / ${LEVELS.length * 3}`;
-    $('map-levels').innerHTML = DISTRICTS.map((district, d) => `<section class="district d${d}"><h3>${district}</h3><div class="cards">${[0, 1, 2].map(n => {
-        const i = d * 3 + n, done = progress.of(i), open = progress.isOpen(i);
-        return `<button class="card${done.done ? ' done' : ''}" ${open ? '' : 'disabled'} onclick="window.playLevel(${i})">
-            <b>${i + 1}</b><span>${open ? LEVELS[i].name : 'Locked'}</span>
-            <small>${open ? `<span class="bones" role="img" aria-label="${done.bones.length} of 3 bones">${boneIcons(done.bones.length)}</span>${done.done ? clockText(done.time) : ''}` : 'Deliver the one before'}</small>
+    $('map-bones').innerHTML = `${boneIcons(1, 1)} ${progress.bones()} / ${LEVELS.filter(l => !l.boss).length * 3}`;
+    $('map-levels').innerHTML = DISTRICTS.map((district, d) => `<section class="district d${d}"><h3>${district}</h3><div class="cards">${[0, 1, 2, 3].map(n => {
+        const i = d * 4 + n, { boss, id, name } = LEVELS[i], done = progress.of(i), open = progress.isOpen(i);
+        return `<button class="card${done.done ? ' done' : ''}${boss ? ' boss' : ''}" ${open ? '' : 'disabled'} onclick="window.playLevel(${i})">
+            <b>${boss ? '!' : Number(id) + 1}</b><span>${open ? name : boss ? 'Boss' : 'Locked'}</span>
+            <small>${open ? `${boss ? (done.done ? 'Beaten' : 'Boss fight') : `<span class="bones" role="img" aria-label="${done.bones.length} of 3 bones">${boneIcons(done.bones.length)}</span>`}${done.done ? clockText(done.time) : ''}` : 'Deliver the one before'}</small>
         </button>`;
     }).join('')}</div></section>`).join('');
 }
@@ -115,7 +126,7 @@ function announce(title, text) {
 
 const ACTIONS = {
     KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right',
-    KeyW: 'jump', ArrowUp: 'jump', Space: 'jump', KeyE: 'bark', KeyB: 'bark'
+    KeyW: 'jump', ArrowUp: 'jump', Space: 'jump', KeyE: 'bark', KeyB: 'bark', KeyX: 'dash', KeyQ: 'dash'
 };
 const held = new Set();
 let pressed = new Set(); // actions pressed since the last step
@@ -178,7 +189,7 @@ function tick() {
     if (gameState !== 'playing') return;
     step(run, {
         left: isHeld('left'), right: isHeld('right'), jump: isHeld('jump') || pressed.has('jump'),
-        jumpPressed: pressed.has('jump'), barkPressed: pressed.has('bark')
+        jumpPressed: pressed.has('jump'), bark: isHeld('bark'), barkPressed: pressed.has('bark'), dashPressed: pressed.has('dash')
     }, DT);
     pressed.clear();
     animTime += DT;
@@ -188,8 +199,19 @@ function tick() {
     if (pose.grounded && !wasGrounded) dust(8);
     else if (run.dog.state === 'run' && Math.random() < 0.16) dust(1);
     updateParticles();
+    shake = shake < 0.3 ? 0 : shake * 0.88;
+    for (const t of trail) t.life -= DT * 4;
+    while (trail[0]?.life <= 0) trail.shift();
+    if (run.dog.dash > 0) trail.push({ x: run.dog.x, y: run.dog.y, right: run.dog.facingRight, life: 1 });
+    if (run.dog.sliding && Math.random() < 0.4) particles.push({ x: run.dog.x + (run.dog.wall > 0 ? 58 : 2), y: run.dog.y + 40, vx: spread(40), vy: -30, life: 0.3, color: 'rgba(190, 210, 235, 0.6)', size: 4 });
 
-    const target = cameraTarget(run.dog, view, run.level);
+    const back = fighting() ? 1 : 0;
+    if (back !== far) {
+        far += Math.max(-DT, Math.min(DT, back - far)) * 1.5;
+        if (Math.abs(back - far) < 0.03) far = back;
+        frame();
+    }
+    const target = aim();
     camera.x += (target.x - camera.x) * 5 * DT;
     camera.y += (target.y - camera.y) * 7 * DT;
 
@@ -202,13 +224,19 @@ const ARROWS = [['↖', '←', '↙'], ['↑', '', '↓'], ['↗', '→', '↘']
 let hudText = '';
 function updateHud() {
     const [dx, dy] = goalDirection(run), arrow = ARROWS[dx + 1][dy + 1];
-    const text = run.hasNewspaper ? 'DELIVER TO KOSTAS' : 'FIND NEWS';
+    const text = run.hasNewspaper ? 'DELIVER TO KOSTAS' : run.news ? 'FIND NEWS' : 'BEAT THE BOSS';
     const label = dx < 0 ? `${arrow} ${text}` : `${text} ${arrow}`;
-    const key = `${run.score}|${run.lives}|${label}|${run.bones.size}|${run.endless}`;
+    const key = `${run.score}|${run.lives}|${label}|${run.bones.size}|${run.endless}|${run.boss?.hp}|${Boolean(fighting())}`;
     if (key === hudText) return;
     hudText = key;
     $('score').classList.toggle('hidden', !run.endless);
-    $('bones').classList.toggle('hidden', run.endless);
+    $('bones').classList.toggle('hidden', run.endless || Boolean(run.level.arena));
+    const boss = fighting();
+    $('boss').classList.toggle('hidden', !boss);
+    if (boss) {
+        $('boss-name').textContent = boss.name;
+        $('boss-hp').innerHTML = Array.from({ length: boss.full }, (_, i) => `<i${i < boss.hp ? '' : ' class="lost"'}></i>`).join('');
+    }
     $('bones').innerHTML = boneIcons(run.bones.size);
     $('score-val').textContent = run.score;
     $('news-status').textContent = label;
@@ -244,6 +272,8 @@ function finish(type) {
     }
     const last = levelIndex === LEVELS.length - 1;
     const { best } = progress.record(levelIndex, { bones: [...run.bones], time: run.time });
+    const { boss } = LEVELS[levelIndex];
+    $('win-bones').classList.toggle('hidden', boss);
     $('win-text').textContent = last ? 'The last paper of the night. Good boy Hermes!' : 'Good boy Hermes! Kostas is happy.';
     $('win-bones').innerHTML = boneIcons(run.bones.size);
     $('win-time').textContent = `${clockText(run.time)}${best ? '  New best!' : ''}`;
@@ -282,7 +312,22 @@ function burst(count, x, y, speed, color, size, life, lift = 0) {
     }
 }
 
-function effect({ type, x, y, bonus, width = 0 }) {
+function effect({ type, x, y, bonus, width = 0, text, weak, kind }) {
+    const fall = (count, colors, size, speed = 320) => { for (let i = 0; i < count; i++) particles.push({ x: x + spread(30), y: y + spread(30), vx: spread(speed), vy: -Math.random() * speed * 0.8, gravity: 900, life: 0.5 + Math.random() * 0.5, color: colors[i % colors.length], size: size * (0.6 + Math.random() * 0.8) }); };
+    if (type === 'tip') announce('Tip', text);
+    if (type === 'break') fall(12, ['#8a6242', '#b48a5e', '#4e3524'], 9);
+    if (type === 'smash') { fall(16, ['#8b98b0', '#56637e', '#ffd45e', '#ff7a4a'], 7, 420); shake = Math.max(shake, 5); }
+    if (type === 'clang') { burst(8, x, y, 260, '#d6ffff', 4, 0.3); if (weak) announce('Too tough!', 'Hold BARK for a strong bark.'); }
+    if (type === 'reflect') burst(10, x, y, 260, '#7fe9ff', 4, 0.4);
+    if (type === 'kick') burst(7, x, y, 130, 'rgba(190, 210, 235, 0.7)', 4, 0.35);
+    if (type === 'charged') burst(14, x, y + 24, 260, '#ffd45e', 4, 0.4);
+    if (type === 'strong') shake = Math.max(shake, 7);
+    if (type === 'slam') { shake = 10; fall(14, ['#8b98b0', '#c9b48c', '#56637e'], 6); }
+    if (type === 'splash') burst(7, x, y, 200, kind === 'goo' ? '#7dff5a' : kind === 'junk' ? '#6b7892' : '#ffb08a', 4, 0.35);
+    if (type === 'leap') { for (let i = 0; i < 30; i++) particles.push({ x: x + spread(90), y, vx: spread(260), vy: -150 - Math.random() * 300, gravity: 900, life: 0.6 + Math.random() * 0.4, color: i % 2 ? '#7dff5a' : '#2f8a4c', size: 6 }); }
+    if (type === 'wake') { shake = 8; announce(run.boss.name, LEVELS[levelIndex].hint); }
+    if (type === 'bosshit') { fall(18, ['#ffd45e', '#ff7a4a', '#fff3d0'], 6, 460); shake = Math.max(shake, 9); }
+    if (type === 'boom' || type === 'bigboom') { const big = type === 'bigboom'; fall(big ? 60 : 14, ['#ffd45e', '#ff7a4a', '#8b98b0', '#39435a'], big ? 11 : 7, big ? 800 : 380); shake = big ? 18 : 7; if (big) announce('Beaten!', 'Take the newspaper to Kostas.'); }
     if (type === 'hurt') burst(10, x, y, 300, '#ff4757', 4, 1);
     if (type === 'news') burst(15, x, y, 200, '#ffd32a', 3, 0.8);
     if (type === 'bone') burst(18, x, y, 260, '#fff3d6', 4, 0.8, 60);
@@ -350,15 +395,20 @@ const pose = { lean: 0, squash: 0, grounded: true, stride: 0 };
 function updatePose() {
     const dog = run.dog;
     const ahead = dog.vx * (dog.facingRight ? 1 : -1) / 300; // 1 at full run
-    const lean = dog.grounded ? ahead * 0.03 : Math.max(-0.16, Math.min(0.2, dog.vy / 2400));
+    const lean = dog.state === 'wall' ? -0.75 : dog.state === 'dash' ? 0.08 : dog.grounded ? ahead * 0.03 : Math.max(-0.16, Math.min(0.2, dog.vy / 2400));
     pose.lean += (lean - pose.lean) * 0.2;
-    const squash = dog.landing > 0 ? 0.12 : dog.grounded ? 0 : Math.max(-0.07, -Math.abs(dog.vy) / 7000);
+    const squash = dog.state === 'dash' ? 0.1 : dog.landing > 0 ? 0.12 : dog.grounded ? 0 : Math.max(-0.07, -Math.abs(dog.vy) / 7000);
     pose.squash += (squash - pose.squash) * 0.3;
     pose.grounded = dog.grounded;
     pose.stride += Math.abs(dog.vx) * DT / 25; // steps follow the ground covered
 }
 
+// The dash and the wall slide borrow drawn poses.
+const SHEETS = { dash: 'run', wall: 'jump' };
+
 function dogFrame(dog) {
+    if (dog.state === 'dash') return 1;
+    if (dog.state === 'wall') return 2;
     if (dog.state === 'run') return Math.floor(pose.stride) % 5;
     if (dog.state === 'bark') return Math.min(3, Math.floor((0.4 - dog.barkTime) * 10));
     if (dog.state === 'idle') return Math.floor(animTime * 4) % 5;
@@ -375,6 +425,26 @@ const MOUTHS = {
 };
 
 function drawDog(dog) {
+    for (const t of trail) { // the dash leaves a streak of light
+        const [left, top, right, bottom] = POSES.run.frames[1], w = (right - left) * DOG_SCALE, h = (bottom - top) * DOG_SCALE;
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = t.life * 0.22;
+        ctx.translate(t.x + 30, t.y + 50);
+        if (!t.right) ctx.scale(-1, 1);
+        if (ready(imgs.dog)) ctx.drawImage(imgs.dog, left, top, right - left, bottom - top, -w / 2, -h, w, h);
+        ctx.restore();
+        light(ctx, t.x + 30, t.y + 26, 40, 20, CYAN, t.life * 0.2);
+    }
+    if (dog.charge > 0.15) { // a strong bark gathers
+        const part = Math.min(1, dog.charge / CHARGE), x = dog.x + 30, y = dog.y + 24, full = part === 1;
+        light(ctx, x, y, 40 + part * 40, 34 + part * 34, full ? AMBER : CYAN, part * (full ? 0.75 + Math.sin(run.time * 25) * 0.2 : 0.5));
+        ctx.strokeStyle = full ? '#ffd45e' : 'rgba(150, 245, 255, 0.8)';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(x, y, 46, -Math.PI / 2, -Math.PI / 2 + part * Math.PI * 2);
+        ctx.stroke();
+    }
     if (gameState === 'playing' && dog.invincible > 0 && Math.floor(run.time * 10) % 2 === 0) return;
     if (!ready(imgs.dog)) return;
     const floor = supportBelow(dog);
@@ -394,19 +464,29 @@ function drawDog(dog) {
     ctx.translate(0, 30);
     const breath = dog.state === 'idle' ? Math.sin(animTime * 3) * 0.012 : 0;
     ctx.scale(1 + pose.squash * 0.7, 1 - pose.squash + breath);
-    const { feet, frames } = POSES[dog.state], frame = dogFrame(dog);
+    const sheet = SHEETS[dog.state] ?? dog.state, { feet, frames } = POSES[sheet], frame = dogFrame(dog);
     const [left, top, right, bottom] = frames[frame];
     const w = (right - left) * DOG_SCALE, h = (bottom - top) * DOG_SCALE;
     const y = 2 - h - ((feet ?? bottom) - bottom) * DOG_SCALE;
     ctx.drawImage(imgs.dog, left, top, right - left, bottom - top, -w / 2, y, w, h);
     if (run.hasNewspaper && ready(imgs.news)) {
-        const [mx, my] = MOUTHS[dog.state][frame];
+        const [mx, my] = MOUTHS[sheet][frame];
         ctx.translate(-w / 2 + (mx - left) * DOG_SCALE, y + (my - top) * DOG_SCALE);
         ctx.rotate(0.35);
         ctx.drawImage(imgs.news, -12, -11, 27, 27);
     }
     ctx.restore();
-    if (dog.barkTime > 0) { // three rings of sound
+    if (dog.barkTime > 0 && dog.strong) { // a ring all round
+        const age = 1 - dog.barkTime / 0.4;
+        for (let i = 0; i < 3; i++) {
+            ctx.strokeStyle = `rgba(255, ${212 - i * 40}, 94, ${(1 - age) * (1 - i * 0.25)})`;
+            ctx.lineWidth = 10 - i * 3;
+            ctx.beginPath();
+            ctx.arc(0, -24, Math.max(1, 30 + age * 190 - i * 20), 0, Math.PI * 2);
+            ctx.stroke();
+        }
+        light(ctx, 0, -24, 200, 170, AMBER, (1 - age) * 0.6);
+    } else if (dog.barkTime > 0) { // three rings of sound
         const age = 1 - dog.barkTime / 0.4;
         ctx.lineCap = 'round';
         for (let i = 0; i < 3; i++) {
@@ -550,15 +630,19 @@ function drawKostas(e) {
 }
 
 const PAINTERS = { drone: drawDrone, news: drawNews, bone: drawBone, hydrant: drawHydrant, hobo: drawKostas };
+const CREATURES = { rat: drawRat, guard: drawGuard, turret: drawTurret, jumper: drawJumper };
 
 function draw() {
     scenery.drawBehind(ctx, camera, view, sceneTime, run.level);
     ctx.save();
-    ctx.translate(-camera.x, -camera.y);
+    const quake = calm.matches ? 0 : shake;
+    ctx.translate(-camera.x + Math.sin(sceneTime * 70) * quake, -camera.y + Math.cos(sceneTime * 83) * quake * 0.6);
     // Machines keep the time of the rules, so what you see is what hurts.
     scenery.drawLevel(ctx, run, camera, view, gameState === 'start' || gameState === 'map' ? sceneTime : run.time);
-    for (const e of run.entities) if (e.type === 'hobo' ? e.x - 200 < camera.x + view.width : onScreen(e)) PAINTERS[e.type](e);
+    for (const e of run.entities) if (e.type === 'hobo' ? e.x - 200 < camera.x + view.width : onScreen(e)) CREATURES[e.type] ? CREATURES[e.type](ctx, e, run.time) : PAINTERS[e.type]?.(e);
+    drawBoss(ctx, run, run.time);
     if (gameState !== 'start' && gameState !== 'map') drawDog(run.dog);
+    for (const s of run.shots) drawShot(ctx, s, run.time);
     scenery.drawSecrets(ctx, run, camera, view);
     for (const p of particles) {
         ctx.globalAlpha = Math.min(1, p.life * 4);
@@ -597,17 +681,22 @@ function watchPace(timestamp) {
     resize();
 }
 
+// Fit the world to the drawing surface.
+function frame() {
+    view = fitView(canvas.clientWidth || 800, canvas.clientHeight || 560, far);
+    ctx.setTransform(canvas.width / view.width, 0, 0, canvas.height / view.height, 0, 0);
+    ctx.imageSmoothingQuality = 'high';
+}
+
 // Match the drawing surface to its size on screen, at the device's sharpness
 // but never more than about four million pixels.
 function resize() {
     const width = canvas.clientWidth || 800, height = canvas.clientHeight || 560;
     const ratio = Math.min(sharpness, window.devicePixelRatio || 1, Math.sqrt(4e6 / (width * height)));
-    view = fitView(width, height);
     canvas.width = Math.round(width * ratio);
     canvas.height = Math.round(height * ratio);
-    ctx.setTransform(canvas.width / view.width, 0, 0, canvas.height / view.height, 0, 0);
-    ctx.imageSmoothingQuality = 'high';
-    Object.assign(camera, cameraTarget(run.dog, view, run.level));
+    frame();
+    Object.assign(camera, aim());
 }
 
 function loop(timestamp) {

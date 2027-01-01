@@ -1,6 +1,6 @@
 // Drawn pieces: everything that does not come from a picture file is made here
 // once, as small pixel art that matches the sheets, and then only copied.
-import { SHEET } from './sheet.mjs?v=3';
+import { SHEET } from './sheet.mjs?v=4';
 
 const makeCanvas = (width, height) => Object.assign(document.createElement('canvas'), { width: Math.ceil(width), height: Math.ceil(height) });
 

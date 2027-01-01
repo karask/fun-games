@@ -1,7 +1,8 @@
 // The world around Hermes, from the far city to the rain in front of it.
-import { TILE, AIR, SOLID, PUDDLE, WIRE, BELT_RIGHT, BELT_LEFT, GOO, SECRET, cellAt, isSolid } from './builder.mjs?v=3';
-import { laserPower, pressState, dripAt, ventOn, PRESS_HEAD } from './run.mjs?v=3';
-import { piece, light, signs, sprites, CYAN, PINK, AMBER, GREEN, RED } from './art.mjs?v=3';
+import { TILE, AIR, SOLID, PUDDLE, WIRE, BELT_RIGHT, BELT_LEFT, GOO, SECRET, cellAt, CRATE, GATE, isSolid as solid } from './builder.mjs?v=4';
+import { laserPower, pressState, dripAt, ventOn, PRESS_HEAD } from './run.mjs?v=4';
+import { piece, light, signs, sprites, CYAN, PINK, AMBER, GREEN, RED } from './art.mjs?v=4';
+import { drawCrate, drawGate } from './creatures.mjs?v=4';
 
 // The same number for the same place every time, so nothing jumps about.
 export const pick = (n, salt = 0) => {
@@ -16,6 +17,9 @@ const BLOCK_DEPTH = 0.45;  // how fast the buildings pass, next to the street
 const DETAIL = 1.5;        // pixels per unit in the prepared pictures
 const CHUNK = 8;           // columns in one prepared piece of a level
 const KEPT = 8;            // how many of those stay in memory
+
+// Crates and gates come and go, so they are not part of the walls.
+const isSolid = type => solid(type) && type !== CRATE && type !== GATE;
 
 const calm = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
 
@@ -146,6 +150,8 @@ export class Scenery {
             const type = level.grid[r * level.cols + c], x = c * TILE, y = r * TILE;
             if (type === PUDDLE) this.drawPuddle(ctx, x, y, time, c);
             else if (type === WIRE) this.drawWire(ctx, x, y, time, c);
+            else if (type === CRATE) drawCrate(ctx, x, y);
+            else if (type === GATE) for (let up = r ? 0 : 14; up >= 0; up--) drawGate(ctx, x, y - up * TILE, time, calm?.matches);
             else if (type === GOO) this.drawGoo(ctx, level, c, r, time);
             else if (type === BELT_RIGHT || type === BELT_LEFT) this.drawBelt(ctx, x, y, time, type === BELT_RIGHT ? 1 : -1);
         }
@@ -200,7 +206,7 @@ export class Scenery {
     drawBack(ctx, level, c, r) {
         if (level.theme === 'sewer' || level.theme === 'factory') return;
         const type = cellAt(level, c, r);
-        if (type !== AIR && type !== SECRET) return;
+        if (isSolid(type) || type === GOO) return;
         let covered = type === SECRET;
         for (let up = r - 1; up >= 0 && !covered; up--) covered = isSolid(cellAt(level, c, up)) || cellAt(level, c, up) === SECRET;
         const x = c * TILE, y = r * TILE;

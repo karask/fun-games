@@ -48,6 +48,25 @@ body {
 }
 #pause-button span { width: 5px; height: 16px; background: #fff; border-radius: 1px; }
 
+/* A boss's name and what is left of it */
+#boss {
+    position: absolute; top: calc(58px + env(safe-area-inset-top)); left: 50%; z-index: 5; transform: translateX(-50%);
+    width: min(440px, calc(100% - 28px)); padding: 7px 12px 9px; text-align: center; pointer-events: none;
+    background: rgba(8, 9, 18, 0.78); border: 1px solid rgba(255, 90, 104, 0.6); border-radius: 8px;
+}
+#boss:has(~ .overlay:not(.hidden)) { visibility: hidden; }
+#boss b { display: block; margin-bottom: 6px; font-size: 13px; letter-spacing: 2px; color: #ffb3ba; }
+#boss-hp { display: flex; gap: 4px; }
+#boss-hp i { flex: 1; height: 9px; background: linear-gradient(#ff8a94, #e8364a); border-radius: 2px; }
+#boss-hp i.lost { background: rgba(255, 255, 255, 0.16); }
+#boss:not(.hidden) ~ #banner { top: calc(124px + env(safe-area-inset-top)); }
+
+@media (min-width: 700px) {
+    #boss { top: calc(8px + env(safe-area-inset-top)); width: min(480px, 36vw); padding: 5px 10px 7px; }
+    #boss b { margin-bottom: 4px; }
+    #boss:not(.hidden) ~ #banner { top: calc(72px + env(safe-area-inset-top)); }
+}
+
 /* ── Menus ───────────────────────────────────────────────────── */
 
 .overlay {
@@ -102,16 +121,16 @@ body {
 /* ── Level map ───────────────────────────────────────────────── */
 
 #map-screen { justify-content: flex-start; background: rgba(5, 5, 12, 0.86); }
-.map-bar { width: 100%; max-width: 860px; display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 16px; font-weight: 700; }
+.map-bar { width: 100%; max-width: 1040px; display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 16px; font-weight: 700; }
 .map-bar h2 { font-size: 20px; }
 #map-bones { min-width: 84px; text-align: right; white-space: nowrap; }
-#map-levels { width: 100%; max-width: 860px; display: grid; gap: 16px; padding-bottom: 12px; }
+#map-levels { width: 100%; max-width: 1040px; display: grid; gap: 16px; padding-bottom: 12px; }
 .district { text-align: left; --tone: #00d2d3; }
 .district.d1 { --tone: #ff7ab8; }
 .district.d2 { --tone: #6ee06a; }
 .district.d3 { --tone: #ffae4a; }
 .district h3 { margin-bottom: 8px; font-size: 15px; color: var(--tone); }
-.cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
 .card {
     display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 4px 12px; min-height: 76px; padding: 10px 14px;
     text-align: left; color: #fff; font: 600 15px system-ui, sans-serif; cursor: pointer;
@@ -119,13 +138,16 @@ body {
 }
 .card b { grid-row: span 2; font: 900 26px 'Orbitron', monospace; color: var(--tone); }
 .card small { display: flex; align-items: center; gap: 10px; font-size: 13px; color: #c4c4d4; }
+.card.boss { border-style: dashed; }
+.card.boss small { flex-wrap: wrap; }
 .card.done { background: #1f2438; }
 .card:disabled { cursor: default; border-color: #3a3d50; color: #9a9cae; }
 .card:disabled b { color: #6c6f84; }
 .card:disabled small { color: #8a8ca0; }
 .card:not(:disabled):hover { filter: brightness(1.25); }
 .card:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
-@media (max-width: 640px) {
+@media (max-width: 860px) { .cards { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 560px) {
     .cards { grid-template-columns: 1fr; }
     .card { min-height: 64px; }
 }
@@ -168,14 +190,27 @@ body {
 .pad-btn small { font-size: 10px; margin-top: 4px; }
 .pad-btn.jump { background: rgba(190, 40, 80, 0.55); border-color: rgba(255, 140, 170, 0.6); }
 .pad-btn.bark { font-size: 15px; background: rgba(130, 100, 10, 0.55); border-color: rgba(255, 211, 42, 0.6); }
+.pad-btn.dash { font-size: 15px; background: rgba(20, 110, 130, 0.55); border-color: rgba(127, 233, 255, 0.65); }
+.pad-btn.bark small { font-size: 8px; }
+/* Jump lies under the thumb; dash and bark stand beside it. */
+.pad-group.actions { display: grid; grid-template-columns: auto auto; gap: 8px 12px; }
+.actions .dash { grid-area: 1 / 1; }
+.actions .bark { grid-area: 2 / 1; }
+.actions .jump { grid-area: 1 / 2 / 3 / 3; align-self: center; width: 84px; height: 84px; }
 .pad-btn.held { background: rgba(0, 210, 211, 0.8); transform: scale(0.94); }
 
 /* Upright, the buttons get their own panel below the picture. */
 @media (orientation: portrait) {
-    .touch { --pads: calc(170px + env(safe-area-inset-bottom)); }
+    .touch { --pads: calc(178px + env(safe-area-inset-bottom)); }
     .touch #gameCanvas { height: calc(100% - var(--pads)); }
     .touch #touch-pads { height: var(--pads); background: #0b0d18; border-top: 1px solid #1d3a4a; }
-    .touch .pad-btn { width: min(78px, 18.5vw); height: min(78px, 18.5vw); }
+    .touch .pad-btn { width: min(76px, 18.5vw); height: min(76px, 18.5vw); }
+    .touch .actions .jump { width: min(96px, 23vw); height: min(96px, 23vw); }
+}
+
+/* Sideways there is no room to stack them over the picture. */
+@media (orientation: landscape) and (max-height: 600px) {
+    .pad-group.actions { display: flex; }
 }
 
 @media (max-width: 480px) {

@@ -1,6 +1,6 @@
 # Neon Dog
 
-Hermes finds the newspaper and delivers it to Kostas. There are twelve levels in four districts (streets, rooftops, sewers, drone factory) with three hidden bones each, and an endless run. Hydrants save the place and refill the lives.
+Hermes finds the newspaper and delivers it to Kostas. There are twelve levels in four districts (streets, rooftops, sewers, drone factory) with three hidden bones each, a boss at the end of each district, and an endless run. Hydrants save the place and refill the lives.
 
 | Action | Keyboard | Touch |
 | --- | --- | --- |
@@ -10,8 +10,10 @@ Hermes finds the newspaper and delivers it to Kostas. There are twelve levels in
 | Pause | P or Escape | Pause button |
 | Full screen | F | |
 
-- `levels.mjs` holds the twelve levels, written with the words of `builder.mjs`, which turns them into a grid of blocks, platforms and machines.
-- `run.mjs` holds every rule, without drawing or input. It runs at a fixed 60 steps a second. Lifts, lasers, presses, drops and vents depend only on the time. It also makes the endless streets.
+- `levels.mjs` holds the twelve levels and four boss fights, written with the words of `builder.mjs`, which turns them into a grid of blocks, platforms and machines.
+- Moves: run, jump, kick off walls, dash (X or Q, one per jump, nothing hurts during it), bark (E or B) and a strong bark (hold, then let go) that breaks crates.
+- `enemies.mjs` holds the drones, rats, guards, guns and goo jumpers, and every shot. `bosses.mjs` holds the four bosses and their patterns. `common.mjs` is what they share with the dog. `creatures.mjs` draws them all.
+- `run.mjs` holds every other rule, without drawing or input. It runs at a fixed 60 steps a second. Lifts, lasers, presses, drops and vents depend only on the time. It also makes the endless streets.
 - `view.mjs` decides how much of the world each screen shows, and where the camera goes.
 - `progress.mjs` saves finished levels, bones and best times in the browser. The shared scoreboard keeps the best endless runs.
 - `game.js` handles input, menus, Hermes and what he meets. Touch buttons and the fixed-step clock come from `games/slimetales`.
@@ -26,4 +28,6 @@ Tests:
 node --test games/neondog/tests/*.test.mjs
 ```
 
-`tests/levels.test.mjs` searches every level, and a sample of endless streets, the way a patient player would. It fails if the newspaper, a bone, the hydrant or Kostas cannot be reached, or if Hermes can get stuck. Drones are left out of that search, because a bark clears them.
+`tests/levels.test.mjs` searches every level, and a sample of endless streets, the way a patient player would, with every move. It fails if the newspaper, a bone, the hydrant or Kostas cannot be reached, if a crate cannot be broken, or if Hermes can get stuck. Enemies are left out of that search. It takes about three minutes on four cores.
+
+`tests/bosses.test.mjs` fights every boss with a player that looks a second ahead, and checks that standing still loses.
