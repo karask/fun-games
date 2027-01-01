@@ -1,6 +1,8 @@
 // The version keeps a browser from pairing this file with older cached modules.
-import { arenaSize, closestTarget, createClock, movePlayer, segmentHitsCircle, stickVector } from './physics.mjs?v=2';
-import { drawArena } from './renderer.mjs?v=2';
+import { arenaSize, closestTarget, createClock, movePlayer, segmentHitsCircle, stickVector } from './physics.mjs?v=3';
+import { drawArena, drawHero } from './renderer.mjs?v=3';
+import { COLORS } from './art.mjs';
+import { SECTORS, sectorOf } from './scenery.mjs';
 import { isHighScore, saveHighScore, generateLeaderboardHTML } from '../../assets/highscore.js';
 
 const canvas = document.getElementById('gameCanvas');
@@ -37,6 +39,10 @@ let effectTime = 0;
 let damageFlash = 0;
 let announcement = '';
 let announcementTime = 0;
+let announcementDetail = '';
+let quality = 1, slowTime = 0; // lowers the resolution on devices that cannot keep up
+let shake = 0;
+let ripples = []; // shock waves that bend the floor grid
 let trailTimer = 0;
 let labels = [];
 const pauseOverlay = document.getElementById('pause-screen');
@@ -64,7 +70,7 @@ function aimAngle() {
     const target = closestTarget(player, enemies);
     return target ? Math.atan2(target.y - player.y, target.x - player.x) : Math.atan2(player.aimY, player.aimX);
 }
-function announce(text) { announcement = text; announcementTime = 2; }
+function announce(text, detail = '') { announcement = text; announcementDetail = detail; announcementTime = 2; }
 function setPaused(value) {
     if (!gameStarted || gameOver) return;
     paused = value;
@@ -84,6 +90,7 @@ function dash() {
     player.dashCooldown = 2;
     player.invulnerable = Math.max(player.invulnerable, .22);
     createParticles(player.x, player.y, '#69fff1', 12);
+    ripple(player.x, player.y, 9);
 }
 
 // Input Handling
@@ -105,6 +112,7 @@ let player = {
     size: 15,
     vx: 0, vy: 0, aimX: 1, aimY: 0,
     dashTime: 0, dashCooldown: 0, invulnerable: 0,
+    heading: -Math.PI / 2, muzzle: 0,
     speed: 250, // pixels per second
     color: '#00d2d3',
     health: 100,
@@ -135,7 +143,8 @@ function initGame() {
     clearKeys(); clock.reset();
     pauseOverlay.hidden = true;
     pauseButton.textContent = 'Pause';
-    announce('ARENA ONLINE');
+    announce('ARENA ONLINE', SECTORS[0].name);
+    shake = 0; ripples = []; player.heading = -Math.PI / 2; player.muzzle = 0;
     player.vx = 0; player.vy = 0; player.aimX = 1; player.aimY = 0;
     player.dashTime = 0; player.dashCooldown = 0; player.invulnerable = 0;
 
@@ -212,6 +221,9 @@ function gameLoop(timestamp) {
             if (!gameOver) update(step);
         });
         updateUI();
+        // Two seconds of slow frames in a row: draw fewer pixels. Long stalls do not count.
+        slowTime = dt > .024 && dt < .2 ? slowTime + dt : Math.max(0, slowTime - dt * 2);
+        if (slowTime > 2 && quality > .5) { quality *= .8; slowTime = 0; resizeCanvas(); }
     }
     draw();
     animationId = requestAnimationFrame(gameLoop);
@@ -222,16 +234,25 @@ function update(dt) {
     effectTime += dt;
     announcementTime = Math.max(0, announcementTime - dt);
     damageFlash = Math.max(0, damageFlash - dt);
+    shake = Math.max(0, shake - dt * 2.2);
+    player.muzzle = Math.max(0, player.muzzle - dt);
+    for (const r of ripples) r.age += dt;
+    ripples = ripples.filter(r => r.age < r.life);
     player.invulnerable = Math.max(0, player.invulnerable - dt);
     player.dashCooldown = Math.max(0, player.dashCooldown - dt);
     const { x: dx, y: dy } = moveInput();
     movePlayer(player, dx, dy, dt, WORLD_W, WORLD_H);
     player.dashTime = Math.max(0, player.dashTime - dt);
+    // The hull turns smoothly toward its course, the short way round.
+    if (Math.hypot(player.vx, player.vy) > 20) {
+        const turn = Math.atan2(player.vy, player.vx) - player.heading;
+        player.heading += Math.atan2(Math.sin(turn), Math.cos(turn)) * (1 - Math.exp(-14 * dt));
+    }
     trailTimer -= dt;
     if (trailTimer <= 0 && Math.hypot(player.vx, player.vy) > 30) {
         trailTimer = .025;
         particles.push({x:player.x, y:player.y, dx:0, dy:0, speed:0,
-            life:.25, maxLife:.25, color:'#65ede5', size:player.dashTime > 0 ? 10 : 3});
+            life:.25, maxLife:.25, color:'#3ea8ff', kind:'trail', size:player.dashTime > 0 ? 30 : 11});
     }
     for (const label of labels) { label.y -= 22 * dt; label.life -= dt; }
     labels = labels.filter(label => label.life > 0);
@@ -277,7 +298,6 @@ function update(dt) {
         let e = enemies[i];
 
         e.hitFlash = Math.max(0, e.hitFlash - dt);
-        e.rotation += e.rotSpeed * dt;
         if (e.spawnTime > 0) { e.spawnTime -= dt; continue; }
         // Move towards player
         let edx = player.x - e.x;
@@ -297,8 +317,9 @@ function update(dt) {
             damageFlash = .25;
             labels.push({x:player.x,y:player.y-28,text:'−'+e.damage,color:'#ff91a4',life:.8});
             updateUI();
-            createParticles(e.x, e.y, e.color, 20); // asteroid explosion
-            enemies.splice(i, 1); // asteroid destroyed on impact
+            explode(e.x, e.y, e.color, e.size);
+            shake = 1;
+            enemies.splice(i, 1); // destroyed on impact
             if (player.health <= 0) {
                 triggerGameOver();
                 return;
@@ -314,11 +335,12 @@ function update(dt) {
                 e.health -= b.damage;
                 e.hitFlash = .09;
                 bullets.splice(j, 1);
-                createParticles(e.x, e.y, e.color, 5);
+                createParticles(b.x, b.y, e.color, 5);
 
                 if (e.health <= 0) {
                     // Enemy dies
-                    createParticles(e.x, e.y, e.color, 20);
+                    explode(e.x, e.y, e.color, e.size);
+                    shake = Math.max(shake, .35);
                     score += e.scoreValue;
                     labels.push({x:e.x,y:e.y,text:'+'+e.scoreValue,color:'#a4eee3',life:.7});
                     checkLevelUp();
@@ -364,6 +386,7 @@ function update(dt) {
             }
             labels.push({x:p.x,y:p.y-20,text:p.type === 'health' ? '+30 HP' : p.type === 'rapidFire' ? 'RAPID FIRE' : 'TRIPLE SHOT',color:p.color,life:1});
             createParticles(p.x, p.y, p.color, 15);
+            addEffect({x:p.x, y:p.y, kind:'ring', color:p.color, size:46, life:.4});
             powerups.splice(i, 1);
             updateUI();
         }
@@ -384,6 +407,7 @@ function update(dt) {
 
 function shoot() {
     const isMulti = player.powerups.multiShotTimer > 0;
+    player.muzzle = .07;
     const bulletCount = isMulti ? 3 : 1;
     const spreadAngle = 0.2; // roughly 11 degrees
 
@@ -428,19 +452,20 @@ function spawnEnemy() {
         speed: isFast ? 220 : Math.min(190, 120 + (level * 7)),
         health: isFast ? 40 : Math.min(240, 60 + (level * 12)),
         maxHealth: isFast ? 40 : Math.min(240, 60 + (level * 12)),
-        isFast, spawnTime: .65, rotation: 0, hitFlash: 0,
+        kind: isFast ? 'wasp' : Math.random() < .5 ? 'mauler' : 'stalker',
+        isFast, spawnTime: .65, phase: Math.random(), hitFlash: 0,
         damage: 15,
         scoreValue: isFast ? 20 : 10,
-        color: isFast ? '#ffc875' : '#ff607f',
-        rotSpeed: (Math.random() - 0.5) * 5
     });
+    const added = enemies[enemies.length - 1];
+    added.color = COLORS[added.kind];
 }
 
 function spawnPowerup(x, y) {
     const types = [
-        { type: 'health', color: '#7bed9f' },
-        { type: 'rapidFire', color: '#ffea00' },
-        { type: 'multiShot', color: '#a29bfe' }
+        { type: 'health', color: COLORS.health },
+        { type: 'rapidFire', color: COLORS.rapidFire },
+        { type: 'multiShot', color: COLORS.multiShot }
     ];
     let pick = types[Math.floor(Math.random() * types.length)];
 
@@ -452,6 +477,26 @@ function spawnPowerup(x, y) {
         size: 10,
         life: 10 // disappears after 10 seconds
     });
+}
+
+// Looks only: nothing here changes how the game plays.
+function addEffect(effect) {
+    if (particles.length < 400) particles.push({ dx: 0, dy: 0, speed: 0, ...effect, maxLife: effect.life });
+}
+function ripple(x, y, power) {
+    if (ripples.length > 9) ripples.shift();
+    ripples.push({ x, y, power, age: 0, life: .9 });
+}
+function explode(x, y, color, size) {
+    addEffect({ x, y, kind: 'flash', color, size: size * 4.5, life: .22 });
+    addEffect({ x, y, kind: 'ring', color, size: size * 3.4, life: .42 });
+    for (let i = 0; i < 6; i++) {
+        const angle = Math.random() * Math.PI * 2;
+        addEffect({ x, y, kind: 'shard', color, size: size * (.2 + Math.random() * .25), life: .4 + Math.random() * .4,
+            dx: Math.cos(angle), dy: Math.sin(angle), speed: 50 + Math.random() * 130, spin: Math.random() * 16 - 8 });
+    }
+    createParticles(x, y, color, 22);
+    ripple(x, y, size * .9);
 }
 
 function createParticles(x, y, color, count) {
@@ -474,7 +519,8 @@ function createParticles(x, y, color, count) {
 function checkLevelUp() {
     while (score >= level * 200) {
         level++;
-        announce('LEVEL ' + level + ' · THREAT RISING');
+        const sector = sectorOf(level);
+        announce('LEVEL ' + level, sector !== sectorOf(level - 1) ? 'ENTERING ' + SECTORS[sector].name : 'THREAT RISING');
         updateUI();
     }
 }
@@ -521,10 +567,24 @@ function showPostGameLeaderboard() {
 // Drawing Logic
 // ---------------------------
 
+const heroCanvas = document.getElementById('hero-art');
+const heroContext = heroCanvas.getContext('2d');
 function draw() {
+    if (!gameStarted) {
+        const W = heroCanvas.clientWidth, H = heroCanvas.clientHeight, density = Math.min(2, window.devicePixelRatio || 1);
+        if (W && H) {
+            if (heroCanvas.width !== Math.round(W * density) || heroCanvas.height !== Math.round(H * density)) {
+                heroCanvas.width = Math.round(W * density); heroCanvas.height = Math.round(H * density);
+            }
+            heroContext.setTransform(density, 0, 0, density, 0, 0);
+            drawHero(heroContext, W, H, performance.now() / 1000, reducedMotion.matches);
+        }
+    }
     drawArena(ctx, { player, enemies, bullets, particles, powerups, labels,
         width: WORLD_W, height: WORLD_H, aimAngle: aimAngle(),
         stick: stick && { ...stick, radius: STICK_RADIUS / worldScale },
+        shake, ripples, level: gameStarted ? level : 1, announcementDetail,
+        hidePlayer: !gameStarted || gameOver,
         time: effectTime, damageFlash, announcement, announcementTime,
         reducedMotion: reducedMotion.matches });
 }
@@ -547,7 +607,7 @@ function resizeCanvas() {
     worldScale = cssWidth ? cssWidth / WORLD_W : 1;
     // Sharp on phones, but never more pixels than the glow effects can afford.
     const density = Math.min(2, window.devicePixelRatio || 1,
-        Math.sqrt(3.6e6 / Math.max(1, cssWidth * cssHeight)));
+        Math.sqrt(3.6e6 / Math.max(1, cssWidth * cssHeight))) * quality;
     canvas.width = Math.round(WORLD_W * worldScale * density);
     canvas.height = Math.round(WORLD_H * worldScale * density);
     ctx.setTransform(worldScale * density, 0, 0, worldScale * density, 0, 0);

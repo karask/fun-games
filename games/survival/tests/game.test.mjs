@@ -2,11 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
+import { COLORS } from '../art.mjs';
+import { SECTORS, sectorOf } from '../scenery.mjs';
 import * as physics from '../physics.mjs';
 const source = readFileSync(new URL('../game.js', import.meta.url),'utf8').replace(/^import .*;\n/gm,'');
 function game(qualifies = false, touch = false) {
     const elements = new Map(); const events = new Map();
-    const context = vm.createContext({...physics,drawArena(){},
+    const context = vm.createContext({...physics,COLORS,SECTORS,sectorOf,drawArena(){},drawHero(){},
         generateLeaderboardHTML:()=>'',isHighScore:()=>qualifies,saveHighScore(){},
         performance:{now:()=>0},requestAnimationFrame:()=>1,cancelAnimationFrame(){},
         window:{devicePixelRatio:1,matchMedia:query=>({matches:touch&&query.includes('coarse')}),addEventListener:(name,cb)=>events.set(name,cb)},
