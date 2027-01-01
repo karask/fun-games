@@ -1,8 +1,8 @@
 // The space behind the arena and the energy floor over it.
-import { glow } from './art.mjs';
+import { glow } from './art.mjs?v=4';
 const TAU = Math.PI * 2;
 
-// The arena drifts to a new region of space every three levels.
+// The arena drifts to a new region of space every five waves, after its boss.
 export const SECTORS = [
     { name: 'AZURE REACH', sky: ['#040a18', '#0b3a5c', '#15807f', '#4d3aa6'], grid: '#46d6e0', planet: ['#9fe9ff', '#1d6f9c', '#06203f'] },
     { name: 'VIOLET MAELSTROM', sky: ['#0b0618', '#43207e', '#a02c8e', '#1d4fa8'], grid: '#b586ff', planet: ['#ffd0f4', '#a43fa4', '#2b0c4a'] },
@@ -10,7 +10,7 @@ export const SECTORS = [
     { name: 'EMERALD DEEP', sky: ['#03100f', '#0b5548', '#4b9a3c', '#12508a'], grid: '#63f0a6', planet: ['#eaffc4', '#3c9f6c', '#082f33'] },
     { name: 'CRIMSON RIFT', sky: ['#11040d', '#6b1138', '#c23a5b', '#3c2296'], grid: '#ff6f9c', planet: ['#ffd9c9', '#c2385b', '#3a0830'] }
 ];
-export const sectorOf = level => Math.floor((level - 1) / 3) % SECTORS.length;
+export const sectorOf = level => Math.floor((level - 1) / 5) % SECTORS.length;
 
 function random(seed) { // small repeatable generator, so a resize redraws the same sky
     return () => { seed = seed * 16807 % 2147483647; return seed / 2147483647; };

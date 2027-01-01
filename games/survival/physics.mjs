@@ -34,8 +34,8 @@ export function stickVector(dx, dy) {
 export function closestTarget(player, enemies) {
     let closest = null, best = Infinity;
     for (const e of enemies) {
-        if (e.spawnTime > 0) continue;
-        const distance = Math.hypot(e.x - player.x, e.y - player.y);
+        if (e.spawnTime > 0 || e.entering) continue;
+        const distance = Math.hypot(e.x - player.x, e.y - player.y) - e.size; // to its edge, so big ones count
         if (distance < best) { best = distance; closest = e; }
     }
     return closest;
