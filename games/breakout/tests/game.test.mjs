@@ -6,12 +6,16 @@ import {readFileSync} from 'node:fs';
 import {createClock,sweepCircleRect,paddleBounce,pointerPosition} from '../physics.mjs';
 import {arenaFor,fitArena} from '../layout.mjs';
 import {createProgress} from '../progress.mjs';
+import {WORLDS,LEVELS_PER_WORLD,worldOf} from '../worlds.mjs';
+import {shatter} from '../shards.mjs';
+import {brickColor} from '../sprites.mjs';
+import {menuMoment} from '../menu-scene.mjs';
 import {actionFor,createDrag} from '../controls.mjs';
 const source=readFileSync(new URL('../game.js',import.meta.url),'utf8').replace(/^import .*;\n/gm,'');
 function game(audioEvents,{box={width:0,height:0},store=new Map()}={}){
  const elements=new Map();
- const el=id=>{if(!elements.has(id))elements.set(id,{textContent:'',style:{setProperty(){}},classList:{add(){},remove(){},toggle(){}},setAttribute(){},focus(){},querySelector(){return this},querySelectorAll(){return [this]},getClientRects(){return [{}]},addEventListener(){},replaceChildren(){},closest:()=>null,getBoundingClientRect:()=>box,getContext:()=>({setTransform(){}})});return elements.get(id)};
- const c=vm.createContext({createSound:()=>({...createSound({}),play:cue=>audioEvents?.push(cue)}),createClock,sweepCircleRect,paddleBounce,pointerPosition,arenaFor,fitArena,createProgress,actionFor,createDrag,
+ const el=id=>{if(!elements.has(id))elements.set(id,{textContent:'',style:{setProperty(){}},classList:{add(){},remove(){},toggle(){}},setAttribute(){},focus(){},querySelector(){return this},querySelectorAll(){return [this]},getClientRects(){return [{}]},addEventListener(){},replaceChildren(){},append(){},closest:()=>null,getBoundingClientRect:()=>box,getContext:()=>({setTransform(){}})});return elements.get(id)};
+ const c=vm.createContext({createSound:()=>({...createSound({}),play:cue=>audioEvents?.push(cue)}),createClock,sweepCircleRect,paddleBounce,pointerPosition,arenaFor,fitArena,createProgress,actionFor,createDrag,WORLDS,LEVELS_PER_WORLD,worldOf,shatter,brickColor,menuMoment,createScene:()=>({draw(){}}),
   getHighScores:()=>[],isHighScore:()=>false,saveHighScore(){},generateLeaderboardHTML:()=>'',localStorage:{getItem:k=>store.get(k)??null},
   performance:{now:()=>0},requestAnimationFrame:()=>1,cancelAnimationFrame(){},
   window:{localStorage:{getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v)},devicePixelRatio:1,matchMedia:()=>({matches:false}),addEventListener(type,fn){if(type==='resize')c.onResize=fn}},
@@ -167,4 +171,22 @@ test('the arena fits inside the space it is given',()=>{
  for(const [w,h] of [[396,640],[560,340],[1890,830],[768,850],[300,300]]){
   const a=arenaFor(w,h),f=fitArena(w,h,a.height);assert.ok(f.width<=w&&f.height<=h);assert.ok(f.width>=w*.98||f.height>=h*.98);
  }
+});
+
+test('five worlds cover the 20 levels, four each, with a full set of colors',()=>{
+ assert.equal(WORLDS.length*LEVELS_PER_WORLD,20);
+ assert.deepEqual([1,4,5,8,9,13,17,20].map(l=>WORLDS.indexOf(worldOf(l))),[0,0,1,1,2,3,4,4]);
+ for(const w of WORLDS){assert.equal(new Set(w.colors).size,7);for(const c of [...w.colors,w.accent,w.second,w.deep])assert.match(c,/^#[0-9a-f]{6}$/);}
+});
+test('broken glass stays within its limit and fades away',()=>{
+ const run=game();run('initLevel(8);for(const b of bricks)damageBrick(b);resolveExplosions()');
+ const count=run('shards.length');assert.ok(count>100&&count<=170,String(count));
+ run('bricks=buildBricks(0);balls[0].sticky=true;for(let i=0;i<300;i++)update(.5)');assert.equal(run('shards.length'),0);assert.equal(run('shake'),0);
+ assert.equal(shatter({x:0,y:0,w:70,h:22},'#ffffff',null,11,-5).length,0);
+});
+
+test('a slow device lowers the sharpness step by step, a fast one keeps it',()=>{
+ const run=game();run('for(let i=0;i<600;i++)watchSpeed(1/60)');assert.equal(run('sharpness'),2);
+ run('for(let i=0;i<120;i++)watchSpeed(1/25)');assert.equal(run('sharpness'),1.5);
+ run('for(let i=0;i<900;i++)watchSpeed(1/25)');assert.equal(run('sharpness'),1);
 });

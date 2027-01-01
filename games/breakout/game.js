@@ -4,6 +4,11 @@ import { createClock, sweepCircleRect, paddleBounce, pointerPosition } from './p
 import { arenaFor, fitArena } from './layout.mjs';
 import { createProgress } from './progress.mjs';
 import { actionFor, createDrag } from './controls.mjs';
+import { WORLDS, LEVELS_PER_WORLD, worldOf } from './worlds.mjs';
+import { createScene } from './scene.mjs';
+import { brickColor } from './sprites.mjs';
+import { shatter } from './shards.mjs';
+import { menuMoment } from './menu-scene.mjs';
 import { getHighScores, isHighScore, saveHighScore, generateLeaderboardHTML } from '../../assets/highscore.js';
 
 // ─────────────────────────────────────────────
@@ -29,7 +34,9 @@ const STRIKE_AFTER = 20 * 60, STRIKE_AFTER_LAST = 12 * 60;
 const STEER_RATE = .012;
 
 const canvas = document.getElementById('gameCanvas');
-const ctx = canvas.getContext('2d');
+const ctx = canvas.getContext('2d', { alpha: false });
+const scene = createScene();
+const menuScene = createScene();
 const sound = createSound();
 const clock = createClock();
 const progress = createProgress(window.localStorage, MAX_LEVELS, MAX_LIVES);
@@ -37,34 +44,19 @@ const drag = createDrag();
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
 // ─────────────────────────────────────────────
-//  COLOUR PALETTE
+//  SCORES & BOOSTS
 // ─────────────────────────────────────────────
-const PALETTE = {
-    bg: '#050508',
-    paddle: { fill: '#51c9b7', glow: 'rgba(102,239,219,0.65)' },
-    ball: { fill: '#ffffff', glow: 'rgba(0,210,211,0.9)' },
-    brickColors: [
-        { fill: '#00d2d3', glow: 'rgba(0,210,211,0.8)', score: 10 },   // cyan
-        { fill: '#6c5ce7', glow: 'rgba(108,92,231,0.8)', score: 20 },  // purple
-        { fill: '#fd79a8', glow: 'rgba(253,121,168,0.8)', score: 30 }, // pink
-        { fill: '#ffd32a', glow: 'rgba(255,211,42,0.8)', score: 50 },  // gold
-        { fill: '#ff4757', glow: 'rgba(255,71,87,0.8)', score: 40 },   // red
-        { fill: '#2ed573', glow: 'rgba(46,213,115,0.8)', score: 25 },  // green
-        { fill: '#ff6b81', glow: 'rgba(255,107,129,0.8)', score: 35 }, // rose
-    ],
-    strongBrick: { fill: '#a29bfe', glow: 'rgba(162,155,254,0.8)', score: 80 },
-    unbreakable: { fill: '#2d3436', glow: 'rgba(100,100,120,0.3)', score: 0 },
-    explosive: { fill: '#fdcb6e', glow: 'rgba(253,203,110,0.9)', score: 60 },
-    powerup: {
-        WIDE: { color: '#6c5ce7', glow: 'rgba(108,92,231,0.9)', label: 'WIDE PADDLE' },
-        SLOW: { color: '#2ed573', glow: 'rgba(46,213,115,0.9)', label: 'SLOW BALL' },
-        MULTI: { color: '#fd79a8', glow: 'rgba(253,121,168,0.9)', label: 'MULTI BALL' },
-        LASER: { color: '#ff4757', glow: 'rgba(255,71,87,0.9)', label: 'LASER' },
-        LIFE: { color: '#ffd32a', glow: 'rgba(255,211,42,0.9)', label: '+ LIFE' },
-        SMALL: { color: '#ff6b81', glow: 'rgba(255,107,129,0.9)', label: 'SMALL BALL' },
-        THROUGH: { color: '#00d2d3', glow: 'rgba(0,210,211,0.9)', label: 'THROUGH BALL' },
-        MAGNET: { color: '#a29bfe', glow: 'rgba(162,155,254,0.9)', label: 'MAGNET' },
-    }
+// Points for the brick colors 1 to 7; how they look depends on the world.
+const COLOR_SCORES = [10, 20, 30, 50, 40, 25, 35];
+const BOOSTS = {
+    WIDE: { color: '#5b7cff', label: 'WIDE PADDLE' },
+    SLOW: { color: '#2ed573', label: 'SLOW BALL' },
+    MULTI: { color: '#ff5fc0', label: 'MULTI BALL' },
+    LASER: { color: '#ff4757', label: 'LASER' },
+    LIFE: { color: '#ff6b8a', label: '+ LIFE' },
+    SMALL: { color: '#ffb02e', label: 'SMALL BALL' },
+    THROUGH: { color: '#ff8a2a', label: 'THROUGH BALL' },
+    MAGNET: { color: '#a98bff', label: 'MAGNET' },
 };
 
 // ─────────────────────────────────────────────
@@ -344,6 +336,10 @@ let launchDirection = 1;
 let stallTime = 0;
 let startingBricks = 0;
 let strikes = [];
+let shards = [];
+let shake = 0;
+let world = worldOf(1);
+let sceneTime = 0;
 
 // ─────────────────────────────────────────────
 //  PARTICLE SYSTEM
@@ -409,8 +405,8 @@ function buildBricks(levelIdx) {
             } else if (ch === 'x') {
                 type = 'explosive'; hits = 1; colIdx = -2; score = 60;
             } else if (ch >= '1' && ch <= '9') {
-                colIdx = (parseInt(ch) - 1) % PALETTE.brickColors.length;
-                score = PALETTE.brickColors[colIdx].score;
+                colIdx = (parseInt(ch) - 1) % COLOR_SCORES.length;
+                score = COLOR_SCORES[colIdx];
             }
 
             result.push({ x, y, w: BRICK_W, h: BRICK_H, type, hits, maxHits: hits, colIdx, score, row: ri });
@@ -439,7 +435,7 @@ function makeBall(x, y, angle, speed, sticky = false) {
 // ─────────────────────────────────────────────
 //  POWERUP FACTORY
 // ─────────────────────────────────────────────
-const POWERUP_TYPES = Object.keys(PALETTE.powerup);
+const POWERUP_TYPES = Object.keys(BOOSTS);
 
 function spawnPowerup(x, y) {
     const type = POWERUP_TYPES[Math.floor(Math.random() * POWERUP_TYPES.length)];
@@ -460,7 +456,9 @@ function initLevel(levelIdx) {
     clock.reset(); keys = {}; mouseX = W / 2; usingKeyboard = false;
     state.rally = 0; toastTime = 0; effectTime = 0;
     impactRings = []; pendingExplosions = []; launchDirection = 1;
-    stallTime = 0; strikes = []; drag.reset();
+    stallTime = 0; strikes = []; shards = []; shake = 0; drag.reset();
+    world = worldOf(levelIdx + 1);
+    document.getElementById('game-container').style.setProperty('--accent', world.accent);
     document.getElementById('powerup-toast').classList.remove('show');
     const lvl = LEVEL_DATA[levelIdx];
 
@@ -518,14 +516,23 @@ function renderProgress() {
     document.getElementById('start-label').textContent = run ? 'New game' : 'Start breaking';
     document.getElementById('start-btn').classList.toggle('btn-primary', !run);
     const grid = document.getElementById('level-grid');
-    grid.replaceChildren(...LEVEL_DATA.map((_, i) => {
-        const button = document.createElement('button');
-        const open = i < progress.unlocked;
-        button.textContent = i + 1;
-        button.disabled = !open;
-        button.setAttribute('aria-label', 'Level ' + (i + 1) + (open ? '' : ', locked'));
-        button.addEventListener('click', () => startGame(i + 1));
-        return button;
+    document.getElementById('game-container').style.setProperty('--accent', menuWorld().accent);
+    grid.replaceChildren(...WORLDS.map((place, w) => {
+        const row = document.createElement('div');
+        row.className = 'world-row';
+        row.style.setProperty('--world', place.accent);
+        const name = document.createElement('span');
+        name.textContent = place.name;
+        row.append(name, ...Array.from({ length: LEVELS_PER_WORLD }, (_, k) => {
+            const level = w * LEVELS_PER_WORLD + k + 1, open = level <= progress.unlocked;
+            const button = document.createElement('button');
+            button.textContent = level;
+            button.disabled = !open;
+            button.setAttribute('aria-label', 'Level ' + level + (open ? '' : ', locked'));
+            button.addEventListener('click', () => startGame(level));
+            return button;
+        }));
+        return row;
     }));
 }
 
@@ -645,7 +652,8 @@ function showLevelClear() {
     document.getElementById('next-btn').textContent = state.level < MAX_LEVELS ? 'NEXT LEVEL →' : 'FINISH →';
     document.getElementById('clear-score-val').textContent = state.score;
     document.getElementById('level-clear-info').textContent =
-        state.level >= MAX_LEVELS ? 'FINAL LEVEL CLEARED!' : `PREPARE FOR LEVEL ${state.level + 1}`;
+        state.level >= MAX_LEVELS ? 'FINAL LEVEL CLEARED!' :
+        worldOf(state.level + 1) !== world ? `NEXT WORLD: ${worldOf(state.level + 1).name.toUpperCase()}` : `PREPARE FOR LEVEL ${state.level + 1}`;
     showOverlay('level-clear-screen');
 }
 
@@ -692,7 +700,7 @@ function updateHUD() {
 function applyPowerup(type) {
     sound.play('pickup');
     const toast = document.getElementById('powerup-toast');
-    const cfg = PALETTE.powerup[type];
+    const cfg = BOOSTS[type];
 
     switch (type) {
         case 'WIDE':
@@ -737,7 +745,7 @@ function applyPowerup(type) {
     toast.textContent = cfg.label;
     toast.style.color = cfg.color;
     toast.style.borderColor = cfg.color;
-    toast.style.boxShadow = `0 0 12px ${cfg.glow}`;
+    toast.style.boxShadow = `0 0 18px ${cfg.color}88`;
     toast.classList.add('show');
     toastTime = 108;
 }
@@ -766,16 +774,18 @@ function launchBalls() {
     }
     fireLaser();
 }
-function damageBrick(brick) {
-    if (brick.type === 'unbreakable') { sound.play('steel'); return; }
+function damageBrick(brick, ball = null) {
+    if (brick.type === 'unbreakable') { sound.play('steel'); brick.flash = 2; return; }
     if (brick.hits <= 0) return;
     brick.hits--; brick.flash = 6; stallTime = 0;
     sound.play(brick.hits > 0 ? 'armor' : 'brick');
-    spawnParticles(brick.x + brick.w/2, brick.y + brick.h/2, getBrickColor(brick), 8, 2);
+    const color = brickColor(brick, world);
+    spawnParticles(brick.x + brick.w/2, brick.y + brick.h/2, color, 8, 3);
+    if (!reducedMotion.matches) shards.push(...shatter(brick, color, ball, brick.hits > 0 ? 4 : 11, 170 - shards.length));
     if (brick.hits > 0) return;
     state.rally++; state.bestRally = Math.max(state.bestRally, state.rally);
     addScore(brick.score);
-    impactRings.push({x:brick.x+brick.w/2,y:brick.y+brick.h/2,life:1,color:getBrickColor(brick)});
+    impactRings.push({x:brick.x+brick.w/2,y:brick.y+brick.h/2,life:1,color,ui:arena.ui});
     if (brick.type === 'explosive') pendingExplosions.push(brick);
     if (Math.random() < LEVEL_DATA[state.level-1].powerupFreq) spawnPowerup(brick.x+brick.w/2,brick.y+brick.h/2);
 }
@@ -783,7 +793,9 @@ function resolveExplosions() {
     while (pendingExplosions.length) {
         const source = pendingExplosions.pop();
         sound.play('explosion');
-        spawnRingParticles(source.x+source.w/2,source.y+source.h/2,PALETTE.explosive.glow,20);
+        shake = Math.min(9, shake + 5);
+        impactRings.push({x:source.x+source.w/2,y:source.y+source.h/2,life:1,blast:true,ui:arena.ui});
+        spawnRingParticles(source.x+source.w/2,source.y+source.h/2,'#ff9a35',20);
         for (const brick of bricks) {
             // Brick height varies with the arena, so measure rows at the original 27-unit pitch.
             const rows = (brick.y-source.y)/(BRICK_H+BRICK_GAP)*27;
@@ -824,7 +836,8 @@ function strikeBrick() {
     points.push([x, y]);
     strikes.push({ points, life: 1 });
     sound.play('explosion');
-    spawnRingParticles(x, y, '#d9fbff', 16);
+    spawnRingParticles(x, y, '#9fe4ff', 16);
+    shake = 4;
     damageBrick(brick);
     stallTime = 0;
 }
@@ -857,16 +870,16 @@ function advanceBall(ball, dt) {
         if(!hit){ball.x+=dx;ball.y+=dy;break;}
         ball.x+=dx*hit.t;ball.y+=dy*hit.t;
         remaining*=1-hit.t;
-        if(hit.kind==='wall') sound.play('wall');
+        if(hit.kind==='wall') { sound.play('wall'); impactRings.push({x:ball.x-hit.nx*ball.r,y:ball.y-hit.ny*ball.r,life:1,wall:true,ui:arena.ui}); }
         if(hit.kind==='paddle') {
             sound.play('paddle');
             Object.assign(ball,paddleBounce((ball.x-paddle.x)/(paddle.w/2),currentBallSpeed()));
             ball.y=paddle.y-PADDLE_H/2-ball.r-.01;
             state.rally=0; paddle.flash=8;
-            spawnParticles(ball.x,paddle.y-PADDLE_H/2,'#9affed',8,2);
+            spawnParticles(ball.x,paddle.y-PADDLE_H/2,world.accent,8,2.5);
             if(activePowerups.MAGNET>0){ball.sticky=true;ball.trail=[];break;}
         } else {
-            if(hit.brick) { ball.contacts.add(hit.brick);damageBrick(hit.brick); }
+            if(hit.brick) { ball.contacts.add(hit.brick);damageBrick(hit.brick,ball); }
             if(!ball.through || !hit.brick || hit.brick.type==='unbreakable') {
                 const dot=ball.vx*hit.nx+ball.vy*hit.ny;
                 ball.vx-=2*dot*hit.nx;ball.vy-=2*dot*hit.ny;
@@ -879,13 +892,6 @@ function advanceBall(ball, dt) {
             }
         }
     }
-}
-
-function getBrickColor(brick) {
-    if (brick.type === 'explosive') return PALETTE.explosive.glow;
-    if (brick.type === 'strong') return PALETTE.strongBrick.glow;
-    if (brick.type === 'unbreakable') return PALETTE.unbreakable.glow;
-    return PALETTE.brickColors[brick.colIdx].glow;
 }
 
 // ─────────────────────────────────────────────
@@ -954,7 +960,7 @@ function update(dt) {
     for(const ball of balls) {
         if(ball.sticky)continue;
         if(fewLeft)steerToLastBricks(ball,dt);
-        ball.trail.unshift({x:ball.x,y:ball.y});if(ball.trail.length>16)ball.trail.pop();
+        ball.trail.unshift({x:ball.x,y:ball.y});if(ball.trail.length>24)ball.trail.pop();
         advanceBall(ball,dt);
     }
     resolveExplosions();
@@ -1007,7 +1013,7 @@ function update(dt) {
     powerups = powerups.filter(p => {
         const caught = Math.abs(p.x - paddle.x) < paddle.w / 2 + p.r &&
             Math.abs(p.y - (paddle.y - PADDLE_H / 2)) < PADDLE_H / 2 + p.r;
-        if (caught) { applyPowerup(p.type); spawnRingParticles(p.x, p.y, PALETTE.powerup[p.type].glow, 16); }
+        if (caught) { applyPowerup(p.type); spawnRingParticles(p.x, p.y, BOOSTS[p.type].color, 16); }
         return !caught;
     });
 
@@ -1018,6 +1024,12 @@ function update(dt) {
         p.life -= p.decay * dt;
     });
     particles = particles.filter(p => p.life > 0);
+    for (const shard of shards) {
+        shard.x += shard.vx * dt; shard.y += shard.vy * dt;
+        shard.vy += .13 * arena.speed * dt; shard.turn += shard.spin * dt; shard.life -= .016 * dt;
+    }
+    shards = shards.filter(shard => shard.life > 0 && shard.y < H + 30);
+    shake = Math.max(0, shake - .45 * dt);
 
     updateLiveStatus();
 
@@ -1031,275 +1043,46 @@ function update(dt) {
 // ─────────────────────────────────────────────
 //  DRAW
 // ─────────────────────────────────────────────
-function draw() {
-    ctx.clearRect(0, 0, W, H);
-
-    // Background grid
-    drawGrid();
-
-    // Particles
-    particles.forEach(p => {
-        ctx.save();
-        ctx.globalAlpha = p.life;
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, p.r * p.life, 0, Math.PI * 2);
-        ctx.fillStyle = p.color;
-        ctx.shadowColor = p.color;
-        ctx.shadowBlur = reducedMotion.matches ? 0 : 8;
-        ctx.fill();
-        ctx.restore();
-    });
-
-    if (!reducedMotion.matches) for (const ring of impactRings) {
-        ctx.save();ctx.globalAlpha=ring.life*.5;ctx.strokeStyle=ring.color;ctx.lineWidth=1.5;
-        ctx.beginPath();ctx.arc(ring.x,ring.y,8+(1-ring.life)*34,0,Math.PI*2);ctx.stroke();ctx.restore();
-    }
-    // Bricks
-    bricks.forEach(brick => drawBrick(brick));
-
-    for (const strike of strikes) {
-        ctx.save();ctx.globalAlpha=strike.life;ctx.strokeStyle='#d9fbff';ctx.lineWidth=3*arena.ui;
-        ctx.shadowColor='#7be9ff';ctx.shadowBlur=reducedMotion.matches?0:18;
-        ctx.beginPath();strike.points.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.stroke();ctx.restore();
-    }
-
-    // Powerups
-    powerups.forEach(p => drawPowerup(p));
-
-    // Lasers
-    lasers.forEach(l => {
-        ctx.save();
-        ctx.strokeStyle = '#ff4757';
-        ctx.shadowColor = '#ff4757';
-        ctx.shadowBlur = reducedMotion.matches ? 0 : 15;
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.moveTo(l.x, l.y);
-        ctx.lineTo(l.x, l.y + 20);
-        ctx.stroke();
-        ctx.restore();
-    });
-
-    // Balls
-    balls.forEach(ball => {
-        // Trail
-        (reducedMotion.matches ? [] : ball.trail).forEach((t, i) => {
-            const alpha = (1 - i / ball.trail.length) * 0.4;
-            const r = ball.r * (1 - i / ball.trail.length) * 0.8;
-            ctx.save();
-            ctx.globalAlpha = alpha;
-            ctx.beginPath();
-            ctx.arc(t.x, t.y, r, 0, Math.PI * 2);
-            ctx.fillStyle = ball.through ? '#00d2d3' : '#ffffff';
-            ctx.shadowColor = ball.through ? '#00d2d3' : PALETTE.ball.glow;
-            ctx.shadowBlur = reducedMotion.matches ? 0 : 10;
-            ctx.fill();
-            ctx.restore();
-        });
-
-        // Ball
-        ctx.save();
-        ctx.beginPath();
-        ctx.arc(ball.x, ball.y, ball.r, 0, Math.PI * 2);
-        const ballGrad = ctx.createRadialGradient(ball.x - ball.r * 0.3, ball.y - ball.r * 0.3, 1, ball.x, ball.y, ball.r);
-        ballGrad.addColorStop(0, '#fff');
-        ballGrad.addColorStop(1, ball.through ? '#00d2d3' : '#aaddff');
-        ctx.fillStyle = ballGrad;
-        ctx.shadowColor = ball.through ? '#00d2d3' : PALETTE.ball.glow;
-        ctx.shadowBlur = reducedMotion.matches ? 0 : 20;
-        ctx.fill();
-        ctx.restore();
-    });
-
-    // Predictable serve preview, using the same angle as launchBalls.
-    if (balls.some(ball=>ball.sticky)) {
-        const ball=balls.find(ball=>ball.sticky);
-        const angle=-Math.PI/2+launchDirection*.22;
-        ctx.save();ctx.strokeStyle='#a4f8e480';ctx.lineWidth=1.5;ctx.setLineDash([4,6]);
-        ctx.beginPath();ctx.moveTo(ball.x,ball.y-ball.r-5);ctx.lineTo(ball.x+Math.cos(angle)*86*arena.ui,ball.y+Math.sin(angle)*86*arena.ui);ctx.stroke();ctx.restore();
-    }
-    // Paddle
-    drawPaddle();
+function draw(now) {
+    scene.draw(ctx, {
+        world, H, brickW: BRICK_W, brickH: BRICK_H, ui: arena.ui, time: sceneTime, still: reducedMotion.matches,
+        bricks, balls, paddle, powerups, lasers, particles, shards, impactRings, strikes, shake,
+        boosts: activePowerups, boostColors: BOOSTS, danger: state.lives === 1 ? 1 : 0,
+        aim: -Math.PI / 2 + launchDirection * .22,
+    }, now);
 }
 
-function drawGrid() {
-    ctx.save();
-    const glow=ctx.createRadialGradient(W/2,160,20,W/2,H/2,520);
-    glow.addColorStop(0,'#162e42');glow.addColorStop(1,'#08121d');
-    ctx.fillStyle=glow;ctx.fillRect(0,0,W,H);
-    ctx.strokeStyle='#73b1c110';ctx.lineWidth=1;
-    ctx.beginPath();
-    for(let x=0;x<W;x+=40){ctx.moveTo(x,0);ctx.lineTo(x,H)}
-    for(let y=0;y<H;y+=40){ctx.moveTo(0,y);ctx.lineTo(W,y)}
-    ctx.stroke();
-    ctx.fillStyle='#779cad';ctx.font='600 '+Math.round(10*arena.ui)+'px system-ui, sans-serif';ctx.textAlign='left';
-    ctx.fillText('SECTOR '+String(state.level).padStart(2,'0')+' / 20',BRICK_START_X,30);
-    ctx.textAlign='right';ctx.fillStyle='#799ba7';ctx.fillText('FIND THE ANGLE',W-BRICK_START_X,30);
-    ctx.strokeStyle='#4bc6b855';
-    ctx.beginPath();ctx.moveTo(8,8);ctx.lineTo(8,H-8);ctx.moveTo(W-8,8);ctx.lineTo(W-8,H-8);ctx.stroke();
-    ctx.strokeStyle='#dd709d55';ctx.setLineDash([3,8]);ctx.beginPath();ctx.moveTo(24,H-6);ctx.lineTo(W-24,H-6);ctx.stroke();
-    ctx.restore();
-}
-
-function drawBrick(b) {
-    ctx.save();
-    let fill, glow, text = null;
-
-    if (b.type === 'unbreakable') {
-        fill = PALETTE.unbreakable.fill;
-        glow = PALETTE.unbreakable.glow;
-        text = '−';
-    } else if (b.type === 'strong') {
-        // darken if damaged
-        const t = b.hits / b.maxHits;
-        fill = t >= 1 ? PALETTE.strongBrick.fill : '#7a6bc9';
-        glow = PALETTE.strongBrick.glow;
-        text = b.hits > 1 ? 'Ⅱ' : 'Ⅰ';
-    } else if (b.type === 'explosive') {
-        fill = PALETTE.explosive.fill;
-        glow = PALETTE.explosive.glow;
-        text = '✸';
-    } else {
-        fill = PALETTE.brickColors[b.colIdx].fill;
-        glow = PALETTE.brickColors[b.colIdx].glow;
-    }
-
-    const rx = 4;
-    ctx.beginPath();
-    ctx.roundRect(b.x, b.y, b.w, b.h, rx);
-
-    // Gradient fill
-    const grad = ctx.createLinearGradient(b.x, b.y, b.x, b.y + b.h);
-    grad.addColorStop(0, '#263b4d');
-    grad.addColorStop(1, '#13212f');
-    ctx.fillStyle = b.flash > 0 && !reducedMotion.matches ? '#e9ffff' : grad;
-    ctx.shadowColor = glow;
-    ctx.shadowBlur = reducedMotion.matches ? 0 : 5;
-    ctx.fill();
-
-    // Border highlight
-    ctx.strokeStyle = fill;
-    ctx.lineWidth = 1;
-    ctx.stroke();
-
-    // Inner shine
-    ctx.beginPath();
-    ctx.roundRect(b.x + 2, b.y + 2, b.w - 4, (b.h - 4) * 0.4, rx - 1);
-    ctx.fillStyle = fill;
-    ctx.globalAlpha = b.type === 'unbreakable' ? .25 : .65;
-    ctx.shadowBlur = 0;
-    ctx.fill();
-
-    ctx.globalAlpha = 1;
-    if (b.type === 'strong' && b.hits < b.maxHits) {
-        ctx.strokeStyle='#c7c1ff';ctx.beginPath();ctx.moveTo(b.x+24,b.y+b.h*.14);ctx.lineTo(b.x+30,b.y+b.h*.45);ctx.lineTo(b.x+26,b.y+b.h*.86);ctx.stroke();
-    }
-    // Text label
-    if (text) {
-        ctx.fillStyle = '#fff';
-        ctx.shadowColor = '#fff';
-        ctx.shadowBlur = reducedMotion.matches ? 0 : 8;
-        ctx.font = '700 '+Math.round(12*BRICK_H/22)+'px system-ui, sans-serif';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(text, b.x + b.w / 2, b.y + b.h / 2);
-    }
-
-    ctx.restore();
-}
-
-function drawPaddle() {
-    ctx.save();
-    const px = paddle.x - paddle.w / 2, py = paddle.y - PADDLE_H / 2;
-    const rx = 6;
-
-    // Outer glow
-    ctx.shadowColor = PALETTE.paddle.glow;
-    ctx.shadowBlur = reducedMotion.matches ? 0 : 24;
-
-    const grad = ctx.createLinearGradient(px, py, px, py + PADDLE_H);
-    grad.addColorStop(0, paddle.flash > 0 ? '#ffffff' : '#cefff1');
-    grad.addColorStop(0.4, PALETTE.paddle.fill);
-    grad.addColorStop(1, '#267b82');
-
-    ctx.beginPath();
-    ctx.roundRect(px, py, paddle.w, PADDLE_H, rx);
-    ctx.fillStyle = grad;
-    ctx.fill();
-
-    // Shine
-    ctx.beginPath();
-    ctx.roundRect(px + 4, py + 2, paddle.w - 8, PADDLE_H * 0.35, rx - 2);
-    ctx.fillStyle = 'rgba(255,255,255,0.35)';
-    ctx.shadowBlur = 0;
-    ctx.fill();
-
-    // Contrasting end caps make the angled-hit zones easy to judge.
-    ctx.fillStyle='#d5fff0';ctx.fillRect(px+3,py+2,5,PADDLE_H-4);ctx.fillRect(px+paddle.w-8,py+2,5,PADDLE_H-4);
-    ctx.fillStyle='#173b44';ctx.fillRect(paddle.x-12,py+PADDLE_H/3,24,PADDLE_H/3);
-    // Laser indicator
-    if (activePowerups.LASER > 0) {
-        ctx.strokeStyle = '#ff4757';
-        ctx.shadowColor = '#ff4757';
-        ctx.shadowBlur = reducedMotion.matches ? 0 : 10;
-        ctx.lineWidth = 2;
-        ctx.setLineDash([4, 4]);
-        ctx.beginPath();
-        ctx.moveTo(paddle.x - paddle.w / 4, py);
-        ctx.lineTo(paddle.x - paddle.w / 4, 0);
-        ctx.moveTo(paddle.x + paddle.w / 4, py);
-        ctx.lineTo(paddle.x + paddle.w / 4, 0);
-        ctx.stroke();
-        ctx.setLineDash([]);
-    }
-
-    ctx.restore();
-}
-
-function drawPowerup(p) {
-    const cfg = PALETTE.powerup[p.type];
-    ctx.save();
-    ctx.translate(p.x, p.y);
-    ctx.rotate(reducedMotion.matches ? 0 : p.angle);
-
-    ctx.shadowColor = cfg.glow;
-    ctx.shadowBlur = reducedMotion.matches ? 0 : 20;
-
-    // Hexagon
-    ctx.beginPath();
-    for (let i = 0; i < 6; i++) {
-        const a = (i / 6) * Math.PI * 2 - Math.PI / 6;
-        const px = Math.cos(a) * p.r;
-        const py = Math.sin(a) * p.r;
-        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
-    }
-    ctx.closePath();
-    ctx.fillStyle = '#122534';
-    ctx.fill();
-    ctx.strokeStyle = cfg.color;
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
-
-    // Letter
-    ctx.rotate(reducedMotion.matches ? 0 : -p.angle);
-    ctx.fillStyle = '#fff';
-    ctx.shadowBlur = 0;
-    ctx.font = '750 '+Math.round(11*arena.ui)+'px system-ui, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    const symbols={WIDE:'↔',SLOW:'S',MULTI:'×2',LASER:'Ⅱ',LIFE:'+',SMALL:'•',THROUGH:'↑',MAGNET:'M'};
-    ctx.fillText(symbols[p.type], 0, 0);
-
-    ctx.restore();
+// The menu shows a moment of play in the world of the saved run.
+const menuCanvas = document.getElementById('menu-scene');
+const menuWorld = () => worldOf(progress.run?.level || progress.unlocked);
+function drawMenu(now) {
+    const box = menuCanvas.getBoundingClientRect();
+    if (!(box.width > 0 && box.height > 0)) return;
+    const density = Math.min(2, window.devicePixelRatio || 1);
+    const width = Math.round(box.width * density), height = Math.round(box.height * density);
+    if (menuCanvas.width !== width || menuCanvas.height !== height) { menuCanvas.width = width; menuCanvas.height = height; }
+    const shown = menuWorld();
+    menuScene.draw(menuCanvas.getContext('2d', { alpha: false }), menuMoment(shown, W * box.height / box.width, sceneTime, reducedMotion.matches, BOOSTS), now);
 }
 
 // ─────────────────────────────────────────────
 //  GAME LOOP
 // ─────────────────────────────────────────────
+// A device that cannot keep up gets a less sharp picture instead of a slow one.
+let sharpness = 2, slowFrames = 0, countedFrames = 0;
+function watchSpeed(seconds) {
+    if (seconds > .25) return;              // Returning from another tab is not slowness.
+    countedFrames++;
+    if (seconds > 1 / 42) slowFrames++;
+    if (countedFrames < 120) return;
+    if (slowFrames > 60 && sharpness > 1) { sharpness -= .5; resizeCanvas(); }
+    countedFrames = slowFrames = 0;
+}
 function loop(ts) {
     const seconds=Math.max(0,(ts-lastTime)/1000);lastTime=ts;
-    if(state.phase==='playing')clock.advance(seconds,update);
-    if(state.phase!=='start' && paddle) draw();
+    if(state.phase==='playing'){clock.advance(seconds,update);watchSpeed(seconds);}
+    if(state.phase!=='paused')sceneTime+=Math.min(.1,seconds);
+    if(state.phase==='start') drawMenu(ts); else if(paddle) draw(ts);
     animId=requestAnimationFrame(loop);
 }
 // Fit the arena to the screen. A turned phone changes its shape, so everything in play moves along.
@@ -1311,9 +1094,8 @@ function resizeCanvas() {
     const size = fitArena(box.width, box.height, H);
     canvas.style.width = size.width + 'px'; canvas.style.height = size.height + 'px';
     document.getElementById('game-container').style.setProperty('--arena-w', size.width + 'px');
-    const density = Math.min(2, window.devicePixelRatio || 1);
+    const density = Math.min(sharpness, window.devicePixelRatio || 1);
     canvas.width = Math.round(size.width * density); canvas.height = Math.round(size.height * density);
-    ctx.setTransform(canvas.width / W, 0, 0, canvas.height / H, 0, 0);
 }
 function reshapeArena(next) {
     const previous = arena, sy = next.height / previous.height;
@@ -1336,7 +1118,7 @@ function reshapeArena(next) {
             ball.y + ball.r > brick.y && ball.y - ball.r < brick.y + brick.h) ball.contacts.add(brick);
     }
     for (const item of powerups) { item.y *= sy; item.vy = 1.6 * next.speed; item.r = 10 * next.ui; }
-    lasers = []; strikes = []; impactRings = []; particles = [];
+    lasers = []; strikes = []; impactRings = []; particles = []; shards = [];
 }
 window.addEventListener('resize', () => {
     const wasTall = arena.tall;
@@ -1345,10 +1127,11 @@ window.addEventListener('resize', () => {
 });
 function updateLiveStatus() {
     const remaining=countBreakable();
+    document.getElementById('world-val').textContent=world.name;
     document.getElementById('bricks-val').textContent=remaining+(remaining===1?' brick':' bricks');
     document.getElementById('rally-val').textContent=state.rally>1?state.rally+' brick rally':'';
     document.getElementById('boost-status').textContent=Object.entries(activePowerups)
-        .filter(([,time])=>time>0).map(([type,time])=>PALETTE.powerup[type].label+' '+Math.ceil(time/60)+'s').join(' · ');
+        .filter(([,time])=>time>0).map(([type,time])=>BOOSTS[type].label+' '+Math.ceil(time/60)+'s').join(' · ');
     document.getElementById('launch-hint').hidden=!balls.some(ball=>ball.sticky);
 }
 

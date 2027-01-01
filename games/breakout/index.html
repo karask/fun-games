@@ -46,7 +46,7 @@
             <div class="powerup-toast" id="powerup-toast" role="status"></div>
         </div>
         <div class="play-footer">
-            <div class="play-counts"><span id="bricks-val">30 bricks</span><span id="rally-val"></span></div>
+            <div class="play-counts"><span id="world-val"></span><span id="bricks-val">30 bricks</span><span id="rally-val"></span></div>
             <div id="boost-status" role="status"></div>
         </div>
         <div class="play-actions">
@@ -58,9 +58,8 @@
         <!-- Start Screen -->
         <section class="overlay" id="start-screen" aria-labelledby="menu-title">
             <div class="menu-art" aria-hidden="true">
-                <img src="../../assets/breakout_thumb.png" alt="" width="640" height="640">
-                <div class="art-caption"><span>20 LEVELS</span><span>8 POWER-UPS</span><span>3 LIVES</span></div>
-                <p>Find the angle.<br>Start a chain reaction.</p>
+                <canvas id="menu-scene"></canvas>
+                <div class="art-caption"><span>5 worlds</span><span>20 levels</span><span>8 power-ups</span></div>
             </div>
             <div class="menu-content">
                 <div class="menu-topline"><p class="eyebrow">EVERY BOUNCE IS A NEW CHANCE.</p><button data-sound-toggle aria-pressed="true">Sound on</button></div>
