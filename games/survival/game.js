@@ -1,10 +1,13 @@
-import { createClock, movePlayer, segmentHitsCircle } from './physics.mjs';
-import { drawArena } from './renderer.mjs';
+// The version keeps a browser from pairing this file with older cached modules.
+import { arenaSize, closestTarget, createClock, movePlayer, segmentHitsCircle, stickVector } from './physics.mjs?v=2';
+import { drawArena } from './renderer.mjs?v=2';
 import { isHighScore, saveHighScore, generateLeaderboardHTML } from '../../assets/highscore.js';
 
 const canvas = document.getElementById('gameCanvas');
 const ctx = canvas.getContext('2d');
-const WORLD_W = 800, WORLD_H = 600;
+const container = document.getElementById('game-container');
+let WORLD_W = 800, WORLD_H = 600;
+let worldScale = 1; // CSS pixels per world unit
 const clock = createClock();
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 const scoreElement = document.getElementById('score-val');
@@ -21,6 +24,7 @@ const hsSubmitBtn = document.getElementById('hs-submit-btn');
 const mainMenuBtn = document.getElementById('main-menu-btn');
 
 // Game State
+const STICK_RADIUS = 52; // CSS pixels
 let gameStarted = false;
 let gameOver = false;
 let score = 0;
@@ -36,8 +40,30 @@ let announcementTime = 0;
 let trailTimer = 0;
 let labels = [];
 const pauseOverlay = document.getElementById('pause-screen');
+const dashButton = document.getElementById('dash-btn');
 const pauseButton = document.getElementById('pause-btn');
-function clearKeys() { for (const key of Object.keys(keys)) keys[key] = false; }
+function clearKeys() {
+    for (const key of Object.keys(keys)) keys[key] = false;
+    stick = null; mouse.firing = false;
+}
+function setInputMode(mode) {
+    if (inputMode === mode) return;
+    inputMode = mode;
+    container.dataset.input = mode;
+    if (mode !== 'touch') stick = null;
+}
+function moveInput() {
+    if (stick) return stickVector((stick.x - stick.originX) * worldScale, (stick.y - stick.originY) * worldScale);
+    return {
+        x: Number(keys.KeyD || keys.ArrowRight) - Number(keys.KeyA || keys.ArrowLeft),
+        y: Number(keys.KeyS || keys.ArrowDown) - Number(keys.KeyW || keys.ArrowUp)
+    };
+}
+function aimAngle() {
+    if (mouse.aiming) return Math.atan2(mouse.y - player.y, mouse.x - player.x);
+    const target = closestTarget(player, enemies);
+    return target ? Math.atan2(target.y - player.y, target.x - player.x) : Math.atan2(player.aimY, player.aimX);
+}
 function announce(text) { announcement = text; announcementTime = 2; }
 function setPaused(value) {
     if (!gameStarted || gameOver) return;
@@ -50,8 +76,7 @@ function setPaused(value) {
 }
 function dash() {
     if (!gameStarted || gameOver || paused || player.dashCooldown > 0) return;
-    let dx = Number(keys.d || keys.ArrowRight) - Number(keys.a || keys.ArrowLeft);
-    let dy = Number(keys.s || keys.ArrowDown) - Number(keys.w || keys.ArrowUp);
+    const { x: dx, y: dy } = moveInput();
     const length = Math.hypot(dx, dy);
     player.dashX = length ? dx / length : player.aimX;
     player.dashY = length ? dy / length : player.aimY;
@@ -62,11 +87,16 @@ function dash() {
 }
 
 // Input Handling
+// Physical key codes, so WASD works in every keyboard language.
 const keys = {
-    w: false, a: false, s: false, d: false,
+    KeyW: false, KeyA: false, KeyS: false, KeyD: false,
     ArrowUp: false, ArrowLeft: false, ArrowDown: false, ArrowRight: false,
     Space: false
 };
+let inputMode = window.matchMedia('(pointer: coarse)').matches ? 'touch' : 'keyboard';
+container.dataset.input = inputMode;
+let stick = null; // floating joystick, in world units
+const mouse = { x: 0, y: 0, firing: false, aiming: false };
 
 // Entities
 let player = {
@@ -147,10 +177,9 @@ function showMenu() {
     paused = false; pauseOverlay.hidden = true; clearKeys();
     startScreenElement.style.display = 'flex';
     startLeaderboardElement.innerHTML = generateLeaderboardHTML('survival');
-
-    // Clear canvas
-    ctx.fillStyle = '#111';
-    ctx.fillRect(0, 0, WORLD_W, WORLD_H);
+    enemies = []; bullets = []; particles = []; powerups = []; labels = [];
+    announcementTime = 0; damageFlash = 0;
+    player.x = WORLD_W / 2; player.y = WORLD_H / 2;
     document.querySelector('.start-button').focus();
 }
 window.showMenu = showMenu;
@@ -163,6 +192,7 @@ function updateUI() {
     document.getElementById('time-val').textContent = Math.floor(elapsed / 60) + ':' + String(Math.floor(elapsed % 60)).padStart(2, '0');
     document.getElementById('dash-status').textContent = player.dashCooldown > 0 ? 'DASH ' + player.dashCooldown.toFixed(1) + 's' : 'DASH READY';
     document.getElementById('dash-meter').value = 2 - player.dashCooldown;
+    dashButton.style.setProperty('--charge', 1 - player.dashCooldown / 2);
     document.getElementById('level-meter').value = score % 200;
     document.getElementById('powerup-status').textContent = [
         player.powerups.rapidFireTimer > 0 ? 'RAPID ' + Math.ceil(player.powerups.rapidFireTimer) + 's' : '',
@@ -194,8 +224,7 @@ function update(dt) {
     damageFlash = Math.max(0, damageFlash - dt);
     player.invulnerable = Math.max(0, player.invulnerable - dt);
     player.dashCooldown = Math.max(0, player.dashCooldown - dt);
-    const dx = Number(keys.d || keys.ArrowRight) - Number(keys.a || keys.ArrowLeft);
-    const dy = Number(keys.s || keys.ArrowDown) - Number(keys.w || keys.ArrowUp);
+    const { x: dx, y: dy } = moveInput();
     movePlayer(player, dx, dy, dt, WORLD_W, WORLD_H);
     player.dashTime = Math.max(0, player.dashTime - dt);
     trailTimer -= dt;
@@ -214,7 +243,9 @@ function update(dt) {
     // Player Shooting
     if (player.cooldown > 0) player.cooldown -= dt;
 
-    if (keys.Space && player.cooldown <= 0) {
+    // On touch the ship fires by itself whenever something can be hit.
+    const firing = keys.Space || mouse.firing || inputMode === 'touch' && closestTarget(player, enemies);
+    if (firing && player.cooldown <= 0) {
         shoot();
         const fireRateMod = player.powerups.rapidFireTimer > 0 ? 0.4 : 1;
         player.cooldown = player.fireRate * fireRateMod;
@@ -352,43 +383,11 @@ function update(dt) {
 }
 
 function shoot() {
-    let targetX, targetY;
-
-    // Find closest enemy
-    if (enemies.length > 0) {
-        let closest = enemies[0];
-        let minDist = Infinity;
-
-        for (let e of enemies) {
-            let dist = Math.hypot(e.x - player.x, e.y - player.y);
-            if (dist < minDist) {
-                minDist = dist;
-                closest = e;
-            }
-        }
-
-        targetX = closest.x;
-        targetY = closest.y;
-    } else {
-        // Default shoot straight right if no enemies
-        targetX = player.x + player.aimX;
-        targetY = player.y + player.aimY;
-    }
-
-    let dx = targetX - player.x;
-    let dy = targetY - player.y;
-    let dist = Math.hypot(dx, dy);
-
-    if (dist > 0) {
-        dx /= dist;
-        dy /= dist;
-    }
-
     const isMulti = player.powerups.multiShotTimer > 0;
     const bulletCount = isMulti ? 3 : 1;
     const spreadAngle = 0.2; // roughly 11 degrees
 
-    let baseAngle = Math.atan2(dy, dx);
+    const baseAngle = aimAngle();
 
     for (let i = 0; i < bulletCount; i++) {
         let angle = baseAngle;
@@ -473,8 +472,7 @@ function createParticles(x, y, color, count) {
 }
 
 function checkLevelUp() {
-    let nextLevelScore = level * 200;
-    if (score >= nextLevelScore) {
+    while (score >= level * 200) {
         level++;
         announce('LEVEL ' + level + ' · THREAT RISING');
         updateUI();
@@ -525,15 +523,34 @@ function showPostGameLeaderboard() {
 
 function draw() {
     drawArena(ctx, { player, enemies, bullets, particles, powerups, labels,
+        width: WORLD_W, height: WORLD_H, aimAngle: aimAngle(),
+        stick: stick && { ...stick, radius: STICK_RADIUS / worldScale },
         time: effectTime, damageFlash, announcement, announcementTime,
         reducedMotion: reducedMotion.matches });
 }
 
 function resizeCanvas() {
-    const scale = Math.min(2, window.devicePixelRatio || 1);
-    canvas.width = WORLD_W * scale;
-    canvas.height = WORLD_H * scale;
-    ctx.setTransform(scale, 0, 0, scale, 0, 0);
+    const cssWidth = canvas.clientWidth, cssHeight = canvas.clientHeight;
+    const next = arenaSize(cssWidth, cssHeight);
+    if (next.width !== WORLD_W || next.height !== WORLD_H) {
+        const turned = (next.width > next.height) !== (WORLD_W > WORLD_H);
+        // Keep everything at the same relative place when the window changes shape.
+        const sx = next.width / WORLD_W, sy = next.height / WORLD_H;
+        for (const item of [player, ...enemies, ...bullets, ...particles, ...powerups, ...labels]) {
+            item.x *= sx; item.y *= sy;
+        }
+        mouse.x *= sx; mouse.y *= sy;
+        stick = null;
+        WORLD_W = next.width; WORLD_H = next.height;
+        if (turned) setPaused(true);
+    }
+    worldScale = cssWidth ? cssWidth / WORLD_W : 1;
+    // Sharp on phones, but never more pixels than the glow effects can afford.
+    const density = Math.min(2, window.devicePixelRatio || 1,
+        Math.sqrt(3.6e6 / Math.max(1, cssWidth * cssHeight)));
+    canvas.width = Math.round(WORLD_W * worldScale * density);
+    canvas.height = Math.round(WORLD_H * worldScale * density);
+    ctx.setTransform(worldScale * density, 0, 0, worldScale * density, 0, 0);
 }
 resizeCanvas();
 window.addEventListener('resize', resizeCanvas);
@@ -550,7 +567,11 @@ window.addEventListener('keydown', (e) => {
     if (gameStarted && !gameOver && !paused && ['ShiftLeft', 'ShiftRight'].includes(e.code)) {
         e.preventDefault(); if (!e.repeat) dash(); return;
     }
-    if (paused || gameOver) return;
+    // A key still held from the fight must not press a button on the results or pause screen.
+    if (paused || gameOver) {
+        if (e.repeat && ['Space', 'Enter'].includes(e.code)) e.preventDefault();
+        return;
+    }
     if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
         if (gameStarted || e.target === canvas) {
             e.preventDefault(); // Keep gameplay keys from scrolling the page.
@@ -565,28 +586,55 @@ window.addEventListener('keydown', (e) => {
         return;
     }
 
-    if (e.key === 'w' || e.key === 'W') keys.w = true;
-    if (e.key === 'a' || e.key === 'A') keys.a = true;
-    if (e.key === 's' || e.key === 'S') keys.s = true;
-    if (e.key === 'd' || e.key === 'D') keys.d = true;
-    if (e.code === 'ArrowUp') keys.ArrowUp = true;
-    if (e.code === 'ArrowDown') keys.ArrowDown = true;
-    if (e.code === 'ArrowLeft') keys.ArrowLeft = true;
-    if (e.code === 'ArrowRight') keys.ArrowRight = true;
-    if (e.code === 'Space') keys.Space = true;
+    if (!gameStarted || !(e.code in keys)) return;
+    setInputMode('keyboard');
+    if (e.code === 'Space') mouse.aiming = false;
+    keys[e.code] = true;
 });
 
 window.addEventListener('keyup', (e) => {
-    if (e.key === 'w' || e.key === 'W') keys.w = false;
-    if (e.key === 'a' || e.key === 'A') keys.a = false;
-    if (e.key === 's' || e.key === 'S') keys.s = false;
-    if (e.key === 'd' || e.key === 'D') keys.d = false;
-    if (e.code === 'ArrowUp') keys.ArrowUp = false;
-    if (e.code === 'ArrowDown') keys.ArrowDown = false;
-    if (e.code === 'ArrowLeft') keys.ArrowLeft = false;
-    if (e.code === 'ArrowRight') keys.ArrowRight = false;
-    if (e.code === 'Space') keys.Space = false;
+    if (e.code in keys) keys[e.code] = false;
 });
+
+// Touch: drag anywhere on the arena to steer. The dash button takes a second finger.
+function toWorld(e) {
+    const box = canvas.getBoundingClientRect();
+    return { x: (e.clientX - box.left) / worldScale, y: (e.clientY - box.top) / worldScale };
+}
+canvas.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse') return;
+    e.preventDefault(); // no emulated mouse events, so a tap is never a mouse shot
+    setInputMode('touch');
+    mouse.aiming = false;
+    if (stick || !gameStarted || paused || gameOver) return;
+    const { x, y } = toWorld(e);
+    stick = { id: e.pointerId, originX: x, originY: y, x, y };
+    canvas.setPointerCapture(e.pointerId);
+});
+canvas.addEventListener('pointermove', (e) => {
+    if (!stick || e.pointerId !== stick.id) return;
+    Object.assign(stick, toWorld(e));
+    // Drag the base along, so turning around never needs a long swipe back.
+    const dx = stick.x - stick.originX, dy = stick.y - stick.originY;
+    const extra = 1 - STICK_RADIUS / worldScale / Math.hypot(dx, dy);
+    if (extra > 0) { stick.originX += dx * extra; stick.originY += dy * extra; }
+});
+for (const type of ['pointerup', 'pointercancel']) canvas.addEventListener(type, (e) => {
+    if (stick && e.pointerId === stick.id) stick = null;
+});
+dashButton.addEventListener('pointerdown', (e) => { e.preventDefault(); dash(); });
+
+// Mouse: hold the left button to fire at the cursor, right button to dash.
+canvas.addEventListener('mousedown', (e) => {
+    if (!gameStarted || paused || gameOver) return;
+    e.preventDefault(); canvas.focus();
+    setInputMode('keyboard');
+    if (e.button === 2) dash();
+    if (e.button === 0) { Object.assign(mouse, toWorld(e)); mouse.firing = mouse.aiming = true; }
+});
+window.addEventListener('mousemove', (e) => { Object.assign(mouse, toWorld(e)); });
+window.addEventListener('mouseup', (e) => { if (e.button === 0) mouse.firing = false; });
+canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
 pauseButton.addEventListener('click', () => setPaused(!paused));
 document.getElementById('retry-btn').addEventListener('click', startGame);

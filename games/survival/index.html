@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <title>Neon Survival</title>
     <script>
         if (window.location.pathname.indexOf('.') === -1 && !window.location.pathname.endsWith('/')) {
@@ -11,12 +11,12 @@
             document.head.appendChild(base);
         }
     </script>
-    <link rel="stylesheet" href="menu.css">
-    <link rel="stylesheet" href="game.css">
+    <link rel="stylesheet" href="menu.css?v=2">
+    <link rel="stylesheet" href="game.css?v=2">
 </head>
 <body>
     <div id="game-container">
-        <canvas id="gameCanvas" width="800" height="600" tabindex="0" aria-label="Neon Survival arena. WASD or arrows move, hold Space to fire, Shift dashes, P pauses."></canvas>
+        <canvas id="gameCanvas" width="800" height="600" tabindex="0" aria-label="Neon Survival arena. WASD or arrows move, hold Space or the mouse button to fire, Shift dashes, P pauses. On a touch screen, drag to move; firing is automatic."></canvas>
         <div id="ui">
             <div class="hud-score"><span class="hud-label">SCORE</span><strong id="score-val">0</strong></div>
             <div class="hud-level"><span class="hud-label">LEVEL <span id="level-val">1</span></span><progress id="level-meter" max="200" value="0" aria-label="Progress to next level"></progress><span id="time-val">0:00</span></div>
@@ -24,6 +24,7 @@
             <button id="pause-btn" aria-label="Pause or resume game">Pause</button>
         </div>
         <div id="combat-status"><span><span id="dash-status">DASH READY</span><progress id="dash-meter" max="2" value="2" aria-label="Dash recharge"></progress></span><span id="powerup-status"></span><span class="combat-help">SHIFT dash · P pause</span></div>
+        <button id="dash-btn" aria-label="Dash">DASH</button>
         
         <section id="start-screen" aria-labelledby="menu-title">
             <div class="menu-hero">
@@ -38,14 +39,18 @@
             <div class="menu-content">
                 <div class="launch-panel">
                     <button class="start-button" onclick="window.startGame()">Enter the arena <span aria-hidden="true">→</span></button>
-                    <p class="start-hint">or press Space to begin</p>
-                    <dl class="control-guide">
+                    <p class="start-hint for-keys">or press Space to begin</p>
+                    <dl class="control-guide for-touch">
+                        <div><dt>MOVE</dt><dd>Drag anywhere</dd></div>
+                        <div><dt>FIRE</dt><dd>Automatic</dd></div>
+                        <div><dt>DODGE</dt><dd>Dash button<span> · recharges in 2s</span></dd></div>
+                    </dl>
+                    <dl class="control-guide for-keys">
                         <div><dt>MOVE</dt><dd><kbd>WASD</kbd><span> / </span><kbd>Arrows</kbd></dd></div>
-                        <div><dt>FIRE</dt><dd>Hold <kbd>Space</kbd><span> · auto-targets</span></dd></div>
-                        <div><dt>DODGE</dt><dd><kbd>Shift</kbd><span> · recharges in 2s</span></dd></div>
+                        <div><dt>FIRE</dt><dd>Hold <kbd>Space</kbd><span> to auto-aim, or </span><kbd>Click</kbd><span> to aim</span></dd></div>
+                        <div><dt>DODGE</dt><dd><kbd>Shift</kbd><span> / </span><kbd>Right click</kbd><span> · 2s</span></dd></div>
                     </dl>
                     <p class="survival-tip">Collect power-ups. Stay clear of the swarm.</p>
-                    <p class="keyboard-note">Keyboard required · Single player</p>
                 </div>
                 <section class="records-panel" aria-labelledby="records-title">
                     <h2 id="records-title" class="eyebrow">PERSONAL BESTS</h2>

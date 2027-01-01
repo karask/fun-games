@@ -5,25 +5,24 @@ function text(ctx, value, x, y, color, size = 12) {
 }
 
 export function drawArena(ctx, scene) {
-    const { player, enemies, bullets, particles, powerups, labels, time, reducedMotion } = scene;
+    const { player, enemies, bullets, particles, powerups, labels, time, reducedMotion,
+        width: W, height: H, aimAngle, stick } = scene;
+    const cx = W / 2, cy = H / 2;
     ctx.save();
-    const background = ctx.createRadialGradient(400, 280, 60, 400, 300, 530);
+    const background = ctx.createRadialGradient(cx, cy - 20, 60, cx, cy, Math.hypot(W, H) * .53);
     background.addColorStop(0, '#112b36'); background.addColorStop(1, '#070e19');
-    ctx.fillStyle = background; ctx.fillRect(0, 0, 800, 600);
+    ctx.fillStyle = background; ctx.fillRect(0, 0, W, H);
     ctx.strokeStyle = '#70d8d20c'; ctx.lineWidth = 1;
     ctx.beginPath();
-    for (let x = 0; x <= 800; x += 40) { ctx.moveTo(x, 0); ctx.lineTo(x, 600); }
-    for (let y = 0; y <= 600; y += 40) { ctx.moveTo(0, y); ctx.lineTo(800, y); }
+    for (let x = cx % 40; x <= W; x += 40) { ctx.moveTo(x, 0); ctx.lineTo(x, H); }
+    for (let y = cy % 40; y <= H; y += 40) { ctx.moveTo(0, y); ctx.lineTo(W, y); }
     ctx.stroke();
     ctx.strokeStyle = '#64bec315';
-    for (const radius of [100, 200, 300]) { circle(ctx, 400, 300, radius); ctx.stroke(); }
+    for (const radius of [100, 200, 300]) { circle(ctx, cx, cy, radius); ctx.stroke(); }
     ctx.strokeStyle = '#49858b'; ctx.lineWidth = 2;
-    for (const [x,y,sx,sy] of [[10,10,1,1],[790,10,-1,1],[10,590,1,-1],[790,590,-1,-1]]) {
+    for (const [x,y,sx,sy] of [[10,10,1,1],[W-10,10,-1,1],[10,H-10,1,-1],[W-10,H-10,-1,-1]]) {
         ctx.beginPath();ctx.moveTo(x+24*sx,y);ctx.lineTo(x,y);ctx.lineTo(x,y+24*sy);ctx.stroke();
     }
-    ctx.globalAlpha = .18; ctx.textAlign = 'center';
-    text(ctx, 'N / S   ·   CONTAINMENT GRID', 400, 575, '#98ccd5', 10);
-    ctx.globalAlpha = 1;
 
     for (const p of particles) {
         ctx.globalAlpha = Math.max(0, p.life/p.maxLife) * (reducedMotion ? .4 : 1);
@@ -55,7 +54,7 @@ export function drawArena(ctx, scene) {
 
     for (const e of enemies) {
         if (e.spawnTime > 0) {
-            const x = Math.max(20,Math.min(780,e.x)), y = Math.max(20,Math.min(580,e.y));
+            const x = Math.max(20,Math.min(W-20,e.x)), y = Math.max(20,Math.min(H-20,e.y));
             ctx.strokeStyle = e.color;ctx.lineWidth = 1;
             circle(ctx,x,y,12+e.spawnTime*16);ctx.stroke();
             ctx.textAlign='center';text(ctx,'!',x,y+4,e.color,13);
@@ -82,19 +81,13 @@ export function drawArena(ctx, scene) {
         }
     }
 
-    let angle = Math.atan2(player.aimY,player.aimX);
-    let closestDistance = Infinity;
-    for(const e of enemies) {
-        const distance=Math.hypot(e.x-player.x,e.y-player.y);
-        if(distance<closestDistance){closestDistance=distance;angle=Math.atan2(e.y-player.y,e.x-player.x)}
-    }
     ctx.save();ctx.translate(player.x,player.y);
     if(player.invulnerable>0) {
         ctx.strokeStyle=player.dashTime>0?'#fff':'#b6fff5';ctx.lineWidth=2;
         ctx.globalAlpha = reducedMotion ? .8 : .5+Math.sin(time*18)**2*.5;
         circle(ctx,0,0,28);ctx.stroke();ctx.globalAlpha=1;
     }
-    ctx.rotate(angle);
+    ctx.rotate(aimAngle);
     const glow=ctx.createRadialGradient(-5,-7,1,0,0,22);
     glow.addColorStop(0,'#dbfff7');glow.addColorStop(.35,'#68f7e6');glow.addColorStop(1,'#08768e');
     ctx.shadowColor='#46f1df';ctx.shadowBlur=reducedMotion?0:16;
@@ -114,10 +107,15 @@ export function drawArena(ctx, scene) {
     ctx.globalAlpha=1;
     if(scene.announcementTime>0) {
         ctx.globalAlpha=Math.min(1,scene.announcementTime);
-        text(ctx,scene.announcement,400,108,'#b8f7ef',18);ctx.globalAlpha=1;
+        text(ctx,scene.announcement,cx,Math.max(108,H*.2),'#b8f7ef',18);ctx.globalAlpha=1;
+    }
+    if(stick) {
+        ctx.lineWidth=2;ctx.strokeStyle='#8ff5ee66';ctx.fillStyle='#65ede514';
+        circle(ctx,stick.originX,stick.originY,stick.radius);ctx.fill();ctx.stroke();
+        ctx.fillStyle='#8ff5ee88';circle(ctx,stick.x,stick.y,stick.radius*.42);ctx.fill();
     }
     if(scene.damageFlash>0&&!reducedMotion) {
-        ctx.strokeStyle=`rgba(255,85,120,${scene.damageFlash*2})`;ctx.lineWidth=12;ctx.strokeRect(6,6,788,588);
+        ctx.strokeStyle=`rgba(255,85,120,${scene.damageFlash*2})`;ctx.lineWidth=12;ctx.strokeRect(6,6,W-12,H-12);
     }
     ctx.restore();
 }

@@ -2,6 +2,11 @@
 #start-screen {
     position: absolute;
     inset: 0;
+    margin: auto;
+    width: min(804px, 100%);
+    height: fit-content;
+    max-height: 100%;
+    box-sizing: border-box;
     z-index: 10;
     display: flex;
     flex-direction: column;
@@ -33,25 +38,23 @@
 .control-guide dd span { color: #91a6b5; }
 kbd { display: inline-block; padding: 3px 6px; border: 1px solid #415765; border-bottom-width: 2px; border-radius: 4px; font: 11px system-ui, sans-serif; color: #e3edf2; background: #162631; }
 .survival-tip { margin: 18px 0 8px; color: #bdcdd6; font-size: 12px; }
-.keyboard-note { margin: 0; color: #91a6b5; font-size: 10px; }
 .records-panel { padding-left: 28px; border-left: 1px solid #304650; }
 .records-caption { color: #91a6b5; font-size: 12px; margin: 10px 0 18px; }
 #start-leaderboard { width: 100%; }
 #start-leaderboard > div { padding: 28px 12px; border: 1px dashed #304650; border-radius: 6px; font-size: 11px !important; color: #a9bdca !important; }
 #start-leaderboard table { font-size: 13px !important; font-variant-numeric: tabular-nums; }
 #start-leaderboard th { font-size: 10px; }
-body:has(#start-screen:not([style*="display: none"])) { height: auto; min-height: 100vh; min-height: 100dvh; overflow: auto; }
-#game-container:has(#start-screen:not([style*="display: none"])) { width: min(804px, 100%); min-height: 604px; }
-#game-container:has(#start-screen:not([style*="display: none"])) canvas { visibility: hidden; display: block; width: 100%; height: auto; box-sizing: border-box; }
 @media (max-width: 600px) {
-    #game-container:has(#start-screen:not([style*="display: none"])) { min-height: 850px; }
-    .menu-hero { flex-basis: 320px; }
+    .menu-hero { flex-basis: 260px; }
     .hero-copy { padding: 28px 24px; }
     .arena-art { object-position: 65% center; opacity: .45; }
     #menu-title { font-size: 44px; }
     .arena-caption { right: auto; left: 24px; }
     .menu-content { grid-template-columns: 1fr; padding: 24px; gap: 24px; }
     .records-panel { padding: 20px 0 0; border-left: 0; border-top: 1px solid #304650; }
-    #start-screen { border-radius: 0; }
+    #start-screen { border-radius: 0; border: 0; height: 100%; }
 }
 @media (prefers-reduced-motion: reduce) { .start-button { transition: none; } }
+
+@media (max-height: 560px) { .menu-hero { flex-basis: 200px; } .hero-copy { padding: 20px 32px; } #menu-title { font-size: 40px; margin: 12px 0; } }
+.control-guide.for-touch { margin-top: 20px; }

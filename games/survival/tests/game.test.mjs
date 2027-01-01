@@ -2,17 +2,18 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
-import { createClock, movePlayer, segmentHitsCircle } from '../physics.mjs';
+import * as physics from '../physics.mjs';
 const source = readFileSync(new URL('../game.js', import.meta.url),'utf8').replace(/^import .*;\n/gm,'');
-function game(qualifies = false) {
+function game(qualifies = false, touch = false) {
     const elements = new Map(); const events = new Map();
-    const context = vm.createContext({createClock,movePlayer,segmentHitsCircle,drawArena(){},
+    const context = vm.createContext({...physics,drawArena(){},
         generateLeaderboardHTML:()=>'',isHighScore:()=>qualifies,saveHighScore(){},
         performance:{now:()=>0},requestAnimationFrame:()=>1,cancelAnimationFrame(){},
-        window:{devicePixelRatio:1,matchMedia:()=>({matches:false}),addEventListener:(name,cb)=>events.set(name,cb)},
+        window:{devicePixelRatio:1,matchMedia:query=>({matches:touch&&query.includes('coarse')}),addEventListener:(name,cb)=>events.set(name,cb)},
         document:{getElementById(id){
-            if(!elements.has(id))elements.set(id,{style:{},hidden:false,textContent:'',value:0,
-                focus(){},addEventListener(){},getContext:()=>({setTransform(){},fillRect(){}})});
+            if(!elements.has(id))elements.set(id,{style:{setProperty(){}},dataset:{},hidden:false,textContent:'',value:0,
+                focus(){},setPointerCapture(){},getBoundingClientRect:()=>({left:0,top:0}),
+                addEventListener:(name,cb)=>events.set(id+':'+name,cb),getContext:()=>({setTransform(){},fillRect(){}})});
             return elements.get(id);
         },querySelector:()=>({focus(){}}),addEventListener(){}}
     });
@@ -37,7 +38,7 @@ test('fast bullets crossing an enemy register a hit',()=>{
     assert.equal(run('enemies[0].health'),35);assert.equal(run('bullets.length'),0);
 });
 test('pause and window blur freeze time and clear held keys',()=>{
-    const {run,events}=game();run('keys.d=true;keys.Space=true');events.get('blur')();
+    const {run,events}=game();run('keys.KeyD=true;keys.Space=true');events.get('blur')();
     assert.equal(run('paused'),true);assert.equal(run('keys.Space'),false);
     run('gameLoop(5000)');assert.equal(run('elapsed'),0);assert.equal(run('player.x'),400);
     run('setPaused(false);gameLoop(16)');assert.ok(run('elapsed')<.02);
@@ -47,9 +48,9 @@ test('fatal hit stops the update before a pickup can revive the player',()=>{
     assert.equal(run('gameOver'),true);assert.equal(run('player.health'),0);
 });
 test('new runs reset dash, protection, movement and held keys',()=>{
-    const {run}=game();run('keys.d=true;dash();update(.01);startGame()');
+    const {run}=game();run('keys.KeyD=true;dash();update(.01);startGame()');
     assert.equal(run('player.vx'),0);assert.equal(run('player.invulnerable'),0);
-    assert.equal(run('player.dashCooldown'),0);assert.equal(run('keys.d'),false);
+    assert.equal(run('player.dashCooldown'),0);assert.equal(run('keys.KeyD'),false);
 });
 test('returning to menu clears game-over state for keyboard start',()=>{
     const {run}=game();run('triggerGameOver();showMenu()');
@@ -63,4 +64,40 @@ test('qualifying scores can be skipped to reveal replay without saving',()=>{
     run('showPostGameLeaderboard()');
     assert.equal(elements.get('retry-btn').hidden,false);
     assert.equal(elements.get('hs-input-section').style.display,'none');
+});
+
+const press = (events,code,extra={})=>{let prevented=false;
+    events.get('keydown')({code,key:'',target:{matches:()=>false},preventDefault(){prevented=true},...extra});return prevented};
+test('WASD moves the player with a Greek keyboard layout',()=>{
+    const {run,events}=game();press(events,'KeyD',{key:'δ'});run('update(1/120)');
+    assert.ok(run('player.x')>400);
+    events.get('keyup')({code:'KeyD',key:'δ'});assert.equal(run('keys.KeyD'),false);
+});
+test('auto-aim ignores enemies that are still spawning',()=>{
+    const {run}=game();run(`enemies=[{...${enemy},x:420,spawnTime:.5},{...${enemy},x:400,y:100}];shoot()`);
+    assert.ok(run('bullets[0].dy')<-.99);
+});
+test('touch drags steer, fire by themselves and stop on release',()=>{
+    const {run,events}=game(false,true);
+    const touch=(name,x,y)=>events.get('gameCanvas:'+name)({pointerType:'touch',pointerId:1,clientX:x,clientY:y,preventDefault(){}});
+    run('update(1/120)');assert.equal(run('bullets.length'),0);
+    run(`enemies=[{...${enemy},x:100}]`);
+    touch('pointerdown',200,400);touch('pointermove',260,400);run('update(1/120)');
+    assert.ok(run('player.vx')>0);assert.equal(run('bullets.length'),1);
+    touch('pointerup',260,400);assert.equal(run('stick'),null);
+});
+test('the mouse button fires at the cursor, not the closest enemy',()=>{
+    const {run,events}=game();run(`enemies=[{...${enemy},x:100}]`);
+    events.get('gameCanvas:mousedown')({button:0,clientX:400,clientY:600,preventDefault(){}});run('update(1/120)');
+    assert.ok(run('bullets[0].dy')>.99);
+    events.get('mouseup')({button:0});assert.equal(run('mouse.firing'),false);
+});
+test('turning the screen keeps relative positions and pauses',()=>{
+    const {run,elements,events}=game();const canvas=elements.get('gameCanvas');
+    canvas.clientWidth=412;canvas.clientHeight=839;events.get('resize')();
+    assert.equal(run('paused'),true);assert.ok(Math.abs(run('player.x/WORLD_W')-.5)<1e-9);
+});
+test('a key still held at the end of a run cannot press a results button',()=>{
+    const {run,events}=game();run('triggerGameOver()');
+    assert.equal(press(events,'Space',{repeat:true}),true);assert.equal(press(events,'Space'),false);
 });
