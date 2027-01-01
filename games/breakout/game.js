@@ -5,7 +5,8 @@ import { arenaFor, fitArena } from './layout.mjs';
 import { createProgress } from './progress.mjs';
 import { actionFor, createDrag } from './controls.mjs';
 import { WORLDS, LEVELS_PER_WORLD, worldOf } from './worlds.mjs';
-import { LEVEL_DATA, COLS, typeOf, isTarget, isSolid, isThere, slideOffset } from './levels.mjs';
+import { createBoss, updateBoss, placeBoss, bossParts, hurtBoss, JAM_TIME } from './bosses.mjs';
+import { LEVEL_DATA, levelLabel, COLS, typeOf, isTarget, isSolid, isThere, slideOffset } from './levels.mjs';
 import { createScene } from './scene.mjs';
 import { brickColor } from './sprites.mjs';
 import { shatter } from './shards.mjs';
@@ -26,7 +27,7 @@ let BRICK_START_Y = arena.brickY;
 const BRICK_W = 70, BRICK_GAP = 5;
 const BRICK_START_X = (W - COLS * BRICK_W - (COLS - 1) * BRICK_GAP) / 2;
 const MAX_LIVES = 3;
-const MAX_LEVELS = 20;
+const MAX_LEVELS = LEVEL_DATA.length;
 const HIGH_SCORE_KEY = 'neon_breakout_hs';
 // When play stalls, lightning breaks a brick (times in 60 Hz frames).
 const LAST_BRICKS = 3;
@@ -52,12 +53,15 @@ const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 const COLOR_SCORES = [10, 20, 30, 50, 40, 25, 35];
 const BOOSTS = {
     WIDE: { color: '#5b7cff', label: 'WIDE PADDLE' },
+    SHIELD: { color: '#3fc8f0', label: 'SHIELD' },
+    FIRE: { color: '#ff6a1f', label: 'FIREBALL' },
+    ROCKET: { color: '#ffcf3a', label: 'ROCKETS' },
     SLOW: { color: '#2ed573', label: 'SLOW BALL' },
     MULTI: { color: '#ff5fc0', label: 'MULTI BALL' },
     LASER: { color: '#ff4757', label: 'LASER' },
-    LIFE: { color: '#ff6b8a', label: '+ LIFE' },
+    LIFE: { color: '#ff6b8a', label: '+ LIFE', weight: .5 },
     SMALL: { color: '#ffb02e', label: 'SMALL BALL' },
-    THROUGH: { color: '#ff8a2a', label: 'THROUGH BALL' },
+    THROUGH: { color: '#8fd62a', label: 'THROUGH BALL' },
     MAGNET: { color: '#a98bff', label: 'MAGNET' },
 };
 
@@ -91,6 +95,11 @@ let shards = [];
 let portals = [];
 let levelTime = 0;
 let gateTime = 0;
+let boss = null;
+let shots = [];
+let rockets = [];
+let jam = 0;           // Time left with a shrunken paddle.
+let shieldHit = 0;
 let shake = 0;
 let world = worldOf(1);
 let sceneTime = 0;
@@ -185,7 +194,9 @@ function makeBall(x, y, angle, speed, sticky = false) {
 const POWERUP_TYPES = Object.keys(BOOSTS);
 
 function spawnPowerup(x, y) {
-    const type = POWERUP_TYPES[Math.floor(Math.random() * POWERUP_TYPES.length)];
+    const weight = type => BOOSTS[type].weight || 1;
+    let pick = Math.random() * POWERUP_TYPES.reduce((sum, type) => sum + weight(type), 0);
+    const type = POWERUP_TYPES.find(type => (pick -= weight(type)) < 0) || POWERUP_TYPES[0];
     powerups.push({
         x, y,
         type,
@@ -224,6 +235,9 @@ function initLevel(levelIdx) {
     balls = [makeBall(paddle.x, paddle.y - PADDLE_H - BALL_RADIUS - 2, angle, speed, true)];
 
     levelTime = 0; gateTime = 0;
+    boss = lvl.boss ? createBoss(lvl.boss) : null;
+    if (boss) placeBoss(boss, arena);
+    shots = []; rockets = []; jam = 0; shieldHit = 0;
     bricks = buildBricks(levelIdx);
     portals = buildPortals(levelIdx);
     document.getElementById('level-name').textContent = lvl.name;
@@ -233,7 +247,7 @@ function initLevel(levelIdx) {
     powerups = [];
     lasers = [];
     activePowerups = {
-        WIDE: 0, SLOW: 0, MULTI: 0, LASER: 0, THROUGH: 0, MAGNET: 0, SMALL: 0
+        WIDE: 0, SLOW: 0, MULTI: 0, LASER: 0, THROUGH: 0, MAGNET: 0, SMALL: 0, SHIELD: 0, FIRE: 0, ROCKET: 0
     };
 }
 
@@ -263,7 +277,7 @@ window.retryLevel = () => startGame(state.level);
 function renderProgress() {
     const run = progress.run;
     document.getElementById('continue-btn').hidden = !run;
-    document.getElementById('continue-label').textContent = run ? 'Continue level ' + run.level : '';
+    document.getElementById('continue-label').textContent = !run ? '' : LEVEL_DATA[run.level - 1].boss ? 'Continue: ' + LEVEL_DATA[run.level - 1].name : 'Continue level ' + levelLabel(run.level);
     document.getElementById('start-label').textContent = run ? 'New game' : 'Start breaking';
     document.getElementById('start-btn').classList.toggle('btn-primary', !run);
     const grid = document.getElementById('level-grid');
@@ -277,9 +291,10 @@ function renderProgress() {
         row.append(name, ...Array.from({ length: LEVELS_PER_WORLD }, (_, k) => {
             const level = w * LEVELS_PER_WORLD + k + 1, open = level <= progress.unlocked;
             const button = document.createElement('button');
-            button.textContent = level;
+            button.textContent = levelLabel(level);
+            button.classList.toggle('boss-level', !!LEVEL_DATA[level - 1].boss);
             button.disabled = !open;
-            button.setAttribute('aria-label', 'Level ' + level + (open ? '' : ', locked'));
+            button.setAttribute('aria-label', (LEVEL_DATA[level - 1].boss ? 'Boss: ' + LEVEL_DATA[level - 1].name : 'Level ' + levelLabel(level)) + (open ? '' : ', locked'));
             button.addEventListener('click', () => startGame(level));
             return button;
         }));
@@ -357,9 +372,9 @@ function showGameOver() {
     state.phase = 'gameover';
     progress.endRun();
     document.getElementById('retry-btn').hidden = state.level === 1;
-    document.getElementById('retry-btn').textContent = 'RETRY LEVEL ' + state.level;
+    document.getElementById('retry-btn').textContent = boss ? 'RETRY BOSS' : 'RETRY LEVEL ' + levelLabel(state.level);
     document.getElementById('go-score-val').textContent = state.score;
-    document.getElementById('go-level-val').textContent = state.level;
+    document.getElementById('go-level-val').textContent = boss ? boss.name : levelLabel(state.level);
     
     const uiInputBtnContainerId = 'go-buttons';
     const uiInputSectionId = 'go-hs-input';
@@ -400,11 +415,13 @@ function showLevelClear() {
     // Saved now, so leaving from this screen keeps the cleared level.
     if (state.level < MAX_LEVELS) progress.startLevel(state.level + 1, state.score, state.lives);
     else progress.endRun();
-    document.getElementById('next-btn').textContent = state.level < MAX_LEVELS ? 'NEXT LEVEL →' : 'FINISH →';
+    document.getElementById('level-clear-title').textContent = boss ? 'BOSS DEFEATED!' : 'LEVEL CLEAR!';
+    document.getElementById('next-btn').textContent = state.level < MAX_LEVELS ? LEVEL_DATA[state.level].boss ? 'FACE THE BOSS →' : 'NEXT LEVEL →' : 'FINISH →';
     document.getElementById('clear-score-val').textContent = state.score;
     document.getElementById('level-clear-info').textContent =
-        state.level >= MAX_LEVELS ? 'FINAL LEVEL CLEARED!' :
-        worldOf(state.level + 1) !== world ? `NEXT WORLD: ${worldOf(state.level + 1).name.toUpperCase()}` : `PREPARE FOR LEVEL ${state.level + 1}`;
+        state.level >= MAX_LEVELS ? 'THE VOID IS QUIET.' :
+        LEVEL_DATA[state.level].boss ? `BOSS AHEAD: ${LEVEL_DATA[state.level].name.toUpperCase()}` :
+        worldOf(state.level + 1) !== world ? `NEXT WORLD: ${worldOf(state.level + 1).name.toUpperCase()}` : `PREPARE FOR LEVEL ${levelLabel(state.level + 1)}`;
     showOverlay('level-clear-screen');
 }
 
@@ -435,7 +452,7 @@ function showOverlay(id) {
 
 function updateHUD() {
     document.getElementById('score-val').textContent = state.score;
-    document.getElementById('level-val').textContent = state.level;
+    document.getElementById('level-val').textContent = levelLabel(state.level);
     document.getElementById('highscore-val').textContent = Math.max(state.highScore, state.score);
     document.getElementById('lives-display').setAttribute('aria-label', state.lives + ' lives remaining');
     // lives
@@ -456,7 +473,7 @@ function applyPowerup(type) {
     switch (type) {
         case 'WIDE':
             activePowerups.WIDE = 600;
-            paddle.w = widePaddleWidth();
+            paddle.w = paddleWidth();
             break;
         case 'SLOW':
             activePowerups.SLOW = 500;
@@ -478,7 +495,8 @@ function applyPowerup(type) {
             activePowerups.LASER = 500;
             break;
         case 'LIFE':
-            if (state.lives < MAX_LIVES) { state.lives++; updateHUD(); }
+            if (state.lives < MAX_LIVES) { state.lives++; progress.setLives(state.lives); updateHUD(); }
+            else addScore(250);
             break;
         case 'SMALL':
             activePowerups.SMALL = 500;
@@ -491,12 +509,23 @@ function applyPowerup(type) {
         case 'MAGNET':
             activePowerups.MAGNET = 300;
             break;
+        case 'SHIELD':
+            activePowerups.SHIELD = 720;
+            break;
+        case 'FIRE':
+            activePowerups.FIRE = 420;
+            balls.forEach(b => b.fire = true);
+            break;
+        case 'ROCKET':
+            activePowerups.ROCKET = 200;
+            break;
     }
 
     toast.textContent = cfg.label;
     toast.style.color = cfg.color;
     toast.style.borderColor = cfg.color;
     toast.style.boxShadow = `0 0 18px ${cfg.color}88`;
+    toast.classList.toggle('low', !!boss);
     toast.classList.add('show');
     toastTime = 108;
 }
@@ -506,7 +535,9 @@ function applyPowerup(type) {
 // ─────────────────────────────────────────────
 function basePaddleWidth() { return LEVEL_DATA[state.level - 1].paddleW * arena.paddleScale; }
 function widePaddleWidth() { return Math.min(160 * arena.paddleScale, basePaddleWidth() * 1.6); }
+function paddleWidth() { return (activePowerups.WIDE > 0 ? widePaddleWidth() : basePaddleWidth()) * (jam > 0 ? .62 : 1); }
 function smallBallRadius() { return BALL_RADIUS * 4 / 7; }
+const levelDone = () => boss ? boss.dying === 1 : !countBreakable();
 function countBreakable() { return bricks.filter(brick => isTarget(brick) && brick.hits > 0).length; }
 function currentBallSpeed() { return state.ballSpeed * (activePowerups.SLOW > 0 ? .7 : 1); }
 function setBallSpeed(ball, speed) {
@@ -546,6 +577,7 @@ function damageBrick(brick, ball = null) {
     addScore(brick.score);
     impactRings.push({x:brick.x+brick.w/2,y:brick.y+brick.h/2,life:1,color,ui:arena.ui});
     if (brick.type === 'explosive') pendingExplosions.push(brick);
+    else if (ball?.fire) pendingExplosions.push({ ...brick, reach: 80 });
     if (Math.random() < LEVEL_DATA[state.level-1].powerupFreq) spawnPowerup(brick.x+brick.w/2,brick.y+brick.h/2);
 }
 function resolveExplosions() {
@@ -558,7 +590,7 @@ function resolveExplosions() {
         for (const brick of bricks) {
             // Brick height varies with the arena, so measure rows at the original 27-unit pitch.
             const rows = (brick.y-source.y)/(BRICK_H+BRICK_GAP)*27;
-            if (brick.hits > 0 && Math.hypot(brick.x-source.x,rows)<110) damageBrick(brick);
+            if (brick.hits > 0 && Math.hypot(brick.x-source.x,rows)<(source.reach||110)) damageBrick(brick);
         }
     }
     bricks = bricks.filter(brick => brick.hits > 0 || brick.type === 'living');
@@ -571,8 +603,8 @@ function steerToLastBricks(ball, dt) {
     let best = null;
     // While gates are closed, their switch is worth hitting too.
     const locked = bricks.some(brick => brick.type === 'gate' && !brick.open);
-    for (const brick of bricks) {
-        if (!(isTarget(brick) || locked && brick.type === 'switch') || brick.hits <= 0 || ball.contacts.has(brick)) continue;
+    const targets = boss ? [{ x: boss.x, y: boss.y, w: 0, h: 0 }] : bricks.filter(brick => (isTarget(brick) || locked && brick.type === 'switch') && brick.hits > 0 && !ball.contacts.has(brick));
+    for (const brick of targets) {
         const dx = brick.x + brick.w/2 - ball.x, dy = brick.y + brick.h/2 - ball.y;
         const distance = Math.hypot(dx, dy);
         const ahead = (dx*ball.vx + dy*ball.vy) / (distance * speed);
@@ -641,7 +673,106 @@ function usePortals(ball) {
     ball.x = from.to.x; ball.y = from.to.y; ball.portal = from.to; ball.trail = []; ball.contacts.clear();
     sound.play('portal');
 }
+// ─────────────────────────────────────────────
+//  BOSS, SHOTS, ROCKETS & SHIELD
+// ─────────────────────────────────────────────
+function hitBoss(amount, part, x, y) {
+    const hurt = hurtBoss(boss, amount, part);
+    spawnParticles(x, y, hurt ? world.second : '#aebbd4', hurt ? 14 : 6, 4);
+    impactRings.push({ x, y, life: 1, color: hurt ? '#ffffff' : '#8b97ab', ui: arena.ui });
+    if (!hurt) { sound.play('steel'); return; }
+    stallTime = 0; shake = Math.min(9, shake + 3);
+    sound.play(boss.dying ? 'bossdown' : 'bosshit');
+    addScore(50);
+    boss.taken = (boss.taken || 0) + amount;
+    if (boss.taken >= 3 && !boss.dying) { boss.taken = 0; spawnPowerup(boss.x, boss.y); }
+    if (boss.dying) { addScore(1000 * (1 + WORLDS.indexOf(world))); shots = []; rockets = []; shake = 9; }
+}
+function bounceOffBoss(ball, dt) {
+    ball.bossRest = Math.max(0, (ball.bossRest || 0) - dt);
+    for (const part of bossParts(boss)) {
+        const dx = ball.x - part.x, dy = ball.y - part.y, distance = Math.hypot(dx, dy) || .01;
+        if (distance >= part.r + ball.r) continue;
+        const nx = dx / distance, ny = dy / distance, dot = ball.vx * nx + ball.vy * ny;
+        ball.x = Math.max(ball.r, Math.min(W - ball.r, part.x + nx * (part.r + ball.r + .01)));
+        ball.y = Math.max(ball.r, part.y + ny * (part.r + ball.r + .01));
+        if (dot < 0) { ball.vx -= 2 * dot * nx; ball.vy -= 2 * dot * ny; }
+        if (Math.abs(ball.vy) < currentBallSpeed() * .18) ball.vy = (Math.sign(ball.vy) || 1) * currentBallSpeed() * .18;
+        setBallSpeed(ball, currentBallSpeed());
+        if (!ball.bossRest) { ball.bossRest = 12; hitBoss(ball.fire ? 2 : 1, part, part.x + nx * part.r, part.y + ny * part.r); }
+        return;
+    }
+    // The Singularity pulls on a ball for a moment after each paddle hit, never for good.
+    const far = Math.hypot(boss.x - ball.x, boss.y - ball.y);
+    if (boss.kind === 'void' && !boss.dying && far < 330 * boss.s && (ball.pull || 0) < 200) {
+        ball.pull = (ball.pull || 0) + dt;
+        const force = .05 * arena.speed * dt;
+        ball.vx += (boss.x - ball.x) / far * force; ball.vy += (boss.y - ball.y) / far * force;
+        setBallSpeed(ball, currentBallSpeed());
+    }
+}
+function moveBoss(dt) {
+    const fresh = updateBoss(boss, dt, { arena, live: balls.some(ball => !ball.sticky), paddleX: paddle.x });
+    if (fresh.length) { shots.push(...fresh); sound.play('bossshot'); }
+}
+function moveShots(dt) {
+    if (jam > 0) { jam = Math.max(0, jam - dt); if (!jam) paddle.w = paddleWidth(); }
+    const face = paddle.y - PADDLE_H / 2;
+    shots = shots.filter(shot => {
+        if (shot.curve) { const c = Math.cos(shot.curve * dt), n = Math.sin(shot.curve * dt); [shot.vx, shot.vy] = [shot.vx * c - shot.vy * n, shot.vx * n + shot.vy * c]; }
+        shot.x += shot.vx * dt; shot.y += shot.vy * dt;
+        if (shot.x < shot.r || shot.x > W - shot.r) { shot.vx *= -1; shot.x = Math.max(shot.r, Math.min(W - shot.r, shot.x)); }
+        const ball = balls.find(ball => !ball.sticky && Math.hypot(ball.x - shot.x, ball.y - shot.y) < ball.r + shot.r);
+        if (ball) { addScore(15); spawnRingParticles(shot.x, shot.y, world.second, 12); impactRings.push({ x: shot.x, y: shot.y, life: 1, color: world.second, ui: arena.ui }); sound.play('armor'); return false; }
+        if (Math.abs(shot.x - paddle.x) < paddle.w / 2 + shot.r * .6 && shot.y + shot.r * .8 > face && shot.y < paddle.y + PADDLE_H) {
+            jam = JAM_TIME; paddle.w = paddleWidth(); paddle.flash = 8; shake = Math.min(9, shake + 5);
+            spawnRingParticles(shot.x, shot.y, '#ff7a3c', 18); sound.play('jam');
+            return false;
+        }
+        return shot.y < H + 30;
+    });
+}
+function moveRockets(dt) {
+    // One rocket every three quarters of a second while the boost lasts.
+    if (activePowerups.ROCKET > 0) {
+        paddle.rocketIn = (paddle.rocketIn || 0) - dt;
+        if (paddle.rocketIn <= 0) {
+            paddle.rocketIn = 45; paddle.rocketSide = -(paddle.rocketSide || 1);
+            rockets.push({ x: paddle.x + paddle.rocketSide * paddle.w * .3, y: paddle.y - PADDLE_H, vx: paddle.rocketSide * 1.5, vy: -3, life: 300 });
+            sound.play('rocket');
+        }
+    }
+    rockets = rockets.filter(rocket => {
+        rocket.life -= dt;
+        const targets = boss ? (boss.dying ? [] : [{ x: boss.x, y: boss.y, boss: true }]) : bricks.filter(brick => isTarget(brick) && brick.hits > 0).map(brick => ({ x: brick.x + brick.w / 2, y: brick.y + brick.h / 2, brick }));
+        if (!targets.length || rocket.life <= 0) return false;
+        const far = target => Math.hypot(target.x - rocket.x, target.y - rocket.y);
+        const target = targets.reduce((a, b) => far(b) < far(a) ? b : a);
+        const pace = Math.min(9, Math.hypot(rocket.vx, rocket.vy) + .14 * dt) , turn = Math.atan2(target.y - rocket.y, target.x - rocket.x), now = Math.atan2(rocket.vy, rocket.vx);
+        const delta = Math.atan2(Math.sin(turn - now), Math.cos(turn - now)), angle = now + Math.max(-.09 * dt, Math.min(.09 * dt, delta));
+        rocket.vx = Math.cos(angle) * pace; rocket.vy = Math.sin(angle) * pace;
+        rocket.x += rocket.vx * arena.speed * dt; rocket.y += rocket.vy * arena.speed * dt;
+        if (Math.random() < .5 * dt) spawnParticles(rocket.x, rocket.y, '#ffb04a', 1, .5);
+        if (far(target) > (boss ? 48 * boss.s : 22 * arena.ui)) return true;
+        if (target.boss) { hitBoss(1, null, rocket.x, rocket.y); impactRings.push({ x: rocket.x, y: rocket.y, life: 1, blast: true, ui: arena.ui * .5 }); sound.play('explosion'); }
+        else { pendingExplosions.push({ ...target.brick, reach: 50 }); }
+        return false;
+    });
+}
+function useShield(ball) {
+    if (activePowerups.SHIELD <= 0 || ball.vy <= 0 || ball.y + ball.r < H - 9) return;
+    ball.y = H - 9 - ball.r; ball.vy = -Math.abs(ball.vy); ball.trips = 0; ball.pull = 0;
+    shieldHit = 12; sound.play('shield');
+    impactRings.push({ x: ball.x, y: H - 9, life: 1, color: '#5fe4ff', ui: arena.ui });
+}
 function strikeBrick() {
+    if (boss) {
+        stallTime = 0;
+        const points = [[boss.x + 30, 0], [boss.x - 14, boss.y * .4], [boss.x + 10, boss.y * .6], [boss.x, boss.y]];
+        strikes.push({ points, life: 1 }); sound.play('explosion');
+        boss.open = 1; hitBoss(1, null, boss.x, boss.y);
+        return;
+    }
     const targets = bricks.filter(brick => isTarget(brick) && brick.hits > 0);
     if (!targets.length) return;
     const brick = targets[Math.floor(Math.random() * targets.length)];
@@ -690,7 +821,7 @@ function advanceBall(ball, dt) {
             sound.play('paddle');
             Object.assign(ball,paddleBounce((ball.x-paddle.x)/(paddle.w/2),currentBallSpeed()));
             ball.y=paddle.y-PADDLE_H/2-ball.r-.01;
-            state.rally=0; paddle.flash=8; ball.trips=0;
+            state.rally=0; paddle.flash=8; ball.trips=0; ball.pull=0;
             spawnParticles(ball.x,paddle.y-PADDLE_H/2,world.accent,8,2.5);
             if(activePowerups.MAGNET>0){ball.sticky=true;ball.trail=[];break;}
         } else {
@@ -758,33 +889,41 @@ function update(dt) {
     for(const ball of balls) if(ball.sticky) {
         ball.x=paddle.x;ball.y=paddle.y-PADDLE_H/2-ball.r-.02;
     }
-    for(const type of ['WIDE','SLOW','THROUGH','MAGNET','LASER','SMALL']) {
+    for(const type of ['WIDE','SLOW','THROUGH','MAGNET','LASER','SMALL','SHIELD','FIRE','ROCKET']) {
         if(activePowerups[type]<=0)continue;
         activePowerups[type]=Math.max(0,activePowerups[type]-dt);
         if(activePowerups[type]===0) {
-            if(type==='WIDE')paddle.w=basePaddleWidth();
+            if(type==='WIDE')paddle.w=paddleWidth();
             if(type==='SLOW')balls.forEach(ball=>setBallSpeed(ball,state.ballSpeed));
             if(type==='THROUGH')balls.forEach(ball=>ball.through=false);
+            if(type==='FIRE')balls.forEach(ball=>ball.fire=false);
             if(type==='SMALL')balls.forEach(ball=>ball.r=BALL_RADIUS);
         }
     }
     strikes.forEach(strike=>strike.life-=dt*.05); strikes=strikes.filter(strike=>strike.life>0);
-    const fewLeft = startingBricks > LAST_BRICKS && countBreakable() <= LAST_BRICKS;
+    const fewLeft = boss ? stallTime > 6*60 : startingBricks > LAST_BRICKS && countBreakable() <= LAST_BRICKS;
     if(balls.some(ball=>!ball.sticky)) stallTime+=dt;
-    if(stallTime>=(fewLeft?STRIKE_AFTER_LAST:STRIKE_AFTER)) strikeBrick();
+    if(stallTime>=(fewLeft&&!boss?STRIKE_AFTER_LAST:STRIKE_AFTER)) strikeBrick();
     moveLevel(dt);
+    shieldHit=Math.max(0,shieldHit-dt);
+    if(boss)moveBoss(dt);
     for(const ball of balls) {
         if(ball.sticky)continue;
         if(fewLeft)steerToLastBricks(ball,dt);
         ball.trail.unshift({x:ball.x,y:ball.y});if(ball.trail.length>24)ball.trail.pop();
         advanceBall(ball,dt);
         if(portals.length && !ball.sticky)usePortals(ball);
+        if(boss && !ball.sticky)bounceOffBoss(ball,dt);
+        useShield(ball);
     }
+    moveShots(dt); moveRockets(dt);
     resolveExplosions();
 
-    if (!countBreakable()) {
+    if (levelDone()) {
         updateLiveStatus(); showLevelClear(); return;
     }
+    // Nothing can be lost once the boss is beaten.
+    if (boss?.dying) balls.forEach(b => { if (b.y > paddle.y && b.vy > 0) b.vy *= -1; });
     // Remove dead balls
     balls = balls.filter(b => b.sticky || b.y - b.r <= H);
 
@@ -802,7 +941,8 @@ function update(dt) {
         sound.play('lost');
         // Respawn
         for(const type of Object.keys(activePowerups))activePowerups[type]=0;
-        paddle.w=basePaddleWidth(); powerups=[];lasers=[];
+        jam=0; shots=[]; rockets=[];
+        paddle.w=paddleWidth(); powerups=[];lasers=[];
         const speed = state.ballSpeed;
         const angle = -Math.PI / 2;
         balls = [makeBall(paddle.x, paddle.y - PADDLE_H / 2 - BALL_RADIUS - 2, angle, speed, true)];
@@ -817,7 +957,9 @@ function update(dt) {
             const hit=sweepCircleRect(laser.x,laser.y,0,laser.vy*arena.speed*dt,1,brick);
             if(hit && (!nearest||hit.t<nearest.t))nearest={...hit,brick};
         }
-        if(nearest){damageBrick(nearest.brick);laser.y=-50;}
+        const part=boss&&bossParts(boss).find(part=>Math.hypot(laser.x-part.x,laser.y-part.y)<part.r);
+        if(part){hitBoss(.34,part,laser.x,laser.y);laser.y=-50;}
+        else if(nearest){damageBrick(nearest.brick);laser.y=-50;}
         else laser.y+=laser.vy*arena.speed*dt;
     }
     lasers=lasers.filter(laser=>laser.y>0);
@@ -850,11 +992,7 @@ function update(dt) {
 
     updateLiveStatus();
 
-    // Check level clear – count destructible bricks
-    const remaining = countBreakable();
-    if (remaining === 0) {
-        showLevelClear();
-    }
+    if (levelDone()) showLevelClear();
 }
 
 // ─────────────────────────────────────────────
@@ -865,6 +1003,7 @@ function draw(now) {
         world, H, brickW: BRICK_W, brickH: BRICK_H, ui: arena.ui, time: sceneTime, still: reducedMotion.matches,
         bricks, balls, paddle, powerups, lasers, particles, shards, impactRings, strikes, shake,
         portals, portalsRest: balls.length > 0 && balls.every(ball => ball.trips >= MAX_TRIPS), gate: gateTime / GATE_TIME, regrowTime: REGROW_TIME,
+        boss, shots, rockets, jam, shieldHit,
         boosts: activePowerups, boostColors: BOOSTS, danger: state.lives === 1 ? 1 : 0,
         aim: -Math.PI / 2 + launchDirection * .22,
     }, now);
@@ -922,7 +1061,7 @@ function reshapeArena(next) {
     BRICK_H = next.brickH; BRICK_START_Y = next.brickY;
     if (!paddle) return;
     paddle.y = H - next.paddleGap; paddle.h = PADDLE_H;
-    paddle.w = activePowerups.WIDE > 0 ? widePaddleWidth() : basePaddleWidth();
+    paddle.w = paddleWidth();
     for (const brick of bricks) { brick.y = BRICK_START_Y + brick.row * (BRICK_H + BRICK_GAP); brick.h = BRICK_H; }
     state.ballSpeed = LEVEL_DATA[state.level - 1].ballSpeed * next.speed;
     for (const ball of balls) {
@@ -937,6 +1076,8 @@ function reshapeArena(next) {
     }
     for (const item of powerups) { item.y *= sy; item.vy = 1.6 * next.speed; item.r = 10 * next.ui; }
     placePortals(portals);
+    if (boss) placeBoss(boss, arena);
+    shots = []; rockets = [];
     lasers = []; strikes = []; impactRings = []; particles = []; shards = [];
 }
 window.addEventListener('resize', () => {
@@ -947,7 +1088,7 @@ window.addEventListener('resize', () => {
 function updateLiveStatus() {
     const remaining=countBreakable();
     document.getElementById('world-val').textContent=world.name;
-    document.getElementById('bricks-val').textContent=remaining+(remaining===1?' brick':' bricks');
+    document.getElementById('bricks-val').textContent=boss?'':remaining+(remaining===1?' brick':' bricks');
     document.getElementById('rally-val').textContent=state.rally>1?state.rally+' brick rally':'';
     document.getElementById('boost-status').textContent=Object.entries(activePowerups)
         .filter(([,time])=>time>0).map(([type,time])=>BOOSTS[type].label+' '+Math.ceil(time/60)+'s').join(' · ');

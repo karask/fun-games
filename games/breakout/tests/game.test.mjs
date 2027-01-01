@@ -7,6 +7,7 @@ import {createClock,sweepCircleRect,paddleBounce,pointerPosition} from '../physi
 import {arenaFor,fitArena} from '../layout.mjs';
 import {createProgress} from '../progress.mjs';
 import {WORLDS,LEVELS_PER_WORLD,worldOf} from '../worlds.mjs';
+import * as bosses from '../bosses.mjs';
 import * as levels from '../levels.mjs';
 import {shatter} from '../shards.mjs';
 import {brickColor} from '../sprites.mjs';
@@ -16,7 +17,7 @@ const source=readFileSync(new URL('../game.js',import.meta.url),'utf8').replace(
 function game(audioEvents,{box={width:0,height:0},store=new Map()}={}){
  const elements=new Map();
  const el=id=>{if(!elements.has(id))elements.set(id,{textContent:'',style:{setProperty(){}},classList:{add(){},remove(){},toggle(){}},setAttribute(){},focus(){},querySelector(){return this},querySelectorAll(){return [this]},getClientRects(){return [{}]},addEventListener(){},replaceChildren(){},append(){},closest:()=>null,getBoundingClientRect:()=>box,getContext:()=>({setTransform(){}})});return elements.get(id)};
- const c=vm.createContext({createSound:()=>({...createSound({}),play:cue=>audioEvents?.push(cue)}),createClock,sweepCircleRect,paddleBounce,pointerPosition,arenaFor,fitArena,createProgress,actionFor,createDrag,...levels,WORLDS,LEVELS_PER_WORLD,worldOf,shatter,brickColor,menuMoment,createScene:()=>({draw(){}}),
+ const c=vm.createContext({createSound:()=>({...createSound({}),play:cue=>audioEvents?.push(cue)}),createClock,sweepCircleRect,paddleBounce,pointerPosition,arenaFor,fitArena,createProgress,actionFor,createDrag,...levels,...bosses,WORLDS,LEVELS_PER_WORLD,worldOf,shatter,brickColor,menuMoment,createScene:()=>({draw(){}}),
   getHighScores:()=>[],isHighScore:()=>false,saveHighScore(){},generateLeaderboardHTML:()=>'',localStorage:{getItem:k=>store.get(k)??null},
   performance:{now:()=>0},requestAnimationFrame:()=>1,cancelAnimationFrame(){},
   window:{localStorage:{getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v)},devicePixelRatio:1,matchMedia:()=>({matches:false}),addEventListener(type,fn){if(type==='resize')c.onResize=fn}},
@@ -24,11 +25,11 @@ function game(audioEvents,{box={width:0,height:0},store=new Map()}={}){
  vm.runInContext(source,c);const run=code=>vm.runInContext(code,c);run('startGame()');return run;
 }
 test('all 20 layouts contain destructible bricks inside the arena',()=>{
- const run=game();assert.equal(run('LEVEL_DATA.length'),20);
- assert.equal(run('LEVEL_DATA.every((_,i)=>{const b=buildBricks(i);return b.some(isTarget)&&b.every(x=>x.x>=0&&x.x+x.w<=W&&x.y+x.h<paddle.y)})'),true);
+ const run=game();assert.equal(run('LEVEL_DATA.length'),25);assert.equal(run('LEVEL_DATA.filter(l=>l.boss).length'),5);
+ assert.equal(run('LEVEL_DATA.every((l,i)=>{const b=buildBricks(i);return b.some(isTarget)&&b.every(x=>x.x>=0&&x.x+x.w<=W&&x.y+x.h<paddle.y)})'),true);
 });
 test('launch and repeated slow pickups preserve the configured speed',()=>{
- const run=game();run('state.level=12;initLevel(11);applyPowerup("SLOW");applyPowerup("SLOW");launchBalls()');
+ const run=game();run('state.level=14;initLevel(13);applyPowerup("SLOW");applyPowerup("SLOW");launchBalls()');
  assert.ok(Math.abs(run('Math.hypot(balls[0].vx,balls[0].vy)-state.ballSpeed*.7'))<1e-8);
 });
 test('a fast ball bounces off the first brick on its path',()=>{
@@ -55,7 +56,7 @@ test('a new level discards pending explosions and held input',()=>{
 });
 test('steel walls do not seal destructible bricks away from a normal ball',()=>{
  const run=game();
- for(let level=0;level<20;level++){
+ for(let level=0;level<25;level++){
   const bricks=JSON.parse(run(`JSON.stringify(buildBricks(${level}))`));
   const steel=bricks.filter(b=>b.type==='unbreakable');
   const step=4,cols=201,rows=141,visited=new Uint8Array(cols*rows),queue=[];
@@ -174,9 +175,9 @@ test('the arena fits inside the space it is given',()=>{
  }
 });
 
-test('five worlds cover the 20 levels, four each, with a full set of colors',()=>{
- assert.equal(WORLDS.length*LEVELS_PER_WORLD,20);
- assert.deepEqual([1,4,5,8,9,13,17,20].map(l=>WORLDS.indexOf(worldOf(l))),[0,0,1,1,2,3,4,4]);
+test('five worlds cover 20 levels and five bosses, with a full set of colors',()=>{
+ assert.equal(WORLDS.length*LEVELS_PER_WORLD,25);
+ assert.deepEqual([1,5,6,10,11,16,21,25].map(l=>WORLDS.indexOf(worldOf(l))),[0,0,1,1,2,3,4,4]);
  for(const w of WORLDS){assert.equal(new Set(w.colors).size,7);for(const c of [...w.colors,w.accent,w.second,w.deep])assert.match(c,/^#[0-9a-f]{6}$/);}
 });
 test('broken glass stays within its limit and fades away',()=>{
@@ -200,7 +201,7 @@ test('layouts are well formed, sliding rows have room and portals come in pairs'
   const all=l.rows.join('');for(const mark of 'AB')assert.ok([0,2].includes(all.split(mark).length-1),at);
   if(all.includes('g'))assert.ok(all.includes('w'),at);
  }
- const d=levels.LEVEL_DATA;assert.ok(d.every((l,i)=>!i||l.ballSpeed>d[i-1].ballSpeed&&l.paddleW<d[i-1].paddleW));
+ const d=levels.LEVEL_DATA;assert.ok(d.every((l,i)=>!i||l.boss||l.ballSpeed>d[i-1].ballSpeed&&l.paddleW<d[i-1].paddleW));
 });
 const B=(x,y,type,extra='')=>`{x:${x},baseX:${x},y:${y},w:70,h:22,row:0,col:0,type:"${type}",hits:${['gate','switch','unbreakable'].includes(type)?'Infinity':1},maxHits:1,colIdx:0,score:10,${extra}}`;
 test('a switch opens the gates for a while, and a gate closing on a ball lets it out',()=>{
@@ -222,13 +223,50 @@ test('a moving brick that runs into a ball is hit and pushes the ball clear',()=
  assert.equal(run('bricks[0].hits'),1);assert.ok(run('balls[0].x-bricks[0].x')>=77||run('balls[0].contacts.size')===1);
 });
 test('a portal carries the ball to its twin once, keeping its course',()=>{
- const run=game();run('state.level=13;initLevel(12);const [p,q]=portals;balls=[makeBall(q.x,q.y+q.r-1,-Math.PI/2,6)];usePortals(balls[0])');
+ const run=game();run('state.level=16;initLevel(15);const [p,q]=portals;balls=[makeBall(q.x,q.y+q.r-1,-Math.PI/2,6)];usePortals(balls[0])');
  assert.equal(run('balls[0].x===portals[0].x&&balls[0].y===portals[0].y'),true);assert.equal(run('balls[0].vy'),-6);
  run('usePortals(balls[0])');assert.equal(run('balls[0].y===portals[0].y'),true);
 });
 
 test('portals let a ball go after a few trips, until the paddle returns it',()=>{
- const run=game();run('state.level=13;initLevel(12);balls=[makeBall(0,0,-Math.PI/2,6)];var b=balls[0];for(let i=0;i<9;i++){b.portal=null;b.x=portals[1].x;b.y=portals[1].y;usePortals(b)}');
+ const run=game();run('state.level=16;initLevel(15);balls=[makeBall(0,0,-Math.PI/2,6)];var b=balls[0];for(let i=0;i<9;i++){b.portal=null;b.x=portals[1].x;b.y=portals[1].y;usePortals(b)}');
  assert.equal(run('b.trips'),4);assert.equal(run('b.y===portals[1].y'),true);assert.ok(Math.abs(run('Math.hypot(b.vx,b.vy)')-6)<1e-9);
  run('b.x=paddle.x;b.y=paddle.y-40;b.vx=0;b.vy=6;for(let i=0;i<20&&b.vy>0;i++)advanceBall(b,1)');assert.equal(run('b.trips'),0);
+});
+
+const boss=(stage,opts)=>{const run=game(null,opts);run(`state.level=${stage};initLevel(${stage-1});Math.random=()=>.5`);return run;};
+test('every world ends with its own boss, clear of the walls and the paddle in both shapes',()=>{
+ assert.deepEqual([5,10,15,20,25].map(l=>levels.LEVEL_DATA[l-1].boss),Object.keys(bosses.BOSSES));
+ for(const opts of [undefined,phone])for(const l of [5,10,15,20,25]){
+  const run=boss(l,opts);run('balls[0].sticky=true;bricks=[]');
+  for(let i=0;i<200;i++){run('for(let k=0;k<20;k++)moveBoss(.5)');for(const p of bosses.bossParts(JSON.parse(run('JSON.stringify(boss,(k,v)=>v===Infinity?9e9:v)'))))assert.ok(p.x-p.r>0&&p.x+p.r<800&&p.y-p.r>-20&&p.y+p.r<run('paddle.y')-120,`${l} ${JSON.stringify(p)}`);}
+  assert.equal(run('shots.length'),0,'no attack before the launch');
+ }
+});
+test('a ball hurts the boss once per touch, and beating it clears the level',()=>{
+ const run=boss(5);run('bricks=[];balls=[makeBall(boss.x,boss.y+80,-Math.PI/2,6)];for(let i=0;i<30;i++){balls[0].y-=3;bounceOffBoss(balls[0],.5);if(balls[0].vy>0)break}');
+ assert.equal(run('boss.hp'),11);assert.ok(run('balls[0].vy')>0);assert.equal(run('state.score'),50);
+ run('hitBoss(99,null,0,0);balls=[makeBall(400,400,-1,1)]');assert.equal(run('state.score'),1100);assert.equal(run('state.phase'),'playing');
+ run('for(let i=0;i<400&&state.phase==="playing";i++)update(.5)');assert.equal(run('state.phase'),'levelclear');assert.equal(run('progress.run.level'),6);
+});
+test('guards and a closed eye protect the boss, and ice shards freeze back',()=>{
+ let b=bosses.createBoss('cryo');const part={guard:b.guards[0]};assert.equal(bosses.hurtBoss(b,1,part),false);bosses.hurtBoss(b,1,part);assert.equal(b.guards[0].hits,0);assert.equal(b.hp,b.maxHp);
+ bosses.updateBoss(b,700,{arena:{ui:1,height:560,speed:1},live:false,paddleX:0});assert.equal(b.guards[0].hits,2);
+ b=bosses.createBoss('kraken');b.open=0;assert.equal(bosses.hurtBoss(b,1,null),false);b.open=1;assert.equal(bosses.hurtBoss(b,1,null),true);
+});
+test('a shot shrinks the paddle for a while, and a ball can destroy it',()=>{
+ const run=boss(5);run('shots=[{kind:"drone",x:paddle.x,y:paddle.y-12,vx:0,vy:2,r:9}];balls[0].sticky=true;balls[0].y=100;moveShots(.5)');
+ assert.ok(run('paddle.w')<run('basePaddleWidth()')*.7);assert.equal(run('state.lives'),3);assert.equal(run('shots.length'),0);
+ run('moveShots(JAM_TIME)');assert.equal(run('paddle.w'),run('basePaddleWidth()'));
+ run('balls=[makeBall(200,300,0,1)];shots=[{kind:"drone",x:205,y:300,vx:0,vy:0,r:9}];moveShots(.5)');assert.equal(run('shots.length'),0);assert.equal(run('jam'),0);
+});
+test('shield saves balls, fire spreads, rockets find a brick',()=>{
+ const run=game();run('applyPowerup("SHIELD");balls=[makeBall(100,H-20,Math.PI/2,6)];for(let i=0;i<10;i++)update(.5)');
+ assert.equal(run('state.lives'),3);assert.ok(run('balls[0].vy')<0);
+ run('initLevel(0);Math.random=()=>.99;applyPowerup("FIRE");damageBrick(bricks.find(b=>b.row===2&&b.col===4),balls[0]);resolveExplosions()');assert.ok(run('bricks.length')<=26,String(run('bricks.length')));
+ run('initLevel(0);applyPowerup("ROCKET");for(let i=0;i<400;i++){moveRockets(.5);resolveExplosions()}');assert.ok(run('bricks.length')<30);
+});
+test('saves from before the bosses keep their place',()=>{
+ const old={neon_breakout_progress:'{"unlocked":9,"run":{"level":6,"score":70,"lives":2}}'};
+ const p=createProgress({getItem:k=>old[k]??null,setItem(){}},25,3);assert.equal(p.unlocked,11);assert.deepEqual(p.run,{level:7,score:70,lives:2});
 });
