@@ -64,7 +64,8 @@ function girth(s, length, bulges) {
 }
 
 // points come from smoothPath with its default step.
-export function drawBody(g, skin, { points, length }, { scale, bulges = [], greyTo = 0, glowing = true }) {
+// offset is how far along the whole snake this line starts; total is the whole snake's length.
+export function drawBody(g, skin, { points, length }, { scale, offset = 0, total = length, bulges = [], greyTo = 0, glowing = true }) {
     const base = g.getTransform();
     if (glowing && points.length > 1) {
         g.save();
@@ -83,8 +84,8 @@ export function drawBody(g, skin, { points, length }, { scale, bulges = [], grey
     const lively = skinTexture(skin, scale), grey = greyTo > 0 ? skinTexture(stunned(skin), scale) : null;
     // Straight, even stretches are drawn a whole cell at a time, which keeps very long snakes fast.
     const even = i => {
-        const near = (i - RUN + 1) * STEP, far = i * STEP;
-        if (near < 24 || far > length - taper(length) - 2 || (grey && near < greyTo && far >= greyTo) || bulges.some(s => s > near - 32 && s < far + 32)) return false;
+        const near = offset + (i - RUN + 1) * STEP, far = offset + i * STEP;
+        if (near < 24 || far > total - taper(total) - 2 || (grey && near < greyTo && far >= greyTo) || bulges.some(s => s > near - 32 && s < far + 32)) return false;
         for (let k = 0; k < RUN; k++) if (Math.abs(points[i - k].angle - points[i].angle) > 1e-6) return false;
         return true;
     };
@@ -93,7 +94,8 @@ export function drawBody(g, skin, { points, length }, { scale, bulges = [], grey
         if (i >= RUN && even(i)) { i -= RUN - 1; long = RUN * STEP + 1; }
         // On a bend the outside edge needs longer slices to stay closed.
         else if (Math.abs((points[i + 1] || points[i]).angle - (points[i - 1] || points[i]).angle) > .02) long = STEP + 4;
-        const { x, y, angle } = points[i], s = i * STEP, tall = WIDTH * girth(s, length, bulges);
+        const { x, y, angle } = points[i], s = offset + i * STEP, tall = WIDTH * girth(s, total, bulges);
+        if (s > total || s < 0) continue;
         const cos = Math.cos(angle), sin = Math.sin(angle);
         g.setTransform(base.a * cos, base.d * sin, -base.a * sin, base.d * cos, base.e + base.a * x, base.f + base.d * y);
         g.drawImage(s < greyTo ? grey : lively, (s % PERIOD) * scale, 0, long * scale, WIDTH * scale, -.8, -tall / 2, long, tall);

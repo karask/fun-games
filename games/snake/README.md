@@ -11,6 +11,20 @@ There is no build step or additional dependency.
 - Space or Escape pauses; the visible Pause button works on touchscreens. Resume includes a one-second countdown. Switching tabs or leaving the game window automatically pauses play. Use Resume after returning.
 - After a run, use Play again or Space. A qualifying solo score can be saved with one to three letters/numbers, or skipped.
 
+## Adventure
+
+Twenty levels in five worlds (`levels.js`). Eat the level's apples to open the burrow, then
+reach it. Every crash costs one of three hearts and restarts the snake, but apples already
+eaten still count. A star fruit counts as two apples. Finishing a level opens the next one;
+results are kept in `neon_snake_levels` by level id, so never rename or reuse an id.
+
+Walls stop a head. Portals come in pairs and keep the snake's direction. Gates in groups 0
+and 1 take turns, open for 2.6 seconds each, flicker before closing and never close on a body.
+Moving blocks wait for a body in their way. In Star Void the edges join up.
+Pace is set per level (`step`), 25% slower in Relaxed and 22% faster in Fast.
+
+## Endless and two players
+
 Relaxed runs at 170 ms per move, Fast at 90 ms. Classic starts at 140 ms,
 speeds up by 6 ms every five apples, and caps at 86 ms. In two-player Classic,
 both players' apples contribute to the shared pace.
@@ -55,6 +69,9 @@ Run the deterministic rule regressions with Node 22 or newer:
 node --test games/snake/*.test.mjs
 ```
 
+`levels.test.mjs` checks every layout and has the automatic player in `autoplay.mjs` win
+all twenty levels in both orientations.
+
 The suite covers buffered input, vacating/growing tails, simultaneous
 collisions, growth/shrink limits, scoring, permanent apples, bonus expiry,
 board completion and speed limits.
@@ -73,5 +90,7 @@ Browser checks should cover:
 `renderer.js` draws the board and owns effects and sound; `records.js` renders safe score
 tables using the shared storage helper; `snake-path.js` turns cells
 into a smooth line; `snake-art.js`, `food-art.js`, `scene.js` and `menu-art.js` are
-the pictures, all painted in code with the helpers in `paint.js`. `layout.js` sizes and turns the board;
+the pictures, all painted in code with the helpers in `paint.js`. `looks.js` holds each
+world's colours and plants; `terrain.js` has the rules for walls, portals, gates and movers and
+`terrain-art.js` paints them; `level-menu.js` and `progress.js` are the level screen and its saves. `layout.js` sizes and turns the board;
 `controls.js` reads keys by physical position (any keyboard layout) and swipes.

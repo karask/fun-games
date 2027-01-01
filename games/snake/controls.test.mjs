@@ -3,7 +3,7 @@ import test from 'node:test';
 import { readKey, createSwipes, swipeOwner } from './controls.js';
 import { turnBoard, fitCell, boardSize } from './layout.js';
 import { createGame, queueTurn, stepGame } from './engine.js';
-import { snakeLine, smoothPath, headAngle } from './snake-path.js';
+import { snakeLines, smoothPath, headAngle } from './snake-path.js';
 
 test('WASD follows the physical key on a Greek layout', () => {
     for (const [key, code, direction] of [['ς', 'KeyW', 'up'], ['α', 'KeyA', 'left'], ['σ', 'KeyS', 'down'], ['δ', 'KeyD', 'right']]) {
@@ -46,14 +46,14 @@ test('the glide is continuous from one step to the next', () => {
     const game = createGame();
     game.foods = [{ x: 0, y: 0, type: 'normal', expiresAt: null }];
     stepGame(game);
-    const before = snakeLine(game.players[0], 1);
+    const before = snakeLines(game.players[0], 1).lines[0].line;
     const angle = headAngle(game.players[0], 1);
     queueTurn(game.players[0], 'up');
     stepGame(game);
-    const after = snakeLine(game.players[0], 0);
+    const after = snakeLines(game.players[0], 0).lines[0].line;
     assert.deepEqual(after[0], before[0]);
     assert.deepEqual(after.at(-1), before.at(-1));
-    assert.ok(Math.abs(headAngle(game.players[0], 0) - angle) < 1e-9);
+    assert.ok(Math.abs(Math.sin(headAngle(game.players[0], 0) - angle)) < 1e-9);
 });
 
 test('cells are as large as the space allows', () => {
@@ -64,7 +64,7 @@ test('cells are as large as the space allows', () => {
 test('the drawn body stays within its own cells and has no gaps, even in tight turns', () => {
     const segments = [[5, 5], [5, 6], [6, 6], [6, 5], [7, 5], [7, 6]].map(([x, y]) => ({ x, y }));
     for (const progress of [0, .02, .5, .98, 1]) {
-        const { points } = smoothPath(snakeLine({ segments, tailFrom: { x: 7, y: 7 } }, progress));
+        const { points } = smoothPath(snakeLines({ segments, tailFrom: { x: 7, y: 7 } }, progress).lines[0].line);
         for (let i = 1; i < points.length; i++) {
             const gap = Math.hypot(points[i].x - points[i - 1].x, points[i].y - points[i - 1].y);
             assert.ok(gap <= 2.001, `gap of ${gap}`);

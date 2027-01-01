@@ -1,5 +1,8 @@
-import { DIRECTIONS } from './engine.js';
-import { CELL, snakeLine, smoothPath, headAngle } from './snake-path.js';
+import { DIRECTIONS, getStepMs } from './engine.js';
+import { obstacle, land, jump } from './terrain.js';
+import { createTerrainArt } from './terrain-art.js';
+import { LOOKS } from './looks.js';
+import { CELL, snakeLines, smoothPath, headAngle } from './snake-path.js';
 import { SKINS, drawBody, drawHead } from './snake-art.js';
 import { createFoodArt, foodColor } from './food-art.js';
 import { paintBoard } from './scene.js';
@@ -19,25 +22,25 @@ export function readMood(game, player) {
     if (player.dead) return { mood: 'dead', near: Infinity };
     const direction = DIRECTIONS[player.direction], [head] = player.segments;
     const solid = new Set(game.players.flatMap(other => other.segments.slice(0, -1)).map(({ x, y }) => x + ',' + y));
-    let near = Infinity, mood = 'calm';
+    let near = Infinity, mood = 'calm', at = head;
     for (let i = 1; i <= 3; i++) {
-        const x = head.x + direction.x * i, y = head.y + direction.y * i;
+        const { x, y } = at = land(game, { x: at.x + direction.x, y: at.y + direction.y });
         if (game.foods.some(food => food.x === x && food.y === y)) { near = i; break; }
-        if (i < 3 && (x < 0 || y < 0 || x >= game.width || y >= game.height || solid.has(x + ',' + y))) { mood = 'scared'; break; }
+        if (i < 3 && (obstacle(game, { x, y }) || solid.has(x + ',' + y))) { mood = 'scared'; break; }
     }
     return { mood, near };
 }
 
 export function createRenderer(canvas) {
     const ctx = canvas.getContext('2d');
-    let board, food;
+    let board, food, scenery;
     let effects = [], eaten = [];
     let bodies = [];
     let scale = 0, size = '', clock = 0, shake = 0;
 
     // Drawing uses 20 units per cell; the canvas itself matches the screen's real pixels.
-    function resize(columns, rows, cell, ratio) {
-        const key = [columns, rows, cell, ratio].join();
+    function resize({ width: columns, height: rows, level, terrain }, cell, ratio) {
+        const key = [columns, rows, cell, ratio, level?.id].join(), look = LOOKS[level?.world || 'jungle'];
         if (key === size) return;
         size = key;
         canvas.style.width = columns * cell + 'px';
@@ -45,17 +48,19 @@ export function createRenderer(canvas) {
         canvas.width = Math.round(columns * cell * ratio);
         canvas.height = Math.round(rows * cell * ratio);
         scale = cell * ratio / CELL;
-        board = paintBoard(columns, rows, scale);
+        board = paintBoard(columns, rows, scale, look, terrain);
+        scenery = terrain && createTerrainArt(look, scale);
         food = createFoodArt(scale);
     }
 
-    const bodyState = index => bodies[index] ||= { bulges: [], happy: 0, mouth: 0, grey: 0 };
+    const bodyState = index => bodies[index] ||= { bulges: [], happy: 0, mouth: 0, grey: 0, hidden: 0 };
 
     function feedback(events, reduced) {
         flush(reduced);
         // Food stays visible until the head has glided onto it.
         eaten = events.filter(event => event.type === 'food');
         if (events.some(event => event.type === 'death') && !reduced) shake = .45;
+        for (const event of events) if (event.type === 'exit-open' && !reduced) effects.push({ x: center(event.x), y: center(event.y), vx: 0, vy: 0, pull: 0, life: .7, duration: .7, color: '#ffe98a', ring: 60 });
         for (const event of events) if (event.type === 'death' && !reduced) crash(event);
     }
     const add = (x, y, angle, speed, more) => effects.push({ x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, pull: 0, size: 2, ...more, duration: more.life });
@@ -77,7 +82,7 @@ export function createRenderer(canvas) {
         const color = foodColor(event.food), x = center(event.x), y = center(event.y), many = event.food === 'normal' ? 14 : 24;
         for (let i = 0; i < many; i++) add(x, y, i / many * Math.PI * 2 + Math.random() * .4, 40 + Math.random() * 80, { life: .4 + Math.random() * .35, color: i % 4 ? color : light(color, .6), size: 1.1 + Math.random() * 1.9, pull: 170 });
         effects.push({ x, y, vx: 0, vy: 0, pull: 0, life: .38, duration: .38, color, ring: event.food === 'normal' ? 24 : 38 });
-        effects.push({ x, y: y - 12, vx: 0, vy: -26, pull: 0, life: .95, duration: .95, color: light(color, .45), text: `${event.points > 0 ? '+' : '−'}${Math.abs(event.points)}`, big: event.food === 'golden' });
+        effects.push({ x, y: y - 12, vx: 0, vy: -26, pull: 0, life: .95, duration: .95, color: light(color, .45), text: event.points ? `${event.points > 0 ? '+' : '−'}${Math.abs(event.points)}` : 'Shorter!', big: event.food === 'golden' });
         effects = effects.slice(-160);
     }
 
@@ -100,16 +105,24 @@ export function createRenderer(canvas) {
 
     function drawSnake(game, player, index, progress, delta, reduced) {
         const state = bodyState(index), skin = PLAYER_SKINS[index], seconds = delta / 1000;
-        const line = snakeLine(player, progress), path = smoothPath(line), [head] = line;
+        const { lines, total } = snakeLines(player, progress, (from, to) => jump(game, from, to));
+        const slices = lines.map(({ line, offset }) => ({ path: smoothPath(line), offset }));
         const { mood, near } = readMood(game, player), eating = eaten.some(event => event.player === player.id);
         const wanted = player.dead ? 0 : eating ? 1 : near === 1 ? .9 : near === 2 ? .55 : near === 3 ? .15 : 0;
         state.mouth += (wanted - state.mouth) * Math.min(1, seconds * 16);
         state.happy = Math.max(0, state.happy - seconds);
-        state.bulges = state.bulges.map(s => s + seconds * 210).filter(s => s < path.length);
-        if (player.dead) state.grey = reduced ? Infinity : state.grey + seconds * Math.max(260, path.length * 1.4);
-        drawBody(ctx, skin, path, { scale, bulges: state.bulges, greyTo: state.grey, glowing: !reduced });
+        state.bulges = state.bulges.map(s => s + seconds * 210).filter(s => s < total);
+        if (player.dead) state.grey = reduced ? Infinity : state.grey + seconds * Math.max(260, total * 1.4);
+        // After winning, the snake slips into the burrow: its line stays and the body moves along it.
+        if (game.won && progress >= 1) state.hidden += seconds * total / .75;
+        for (const { path, offset } of [...slices].reverse()) drawBody(ctx, skin, path, { scale, offset: offset + state.hidden, total, bulges: state.bulges, greyTo: state.grey, glowing: !reduced && !game.won });
+        if (state.hidden > 0) return;
 
-        const angle = headAngle(player, progress), target = game.foods[0], idle = idleFace(clock, index);
+        for (const { line: [head], offset } of lines) if (offset === 0) drawFace(game, player, index, head, state, skin, mood, progress, reduced);
+    }
+
+    function drawFace(game, player, index, head, state, skin, mood, progress, reduced) {
+        const angle = headAngle(player, progress), target = game.terrain?.exit.open ? game.terrain.exit : game.foods[0], idle = idleFace(clock, index);
         const aim = target ? Math.atan2(center(target.y) - head.y, center(target.x) - head.x) - angle : 0;
         drawHead(ctx, skin, { ...head, angle, size: 1.04, mouth: state.mouth, ...(reduced ? {} : idle), mood: mood === 'calm' && state.happy && state.mouth < .4 ? 'happy' : mood, look: { x: Math.cos(aim), y: Math.sin(aim) } });
         if (player.dead && !reduced) for (let i = 0; i < 3; i++) {
@@ -154,9 +167,12 @@ export function createRenderer(canvas) {
         const jolt = shake * 11;
         ctx.setTransform(scale, 0, 0, scale, Math.sin(clock * 90) * jolt * scale, Math.cos(clock * 77) * jolt * scale);
         if (eaten.length && progress >= .6) flush(reduced);
+        const stepMs = getStepMs(game), view = { time: game.elapsed - (1 - progress) * stepMs, progress, stepMs, clock, reduced };
+        scenery?.under(ctx, game, view);
         for (const item of game.foods) drawFood(item, game.elapsed, reduced);
         for (const event of eaten) drawFood({ x: event.x, y: event.y, type: event.food }, 0, reduced);
         game.players.forEach((player, index) => drawSnake(game, player, index, progress, delta, reduced));
+        scenery?.over(ctx, game, view);
         if (reduced) effects = [];
         drawEffects(game.width * CELL, seconds);
     }
@@ -178,7 +194,7 @@ export function createSound() {
         const start = context.currentTime;
         const oscillator = context.createOscillator();
         const gain = context.createGain();
-        const frequency = { normal: 600, golden: 950, shrink: 350, death: 130, count: 440, go: 880 }[kind];
+        const frequency = { normal: 600, golden: 950, shrink: 350, death: 130, count: 440, go: 880, 'exit-open': 740, clear: 1050 }[kind];
         oscillator.type = kind === 'death' ? 'triangle' : 'sine';
         oscillator.frequency.setValueAtTime(frequency, start);
         oscillator.frequency.exponentialRampToValueAtTime(kind === 'death' ? 40 : frequency * 1.4, start + .12);

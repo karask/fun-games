@@ -3,12 +3,42 @@ export const CELL = 20;
 const center = value => value * CELL + CELL / 2;
 const between = (from, to, t) => ({ x: center(from.x + (to.x - from.x) * t), y: center(from.y + (to.y - from.y) * t) });
 
-// Corner points: from the gliding head, through its cells, to the gliding tail.
-export function snakeLine({ segments, tailFrom }, progress) {
-    const line = [between(segments[1], segments[0], progress)];
-    for (const segment of segments.slice(1)) line.push({ x: center(segment.x), y: center(segment.y) });
-    if (tailFrom && progress < 1) line.push(between(tailFrom, segments.at(-1), progress));
-    return line;
+// Corner points from the gliding head, through the cells, to the gliding tail. Portals and joined edges
+// split the snake into several lines; each says how far along the snake it starts (offset).
+// link(from, to) describes a jump between two cells that don't touch, or returns null.
+export function snakeLines({ segments, tailFrom }, progress, link = () => null) {
+    const first = link(segments[1], segments[0]), lines = [];
+    let line, offset = 0;
+    const open = (at, start) => { line = [at]; offset = start; };
+    const close = () => {
+        let length = 0;
+        for (let i = 1; i < line.length; i++) length += Math.hypot(line[i].x - line[i - 1].x, line[i].y - line[i - 1].y);
+        if (length > .01) lines.push({ line, offset });
+        return offset + length;
+    };
+    const put = point => line.push(point), at = cell => ({ x: center(cell.x), y: center(cell.y) });
+    if (first) {
+        // Crossing an edge shows the head on both sides at once; a portal swallows it on the near side.
+        if (first.edge) { open(between(first.enter, segments[0], progress), 0); put(at(first.enter)); close(); }
+        open(between(segments[1], first.leave, progress), 0);
+    } else open(between(segments[1], segments[0], progress), 0);
+    for (let i = 1; i < segments.length; i++) {
+        put(at(segments[i]));
+        const jump = i + 1 < segments.length && link(segments[i + 1], segments[i]);
+        if (!jump) continue;
+        if (jump.edge) put(at(jump.enter));
+        const end = close();
+        open(at(jump.leave), end - (jump.edge ? CELL : 0));
+    }
+    const last = segments.at(-1), tail = tailFrom && progress < 1 && link(tailFrom, last);
+    if (tail) {
+        if (tail.edge) put(at(tail.enter));
+        const end = close();
+        open(at(tail.leave), end - (tail.edge ? CELL : 0));
+        put(between(tailFrom, tail.leave, progress));
+    } else if (tailFrom && progress < 1) put(between(tailFrom, last, progress));
+    const total = close();
+    return { lines, total };
 }
 
 // Evenly spaced points along the line with rounded corners. Each has x, y and the angle towards the tail.
@@ -46,10 +76,9 @@ export function smoothPath(line, step = 2, radius = CELL * .48) {
 }
 
 // The head swings round a corner over the first part of a step instead of snapping.
-export function headAngle({ segments: [head, neck, next] }, progress) {
-    const now = Math.atan2(head.y - neck.y, head.x - neck.x);
-    if (!next) return now;
-    const turn = Math.atan2(Math.sin(now - Math.atan2(neck.y - next.y, neck.x - next.x)), Math.cos(now - Math.atan2(neck.y - next.y, neck.x - next.x)));
-    const t = Math.min(1, progress / .5);
+const ANGLES = { right: 0, down: Math.PI / 2, left: Math.PI, up: -Math.PI / 2 };
+export function headAngle({ direction, lastDirection }, progress) {
+    const now = ANGLES[direction], before = ANGLES[lastDirection];
+    const turn = Math.atan2(Math.sin(now - before), Math.cos(now - before)), t = Math.min(1, progress / .5);
     return now - turn * (1 - t * t * (3 - 2 * t));
 }
