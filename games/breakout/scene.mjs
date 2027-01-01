@@ -1,21 +1,21 @@
 import { light, dark, fade, mix, gradient, radial, shape, glow, surface } from './paint.mjs';
 import { paintBackdrop, animateBackdrop } from './backdrops.mjs';
+import { drawBoss, drawShots, drawHealth } from './boss-art.mjs';
 import { paintBricks, PAD, ICONS } from './sprites.mjs';
 
 // Draws one moment of the game. It only reads the view and never changes the game.
 const W = 800;
-// A through ball burns; in the forge, where everything does, it turns cold instead.
-const ballColor = (ball, world) => !ball.through ? world.accent : world.id === 'forge' ? '#5fe4ff' : '#ff9a35';
+const ballColor = (ball, world) => ball.fire ? '#ff6a1f' : ball.through ? '#b6ff4a' : world.accent;
 export function createScene() {
     let backdrop = null, sprites = null, wanted = '', since = 0, built = '';
 
     // Repainting takes a moment, so while a window is being resized the old pictures are stretched.
     function prepare(view, scale, now) {
-        const key = [view.world.id, view.H, view.brickH, Math.round(scale * 50)].join();
+        const key = [view.world.id, view.H, view.brickH, Math.round(scale * 50), !!view.boss].join();
         if (key === built) return;
         if (key !== wanted) { wanted = key; since = now; }
         if (built && built.split(',')[0] === view.world.id && now - since < 180) return;
-        backdrop = paintBackdrop(view.world, view.H, Math.min(scale, 1.6));
+        backdrop = paintBackdrop(view.world, view.H, Math.min(scale, 1.6), !!view.boss);
         sprites = paintBricks(view.world, view.brickW, view.brickH, Math.max(1, scale));
         built = key;
     }
@@ -154,9 +154,32 @@ export function createScene() {
         }
     }
 
+    function rockets(g, view) {
+        for (const m of view.rockets) {
+            const a = Math.atan2(m.vy, m.vx) + Math.PI / 2, s = view.ui ** .7;
+            g.save(); g.translate(m.x, m.y); g.rotate(a); g.scale(s, s);
+            g.save(); g.globalCompositeOperation = 'lighter'; glow(g, 0, 12, 17, '#ffb04a', .9); g.fillStyle = gradient(g, 0, 8, 0, 34, [0, '#fff3c0'], [.3, '#ff9a2e'], [1, '#ff4a1c00']); shape(g, [[-3.5, 8], [3.5, 8], [0, view.still ? 26 : 27 + Math.sin(view.time * 40) * 6]]); g.fill(); g.restore();
+            g.fillStyle = '#ff4fa0'; shape(g, [[-7, 10], [-3, 2], [3, 2], [7, 10]]); g.fill();
+            g.fillStyle = gradient(g, -4, 0, 4, 0, [0, '#ffffff'], [.5, '#b9c4d8'], [1, '#56617a']); g.beginPath(); g.moveTo(0, -12); g.quadraticCurveTo(5, -5, 4, 9); g.lineTo(-4, 9); g.quadraticCurveTo(-5, -5, 0, -12); g.fill();
+            g.fillStyle = '#ff3d5a'; g.beginPath(); g.moveTo(0, -12); g.quadraticCurveTo(3.6, -8, 4, -4); g.lineTo(-4, -4); g.quadraticCurveTo(-3.6, -8, 0, -12); g.fill();
+            g.restore();
+        }
+    }
+    // The shield under the paddle that sends lost balls back.
+    function shield(g, view) {
+        const left = view.boosts.SHIELD;
+        if (!(left > 0)) return;
+        const y = view.H - 9, blink = left < 120 && !view.still ? .45 + .55 * Math.abs(Math.sin(left * .12)) : 1, hit = view.shieldHit / 12;
+        g.save(); g.globalCompositeOperation = 'lighter'; g.globalAlpha = blink;
+        g.fillStyle = gradient(g, 0, y - 26, 0, y + 9, [0, '#5fe4ff00'], [.75, fade('#5fe4ff', .35 + hit * .4)], [1, '#5fe4ff22']); g.fillRect(5, y - 26, W - 10, 35);
+        g.fillStyle = '#e4fbff'; g.fillRect(5, y - 1.5, W - 10, 3);
+        g.strokeStyle = fade('#5fe4ff', .5); g.lineWidth = 1.2; g.beginPath(); for (let x = 12; x < W; x += 26) { g.moveTo(x, y); g.lineTo(x + 7, y - 9); g.lineTo(x + 19, y - 9); g.lineTo(x + 26, y); } g.stroke();
+        g.restore();
+    }
+
     function paddle(g, view) {
         const p = view.paddle, { world, time, still, H } = view, h = p.h * 1.25, w = p.w, flash = Math.min(1, (p.flash || 0) / 8);
-        const color = view.boosts.MAGNET > 0 ? '#b79cff' : view.boosts.LASER > 0 ? '#ff5a6c' : world.accent, cap = h * 1.15;
+        const color = view.jam > 0 ? '#ff5a3c' : view.boosts.MAGNET > 0 ? '#b79cff' : view.boosts.LASER > 0 ? '#ff5a6c' : world.accent, cap = h * 1.15;
         g.save(); g.translate(p.x, p.y - p.h / 2 + (still ? 0 : flash * 3));
         g.save(); g.globalCompositeOperation = 'lighter';
         g.save(); g.scale(1, .3); glow(g, 0, h * 2, w * .78, color, .6 + flash * .4); g.restore();
@@ -190,7 +213,14 @@ export function createScene() {
         g.fillStyle = gradient(g, 0, h * .38, 0, h * .8, [0, '#ffffff'], [.4, light(color, .3)], [1, dark(color, .3)]); shape(g, [[-h * .85, h * .55], [-h * .62, h * .42], [h * .62, h * .42], [h * .85, h * .55], [h * .62, h * .78], [-h * .62, h * .78]]); g.fill();
         g.save(); g.globalCompositeOperation = 'lighter'; glow(g, 0, h * .58, h * 1.5, color, .5); if (flash) glow(g, 0, 0, w * .5, color, flash * .5);
         if (view.boosts.MAGNET > 0) for (let i = 0; i < 3; i++) { const k = still ? i / 3 : (i / 3 + time * .8) % 1; g.strokeStyle = fade('#cdb8ff', .75 * (1 - k)); g.lineWidth = 2; g.beginPath(); g.ellipse(0, 0, w * .48, h * (.4 + k * 2.6), 0, Math.PI, 0); g.stroke(); }
-        g.restore(); g.restore();
+        g.restore();
+        if (view.jam > 0) {
+            // Sparks while the paddle is damaged.
+            g.save(); g.globalCompositeOperation = 'lighter'; const beat = view.still ? 1 : Math.floor(time * 14);
+            for (let i = 0; i < 3; i++) { const x = Math.sin(beat * 7.3 + i * 2.1) * w * .45, y = Math.cos(beat * 3.1 + i) * h * .4 + h * .4; glow(g, x, y, h * .7, '#ffd24a', .9); g.strokeStyle = '#fff2b0'; g.lineWidth = 1.3; g.beginPath(); g.moveTo(x, y); g.lineTo(x + 7, y - 8); g.lineTo(x + 5, y - 15); g.stroke(); }
+            g.restore();
+        }
+        g.restore();
     }
 
     function capsules(g, view) {
@@ -229,7 +259,10 @@ export function createScene() {
             g.drawImage(backdrop, 0, 0, W, view.H);
             animateBackdrop(view.world, g, view.H, view.still ? 6 : view.time);
             if (view.shake > 0 && !view.still) g.translate(Math.sin(now * .09) * view.shake, Math.cos(now * .113) * view.shake);
-            walls(g, view); portals(g, view); bricks(g, view); effects(g, view); capsules(g, view); aim(g, view); balls(g, view); paddle(g, view);
+            walls(g, view); portals(g, view);
+            if (view.boss) drawBoss(g, view.boss, view);
+            bricks(g, view); effects(g, view); capsules(g, view); drawShots(g, view); rockets(g, view); aim(g, view); shield(g, view); balls(g, view); paddle(g, view);
+            if (view.boss) drawHealth(g, view.boss, view);
         },
     };
 }

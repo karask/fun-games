@@ -188,5 +188,8 @@ export const ICONS = {
     LIFE(g) { g.beginPath(); g.moveTo(0, 8); g.bezierCurveTo(-13, -1, -7, -10, 0, -4); g.bezierCurveTo(7, -10, 13, -1, 0, 8); g.fill(); },
     SMALL(g) { disc(g, 0, 0, 2.6); line(g, [-9, -4], [-5.5, 0], [-9, 4]); line(g, [9, -4], [5.5, 0], [9, 4]); },
     THROUGH(g) { line(g, [0, 9], [0, -7]); line(g, [-5, -2.5], [0, -8], [5, -2.5]); line(g, [-8, 3], [-3.5, 3]); line(g, [3.5, 3], [8, 3]); },
+    SHIELD(g) { g.beginPath(); g.moveTo(0, -8.5); g.lineTo(7.5, -5.5); g.quadraticCurveTo(7.5, 4.5, 0, 9); g.quadraticCurveTo(-7.5, 4.5, -7.5, -5.5); g.closePath(); g.stroke(); },
+    FIRE(g) { g.beginPath(); g.moveTo(0, -9); g.bezierCurveTo(2, -4, 8, -2, 7, 4); g.bezierCurveTo(6, 10, -6, 10, -7, 4); g.bezierCurveTo(-7.5, 1, -5, -1, -4, -4); g.quadraticCurveTo(-2, -2, -1.5, -1); g.quadraticCurveTo(1, -4, 0, -9); g.fill(); },
+    ROCKET(g) { g.beginPath(); g.moveTo(0, -9); g.quadraticCurveTo(5, -4, 4, 4); g.lineTo(7, 8); g.lineTo(-7, 8); g.lineTo(-4, 4); g.quadraticCurveTo(-5, -4, 0, -9); g.fill(); },
     MAGNET(g) { g.beginPath(); g.arc(0, -1, 6, Math.PI, 0); g.lineTo(6, 7); g.moveTo(-6, -1); g.lineTo(-6, 7); g.stroke(); line(g, [-9, 7.5], [-3, 7.5]); line(g, [3, 7.5], [9, 7.5]); },
 };

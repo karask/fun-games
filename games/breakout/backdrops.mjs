@@ -328,7 +328,7 @@ function iceLive(g, H, t) {
 }
 
 // ── Deep Void ─────────────────────────────────────────
-function voidSpace(g, H) {
+function voidSpace(g, H, bossFight) {
     const r = random(99), n = noise(61), ratio = H / W;
     g.fillStyle = '#05020f'; g.fillRect(0, 0, W, H);
     g.drawImage(texture(240, Math.round(240 * ratio), (x, y) => {
@@ -360,7 +360,8 @@ function voidSpace(g, H) {
     g.beginPath(); g.arc(px, py, R + .7, 0, 7); g.fill();
     g.strokeStyle = '#ffc9f0'; g.globalAlpha = .55; g.lineWidth = 1.6; g.beginPath(); g.arc(px, py, R, -1.75, .25); g.stroke(); g.globalAlpha = 1;
     ring(0, Math.PI);
-    // A black hole far away.
+    // A black hole far away, unless the boss is one.
+    if (bossFight) return;
     const bx = 628, by = H * .62, b = Math.min(46, H * .05);
     add(g, () => { glow(g, bx, by, b * 4.2, '#ff8a4a', .45); glow(g, bx, by, b * 2.3, '#ffd59a', .6); });
     g.save(); g.translate(bx, by); g.rotate(.22);
@@ -386,10 +387,10 @@ function voidLive(g, H, t) {
 }
 
 const BACKDROPS = { city: [city, cityLive], reef: [reef, reefLive], forge: [forge, forgeLive], ice: [ice, iceLive], void: [voidSpace, voidLive] };
-export function paintBackdrop(world, height, scale) {
+export function paintBackdrop(world, height, scale, bossFight = false) {
     const canvas = surface(W * scale, height * scale), g = canvas.getContext('2d');
     g.setTransform(canvas.width / W, 0, 0, canvas.height / height, 0, 0);
-    BACKDROPS[world.id][0](g, height);
+    BACKDROPS[world.id][0](g, height, bossFight);
     vignette(g, height, world.deep);
     return canvas;
 }

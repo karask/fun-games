@@ -59,7 +59,7 @@
         <section class="overlay" id="start-screen" aria-labelledby="menu-title">
             <div class="menu-art" aria-hidden="true">
                 <canvas id="menu-scene"></canvas>
-                <div class="art-caption"><span>5 worlds</span><span>20 levels</span><span>8 power-ups</span></div>
+                <div class="art-caption"><span>5 worlds</span><span>20 levels</span><span>5 bosses</span></div>
             </div>
             <div class="menu-content">
                 <div class="menu-topline"><p class="eyebrow">EVERY BOUNCE IS A NEW CHANCE.</p><button data-sound-toggle aria-pressed="true">Sound on</button></div>
@@ -86,7 +86,7 @@
 
         <!-- Level Clear Screen -->
         <div class="overlay hidden" id="level-clear-screen">
-            <div class="level-clear-title">LEVEL CLEAR!</div>
+            <div class="level-clear-title" id="level-clear-title">LEVEL CLEAR!</div>
             <div class="level-info" id="level-clear-info">PREPARE FOR LEVEL 2</div>
             <div class="final-score">SCORE: <span id="clear-score-val">0</span></div>
             <button class="btn btn-primary" id="next-btn" onclick="window.nextLevel()">NEXT LEVEL →</button>
@@ -120,7 +120,7 @@
         <!-- Victory Screen -->
         <div class="overlay hidden" id="victory-screen">
             <div class="win-title">YOU WIN!</div>
-            <div class="level-info">ALL 20 LEVELS CLEARED!</div>
+            <div class="level-info">ALL FIVE WORLDS CLEARED!</div>
             <div class="final-score">FINAL SCORE: <span id="win-score-val">0</span></div>
             
             <div id="win-leaderboard" style="margin-bottom: 20px; width: 300px; display: none;"></div>

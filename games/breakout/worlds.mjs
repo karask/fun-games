@@ -1,5 +1,5 @@
-// Five worlds of four levels. The seven colors are the brick colors 1 to 7 of the level data.
-export const LEVELS_PER_WORLD = 4;
+// Five worlds of four levels and a boss. The seven colors are the brick colors 1 to 7 of the level data.
+export const LEVELS_PER_WORLD = 5;
 export const WORLDS = [
     { id: 'city', name: 'Neon City', accent: '#35e6ff', second: '#ff4fa8', deep: '#0a0820',
         colors: ['#19dcff', '#8a5cff', '#ff3f9e', '#ffbe3a', '#ff4a55', '#38ec96', '#ff86c0'] },

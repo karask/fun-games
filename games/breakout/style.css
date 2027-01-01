@@ -48,6 +48,7 @@ button:hover { background: #2b4853; }
 .eyebrow { font-size: 10px; font-weight: 750; letter-spacing: 1.5px; color: #94dcd3; }
 .powerup-toast { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); color: #c4f9ef; border: 1px solid #416473; background: #0a1828ed; border-radius: 6px; padding: 8px 16px; font-size: 14px; white-space: nowrap; opacity: 0; pointer-events: none; z-index: 10; }
 .powerup-toast.show { opacity: 1; }
+.powerup-toast.low { top: 44px; }
 #game-container.is-menu { width: min(900px, calc(100vw - 32px)); }
 .is-menu #hud, .is-menu #arena, .is-menu .play-footer, .is-menu .play-actions { display: none; }
 #start-screen { position: static; min-height: 640px; display: grid; grid-template-columns: .95fr 1fr; padding: 0; gap: 0; background: #111e2a; text-align: left; }
@@ -63,8 +64,10 @@ button:hover { background: #2b4853; }
 .start-button[hidden], #retry-btn[hidden] { display: none; }
 .level-picker { margin-top: 20px; }
 #level-grid { display: grid; gap: 6px; margin-top: 10px; }
-.world-row { display: grid; grid-template-columns: minmax(0, 1.9fr) repeat(4, minmax(44px, 1fr)); gap: 6px; align-items: center; font-size: 13px; font-weight: 650; color: var(--world); }
+.world-row { display: grid; grid-template-columns: minmax(0, 2fr) repeat(5, minmax(38px, 1fr)); gap: 6px; align-items: center; font-size: 13px; font-weight: 650; color: var(--world); }
 #level-grid button { padding: 0; font-size: 14px; border-color: color-mix(in srgb, var(--world) 45%, #1c303c); color: #f2fbff; }
+#level-grid .boss-level { font-size: 12px; color: #1a0a10; background: var(--world); border-color: var(--world); }
+#level-grid .boss-level:disabled { color: var(--world); }
 #level-grid button:disabled { opacity: .4; border-color: #36515d; cursor: default; background: transparent; }
 .controls-grid { display: grid; gap: 10px; margin: 22px 0 16px; }
 .controls-grid > div { display: flex; align-items: center; gap: 12px; }

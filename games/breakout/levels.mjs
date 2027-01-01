@@ -1,4 +1,6 @@
-// Twenty levels, ten columns wide and at most ten rows deep.
+import { BOSSES } from './bosses.mjs';
+
+// Twenty levels and five bosses, one at the end of each world. Levels are ten columns wide and at most ten rows deep.
 //   .    empty                1-7  glass in the world's colors
 //   s    armored, two hits    u    steel, never breaks
 //   x    blast brick          r    living brick: grows back, not needed to clear the level
@@ -6,6 +8,7 @@
 //   A B  portals in pairs: in at one, out at the other
 // slides: rows that move sideways, as { row: [columns each way, seconds per round trip, start 0..1] }.
 export const COLS = 10, MAX_ROWS = 10;
+const open = Array(7).fill('..........');
 const LAYOUTS = [
     // ── Neon City: the basics ──
     { name: 'First Light', tip: 'The edges of the paddle send the ball out sharply.', rows: [
@@ -36,6 +39,7 @@ const LAYOUTS = [
         '1.222222.1',
         '3333ss3333',
         '..555555..'] },
+    { boss: 'drone', rows: [...open, '..........', '.11.33.11.', '22..22..22'] },
 
     // ── Sunken Reef: bricks that drift and bricks that grow ──
     { name: 'Big Fish', tip: 'Some bricks move. Aim where they will be.', slides: { 1: [1, 9, 0], 2: [1, 9, 0], 3: [1, 9, 0], 4: [1, 9, 0], 5: [1, 9, 0] }, rows: [
@@ -72,6 +76,7 @@ const LAYOUTS = [
         '.5..rr..5.',
         '.r.5..5.r.',
         '.5......5.'] },
+    { boss: 'kraken', rows: [...open, '..........', 'r.55..55.r', '.66.rr.66.'] },
 
     // ── Ember Forge: gates, switches and blasts ──
     { name: 'Furnace Door', tip: 'Hit a switch to open the gates for a while.', rows: [
@@ -112,6 +117,7 @@ const LAYOUTS = [
         '3322222233',
         '..........',
         '..w.44.w..'] },
+    { boss: 'titan', rows: [...open, '..........', '.s3x..x3s.', '2.22..22.2'] },
 
     // ── Aurora Ice: portals ──
     { name: 'Mirror Lake', tip: 'Portals carry the ball from one ring to the other.', rows: [
@@ -152,6 +158,7 @@ const LAYOUTS = [
         '.55555555.',
         '..........',
         'A........B'] },
+    { boss: 'cryo', rows: ['A........B', ...open, '.77.44.77.', 'B.11..11.A'] },
 
     // ── Deep Void: everything together ──
     { name: 'Asteroid Belt', slides: { 0: [2, 8, 0], 1: [1, 6, .5], 2: [2, 10, .25], 3: [2, 7, .75], 4: [1, 9, 0], 5: [2, 8, .5] }, rows: [
@@ -195,12 +202,19 @@ const LAYOUTS = [
         '..555555..',
         '.r.w..w.r.',
         'B...22...A'] },
+    { boss: 'void', rows: ['A........B', ...open, 'r.ss..ss.r', 'B..6446..A'] },
 ];
 // Speed, paddle and help change in even steps, so no level is a sudden jump.
-export const LEVEL_DATA = LAYOUTS.map((level, i) => ({
-    slides: {}, tip: '', ...level,
-    ballSpeed: 6 + i * .12, paddleW: 110 - i * 1.25, powerupFreq: .2 + i * .006,
-}));
+let number = 0;
+export const LEVEL_DATA = LAYOUTS.map(level => {
+    if (!level.boss) number++;
+    const i = number - 1, boss = BOSSES[level.boss];
+    return {
+        slides: {}, tip: boss?.tip || '', name: boss?.name, ...level, number: level.boss ? 0 : number,
+        ballSpeed: 6 + i * .12, paddleW: 110 - i * 1.25, powerupFreq: (level.boss ? .35 : .2) + i * .006,
+    };
+});
+export const levelLabel = stage => LEVEL_DATA[stage - 1].boss ? 'Boss' : String(LEVEL_DATA[stage - 1].number);
 
 const TYPES = { s: 'strong', x: 'explosive', u: 'unbreakable', g: 'gate', w: 'switch', r: 'living' };
 export const typeOf = mark => TYPES[mark] || (/[1-7]/.test(mark) ? 'basic' : null);
