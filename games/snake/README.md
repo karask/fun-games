@@ -13,7 +13,7 @@ There is no build step or additional dependency.
 
 ## Adventure
 
-Twenty levels in five worlds (`levels.js`). Eat the level's apples to open the burrow, then
+Twenty-five levels in five worlds (`levels.js`), the fifth of each a boss. Eat the level's apples to open the burrow, then
 reach it. Every crash costs one of three hearts and restarts the snake, but apples already
 eaten still count. A star fruit counts as two apples. Finishing a level opens the next one;
 results are kept in `neon_snake_levels` by level id, so never rename or reuse an id.
@@ -21,6 +21,12 @@ results are kept in `neon_snake_levels` by level id, so never rename or reuse an
 Walls stop a head. Portals come in pairs and keep the snake's direction. Gates in groups 0
 and 1 take turns, open for 2.6 seconds each, flicker before closing and never close on a body.
 Moving blocks wait for a body in their way. In Star Void the edges join up.
+Solo games also drop three powers (`POWERS` in `engine.js`): slow time, ghost and magnet. Some levels
+have rival snakes (`rivals.js`) that race for the apples; one that crashes leaves two star fruits and
+returns after seven seconds. Bosses (`bosses.js`) are hurt by sting berries, one hit each, and grow
+fiercer at half health. Every attack is shown before it lands. `brain.js` steers rivals, the Void
+Serpent and the automatic player.
+
 Pace is set per level (`step`), 25% slower in Relaxed and 22% faster in Fast.
 
 ## Endless and two players
@@ -69,8 +75,8 @@ Run the deterministic rule regressions with Node 22 or newer:
 node --test games/snake/*.test.mjs
 ```
 
-`levels.test.mjs` checks every layout and has the automatic player in `autoplay.mjs` win
-all twenty levels in both orientations.
+`levels.test.mjs` checks every layout, `powers.test.mjs` the powers, rivals and bosses, and the two
+`playthrough-*.test.mjs` files have the automatic player in `autoplay.mjs` win every level in both orientations.
 
 The suite covers buffered input, vacating/growing tails, simultaneous
 collisions, growth/shrink limits, scoring, permanent apples, bonus expiry,
@@ -92,5 +98,5 @@ tables using the shared storage helper; `snake-path.js` turns cells
 into a smooth line; `snake-art.js`, `food-art.js`, `scene.js` and `menu-art.js` are
 the pictures, all painted in code with the helpers in `paint.js`. `looks.js` holds each
 world's colours and plants; `terrain.js` has the rules for walls, portals, gates and movers and
-`terrain-art.js` paints them; `level-menu.js` and `progress.js` are the level screen and its saves. `layout.js` sizes and turns the board;
+`terrain-art.js` paints them; `boss-art.js` paints bosses and their attacks; `level-menu.js` and `progress.js` are the level screen and its saves. `layout.js` sizes and turns the board;
 `controls.js` reads keys by physical position (any keyboard layout) and swipes.

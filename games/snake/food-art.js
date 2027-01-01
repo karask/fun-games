@@ -1,4 +1,4 @@
-import { surface, linear, radial, disc, glow } from './paint.js';
+import { light, dark, surface, linear, radial, disc, glow } from './paint.js';
 
 const SIZE = 32; // units; a board cell is 20
 function shine(g, x, y, rx, ry, turn, alpha = .75) { disc(g, x, y, rx, `rgba(255,255,255,${alpha})`, ry, turn); }
@@ -60,7 +60,39 @@ function mushroom(g) {
     cap(); g.strokeStyle = '#d9a8ff'; g.lineWidth = .7; g.stroke();
     shine(g, -5, -6.4, .9, 2.2, .8, .6);
 }
-const ART = { normal: [apple, '#ff3b64'], golden: [starfruit, '#ffc62e'], shrink: [mushroom, '#a65cff'] };
+// The charged berry that hurts a boss.
+function berry(g) {
+    for (const [x, y, r] of [[-4.6, 2.6, 5.4], [4.6, 2.6, 5.4], [0, -4, 5.6], [0, 5.6, 5]]) {
+        disc(g, x, y, r + .6, '#b8fbff'); disc(g, x, y, r, radial(g, x - 1.6, y - 2, r * 1.5, [0, '#d8feff'], [.35, '#2fd6ff'], [1, '#0b3fa8'])); shine(g, x - 1.7, y - 2, 1, 1.5, .6, .9);
+    }
+    g.fillStyle = '#fff36b'; g.strokeStyle = '#8a5a00'; g.lineWidth = .8; g.lineJoin = 'round';
+    g.beginPath(); g.moveTo(1.8, -6); g.lineTo(-3.4, 1.8); g.lineTo(-.4, 1.8); g.lineTo(-1.8, 8); g.lineTo(4, -.8); g.lineTo(.8, -.8); g.closePath(); g.fill(); g.stroke();
+    g.fillStyle = '#7dff8a'; for (const turn of [-.9, 0, .9]) { g.save(); g.translate(0, -8.6); g.rotate(turn); g.beginPath(); g.moveTo(0, 1); g.quadraticCurveTo(-2, -2.6, 0, -4.6); g.quadraticCurveTo(2, -2.6, 0, 1); g.fill(); g.restore(); }
+}
+function bubble(g, color) {
+    disc(g, 0, 0, 11.6, radial(g, -3, -4, 15, [0, light(color, .55) + 'cc'], [.55, color + '99'], [1, dark(color, .45)]));
+    g.strokeStyle = light(color, .6); g.lineWidth = 1.1; g.beginPath(); g.arc(0, 0, 11.4, 0, Math.PI * 2); g.stroke();
+}
+function hourglass(g) {
+    bubble(g, '#37b6ff');
+    g.fillStyle = '#eafaff'; g.beginPath(); g.moveTo(-4.6, -6); g.lineTo(4.6, -6); g.lineTo(.9, 0); g.lineTo(4.6, 6); g.lineTo(-4.6, 6); g.lineTo(-.9, 0); g.closePath(); g.fill();
+    g.fillStyle = '#ffc64a'; g.beginPath(); g.moveTo(-2.7, -3.4); g.lineTo(2.7, -3.4); g.lineTo(0, .2); g.fill(); g.beginPath(); g.moveTo(-3.6, 5.6); g.quadraticCurveTo(0, 1.6, 3.6, 5.6); g.fill();
+    g.strokeStyle = '#b87a2a'; g.lineWidth = 2; g.lineCap = 'round'; g.beginPath(); g.moveTo(-5.2, -6.8); g.lineTo(5.2, -6.8); g.moveTo(-5.2, 6.8); g.lineTo(5.2, 6.8); g.stroke(); shine(g, -6.6, -6, 1.2, 2.4, .8);
+}
+function spook(g) {
+    bubble(g, '#9a7bff');
+    g.beginPath(); g.moveTo(-5.4, 6.6); g.lineTo(-5.4, -1.4); g.bezierCurveTo(-5.4, -9, 5.4, -9, 5.4, -1.4); g.lineTo(5.4, 6.6); g.lineTo(3.4, 4.6); g.lineTo(1.7, 6.6); g.lineTo(0, 4.6); g.lineTo(-1.7, 6.6); g.lineTo(-3.4, 4.6); g.closePath();
+    g.fillStyle = linear(g, 0, -7, 0, 7, [0, '#ffffff'], [1, '#d5c8ff']); g.fill();
+    for (const x of [-2.1, 2.1]) { disc(g, x, -1.6, 1.25, '#2b1a66', 1.7); disc(g, x + .4, -2.2, .4, '#ffffff'); } disc(g, 0, 1.9, 1, '#2b1a66', 1.2); shine(g, -6.6, -6, 1.2, 2.4, .8);
+}
+function magnet(g) {
+    bubble(g, '#24d3b0');
+    g.lineWidth = 4.2; g.lineCap = 'butt'; g.strokeStyle = '#7a0f2a'; g.beginPath(); g.moveTo(-4.4, -5.6); g.lineTo(-4.4, .6); g.arc(0, .6, 4.4, Math.PI, 0, true); g.lineTo(4.4, -5.6); g.stroke();
+    g.lineWidth = 3; g.strokeStyle = '#ff2f55'; g.stroke(); g.fillStyle = '#f2f6ff'; g.fillRect(-6.4, -6.4, 4, 3); g.fillRect(2.4, -6.4, 4, 3); shine(g, -6.6, -6.6, 1, 2, .8);
+}
+const ART = { normal: [apple, '#ff3b64'], golden: [starfruit, '#ffc62e'], shrink: [mushroom, '#a65cff'],
+    berry: [berry, '#2fd6ff'], slow: [hourglass, '#37b6ff'], ghost: [spook, '#9a7bff'], magnet: [magnet, '#24d3b0'],
+};
 
 // Each picture is painted once per size, with its halo, and then only copied.
 export function createFoodArt(scale) {

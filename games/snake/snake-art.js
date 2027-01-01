@@ -3,6 +3,8 @@ import { mix, light, dark, fade, surface, linear, radial, disc } from './paint.j
 export const SKINS = {
     viper: { base: '#5fd62f', deep: '#0e5a33', mark: '#0b7a4b', accent: '#d8ff5a', rim: '#35f2d0', eye: '#ffe14d', pattern: 'diamond' },
     cobra: { base: '#4a7dff', deep: '#1a1f7a', mark: '#7a2bd6', accent: '#ff7be5', rim: '#6fd8ff', eye: '#ffb0f2', pattern: 'band' },
+    rival: { base: '#ff7a2f', deep: '#6e1030', mark: '#b3123f', accent: '#ffe06a', rim: '#ffb04a', eye: '#fff27a', pattern: 'band' },
+    serpent: { base: '#5a2bb8', deep: '#12052e', mark: '#1b0a45', accent: '#ffcf4a', rim: '#ff6fe0', eye: '#ff4f5e', pattern: 'diamond' },
 };
 const STEP = 2, PERIOD = 40, WIDTH = 20, STRIP = PERIOD + 24, RUN = 10;
 const textures = new Map();
@@ -65,7 +67,7 @@ function girth(s, length, bulges) {
 
 // points come from smoothPath with its default step.
 // offset is how far along the whole snake this line starts; total is the whole snake's length.
-export function drawBody(g, skin, { points, length }, { scale, offset = 0, total = length, bulges = [], greyTo = 0, glowing = true }) {
+export function drawBody(g, skin, { points, length }, { scale, offset = 0, total = length, thick = 1, bulges = [], greyTo = 0, glowing = true }) {
     const base = g.getTransform();
     if (glowing && points.length > 1) {
         g.save();
@@ -94,7 +96,7 @@ export function drawBody(g, skin, { points, length }, { scale, offset = 0, total
         if (i >= RUN && even(i)) { i -= RUN - 1; long = RUN * STEP + 1; }
         // On a bend the outside edge needs longer slices to stay closed.
         else if (Math.abs((points[i + 1] || points[i]).angle - (points[i - 1] || points[i]).angle) > .02) long = STEP + 4;
-        const { x, y, angle } = points[i], s = offset + i * STEP, tall = WIDTH * girth(s, total, bulges);
+        const { x, y, angle } = points[i], s = offset + i * STEP, tall = WIDTH * thick * girth(s, total, bulges);
         if (s > total || s < 0) continue;
         const cos = Math.cos(angle), sin = Math.sin(angle);
         g.setTransform(base.a * cos, base.d * sin, -base.a * sin, base.d * cos, base.e + base.a * x, base.f + base.d * y);

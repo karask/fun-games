@@ -102,15 +102,16 @@ function showOverlay(id = null) {
     }
 }
 
+const levelTitle = () => level.boss ? 'Boss: ' + level.name : (level.index + 1 - Math.floor(level.index / 5)) + '. ' + level.name;
 function updateHUD() {
     document.body.classList.toggle('in-level', Boolean(level));
-    $('legend-apple').textContent = level ? 'Apple +1' : 'Apple +10';
-    $('legend-star').textContent = level ? 'Star fruit +2' : 'Star fruit +50';
+    $('legend-apple').textContent = level?.boss ? 'Sting berry hurts the boss' : level ? 'Apple +1' : 'Apple +10';
+    $('legend-star').textContent = level?.boss ? '' : level ? 'Star fruit +2' : 'Star fruit +50';
     if (level) {
-        $('p1-label').textContent = 'APPLES';
+        $('p1-label').textContent = level.boss ? 'STINGS' : 'APPLES';
         $('score-p1-val').textContent = Math.min(game.apples, level.apples) + ' / ' + level.apples;
         $('mode-label').textContent = WORLDS.find(world => world.id === level.world).name;
-        $('round-label').textContent = (level.index + 1) + '. ' + level.name;
+        $('round-label').textContent = levelTitle();
         $('speed-label').textContent = hearts(game.hearts);
         $('speed-label').setAttribute('aria-label', game.hearts + ' of 3 hearts');
         $('wins-p1').textContent = '';
@@ -167,10 +168,10 @@ function startRound() {
     $('game-over-leaderboard').hidden = true;
     updateHUD();
     if (settings.sound) sound.unlock();
-    beginCountdown(3000, mode === 2 ? 'ROUND ' + (wins[0] + wins[1] + 1) : level ? 'LEVEL ' + (level.index + 1) : 'READY?');
+    beginCountdown(3000, mode === 2 ? 'ROUND ' + (wins[0] + wins[1] + 1) : level ? (level.boss ? 'BOSS FIGHT' : level.name.toUpperCase()) : 'READY?');
     $('pause-menu-btn').textContent = $('main-menu-btn').textContent = level ? 'Levels' : 'Main menu';
     fitBoard();
-    announce(mode === 2 ? 'Two players. First to three wins. ' + $('countdown-controls').textContent : level ? `Level ${level.index + 1}, ${level.name}. Eat ${level.apples} apples, then reach the burrow.` : 'Get ready. ' + settings.difficulty + ' game.');
+    announce(mode === 2 ? 'Two players. First to three wins. ' + $('countdown-controls').textContent : level ? `${levelTitle()}. Eat ${level.apples} ${level.boss ? 'sting berries' : 'apples'}, then reach the burrow.` : 'Get ready. ' + settings.difficulty + ' game.');
     animation = requestAnimationFrame(frame);
     if (document.hidden) pause(true);
 }
@@ -256,14 +257,14 @@ function finishRound() {
         if (game.won) {
             const before = progressSaved.result(level.id);
             progressSaved.finish(level.id, game.hearts, game.elapsed);
-            title = last ? 'You did it!' : 'Level cleared!';
+            title = last ? 'You did it!' : level.boss ? level.name + ' is beaten!' : 'Level cleared!';
             detail = hearts(game.hearts) + ' · ' + formatTime(game.elapsed) + (before && game.elapsed < before.ms ? ' · your best time yet' : '') +
-                (last ? '. Every world is safe in your coils.' : level.number === 4 ? '. Next world: ' + WORLDS.find(world => world.id === LEVELS[level.index + 1].world).name : '');
+                (last ? '. Every world is safe in your coils.' : level.number === 5 ? '. Next world: ' + WORLDS.find(world => world.id === LEVELS[level.index + 1].world).name : '');
         } else {
             title = 'Out of hearts';
-            detail = game.players[0].cause + '. You ate ' + game.apples + ' of ' + level.apples + ' apples.';
+            detail = game.players[0].cause + (level.boss ? '. The boss had ' + (level.apples - game.apples) + ' of ' + level.apples + ' health left.' : '. You ate ' + game.apples + ' of ' + level.apples + ' apples.');
         }
-        $('result-label').textContent = (level.index + 1) + '. ' + level.name.toUpperCase();
+        $('result-label').textContent = levelTitle().toUpperCase();
         $('replay-btn').textContent = game.won ? (last ? 'Play it again' : 'Next level') : 'Try again';
     } else if (mode === 2) {
         const survivors = game.players.filter(player => !player.dead);
