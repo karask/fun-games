@@ -20,10 +20,10 @@
         <div id="hud">
             <div class="hud-group">
                 <span class="hud-label">Score</span>
-                <span class="hud-value" id="score-val">0</span>
+                <span class="hud-score"><span class="hud-value" id="score-val">0</span><b id="combo-val"></b></span>
             </div>
             <div class="hud-group">
-                <span class="hud-label">Level</span>
+                <span class="hud-label" id="level-label">Level</span>
                 <span class="hud-value" id="level-val">1</span>
             </div>
             <div class="hud-group hud-best">
@@ -42,7 +42,7 @@
 
         <div id="arena">
             <canvas id="gameCanvas" width="800" height="560" tabindex="0" aria-label="Breakout arena. Arrows or A and D move; Space launches or fires; P pauses. The mouse, or a finger sliding anywhere, also controls the paddle."></canvas>
-            <p id="launch-hint"><strong id="level-name"></strong><span id="level-tip"></span><span class="for-mouse">Aim with the paddle. Press Space or click to launch.</span><span class="for-touch">Slide anywhere to aim. Tap to launch.</span></p>
+            <p id="launch-hint"><strong id="level-name"></strong><span id="level-tip"></span><span id="level-goal"></span><span class="for-mouse">Aim with the paddle. Press Space or click to launch.</span><span class="for-touch">Slide anywhere to aim. Tap to launch.</span></p>
             <div class="powerup-toast" id="powerup-toast" role="status"></div>
         </div>
         <div class="play-footer">
@@ -62,13 +62,17 @@
                 <div class="art-caption"><span>5 worlds</span><span>20 levels</span><span>5 bosses</span></div>
             </div>
             <div class="menu-content">
-                <div class="menu-topline"><p class="eyebrow">EVERY BOUNCE IS A NEW CHANCE.</p><button data-sound-toggle aria-pressed="true">Sound on</button></div>
+                <div class="menu-topline"><p class="eyebrow">EVERY BOUNCE IS A NEW CHANCE.</p><div class="menu-toggles"><button data-sound-toggle aria-pressed="true">Sound on</button><button data-music-toggle aria-pressed="true">Music on</button></div></div>
                 <h1 id="menu-title">Neon<br><span>Breakout.</span></h1>
                 <p class="menu-description">Carve a path through glowing walls.<br>Catch a boost. Make the next shot count.</p>
                 <button class="btn btn-primary start-button" id="continue-btn" onclick="window.continueGame()" hidden><span id="continue-label"></span> <span aria-hidden="true">→</span></button>
                 <button class="btn btn-primary start-button" id="start-btn" onclick="window.startGame()"><span id="start-label">Start breaking</span> <span aria-hidden="true">→</span></button>
+                <div class="endless-row">
+                    <button class="btn endless-button" onclick="window.startEndless()"><span id="endless-label">Endless mode</span><small id="endless-best"></small></button>
+                    <button class="btn" id="endless-new" onclick="window.startEndless(true)" hidden>Start over</button>
+                </div>
                 <section class="level-picker" aria-labelledby="levels-title">
-                    <h2 class="eyebrow" id="levels-title">CHOOSE A LEVEL</h2>
+                    <div class="picker-head"><h2 class="eyebrow" id="levels-title">CHOOSE A LEVEL</h2><span id="star-total"></span></div>
                     <div id="level-grid"></div>
                 </section>
                 <dl class="controls-grid">
@@ -76,7 +80,7 @@
                     <div><dt>LAUNCH</dt><dd>Click / tap / <kbd>Space</kbd></dd></div>
                     <div><dt>PAUSE</dt><dd><kbd>P</kbd> or <kbd>Esc</kbd></dd></div>
                 </dl>
-                <p class="aim-tip">Paddle edges send sharper shots. Break gold blast bricks to trigger a chain reaction.</p>
+                <p class="aim-tip">Keep a combo going: every shot that hits something counts, and every eight hits raise the multiplier, up to ×5.</p>
                 <section class="menu-records" aria-labelledby="records-title">
                     <h2 class="eyebrow" id="records-title">PERSONAL BESTS</h2>
                     <div id="start-leaderboard"></div>
@@ -88,15 +92,21 @@
         <div class="overlay hidden" id="level-clear-screen">
             <div class="level-clear-title" id="level-clear-title">LEVEL CLEAR!</div>
             <div class="level-info" id="level-clear-info">PREPARE FOR LEVEL 2</div>
-            <div class="final-score">SCORE: <span id="clear-score-val">0</span></div>
+            <ul id="clear-stars">
+                <li id="clear-star-0"><svg viewBox="0 0 48 46" aria-hidden="true"><path d="M24 2l6.700 14 15.300 2-11.200 10.700 2.800 15.300L24 36.600 10.400 44l2.800-15.300L2 18l15.300-2z"/></svg><span id="clear-goal-0"></span></li>
+                <li id="clear-star-1"><svg viewBox="0 0 48 46" aria-hidden="true"><path d="M24 2l6.700 14 15.300 2-11.200 10.700 2.800 15.300L24 36.600 10.400 44l2.800-15.300L2 18l15.300-2z"/></svg><span id="clear-goal-1"></span></li>
+                <li id="clear-star-2"><svg viewBox="0 0 48 46" aria-hidden="true"><path d="M24 2l6.700 14 15.300 2-11.200 10.700 2.800 15.300L24 36.600 10.400 44l2.800-15.300L2 18l15.300-2z"/></svg><span id="clear-goal-2"></span></li>
+            </ul>
+            <div class="final-score">SCORE: <span id="clear-score-val">0</span> · BEST COMBO: <span id="clear-combo-val">0</span></div>
             <button class="btn btn-primary" id="next-btn" onclick="window.nextLevel()">NEXT LEVEL →</button>
+            <div class="clear-more"><button class="btn btn-secondary" onclick="window.replayLevel()">PLAY AGAIN</button><button class="btn btn-secondary" onclick="window.showStartScreen()">MENU</button></div>
         </div>
 
         <!-- Game Over Screen -->
         <div class="overlay hidden" id="gameover-screen">
             <div class="gameover-title">GAME OVER</div>
             <div class="final-score">SCORE: <span id="go-score-val">0</span></div>
-            <div class="final-score">LEVEL REACHED: <span id="go-level-val">1</span></div>
+            <div class="final-score"><b id="go-level-label">LEVEL REACHED</b>: <span id="go-level-val">1</span></div>
             
             <div id="go-leaderboard" style="margin-bottom: 20px; width: 300px; display: none;"></div>
             
@@ -136,7 +146,8 @@
             </div>
 
             <div id="win-buttons" style="display:flex; flex-direction: column; align-items: center;">
-                <button class="btn btn-primary" onclick="window.restartGame()" style="margin-top:10px;">PLAY AGAIN</button>
+                <button class="btn btn-primary" onclick="window.startEndless()" style="margin:10px 0;">TRY ENDLESS MODE</button>
+                <button class="btn btn-secondary" onclick="window.restartGame()" style="margin-bottom:10px;">PLAY AGAIN</button>
                 <button class="btn btn-secondary" onclick="window.showStartScreen()">MAIN MENU</button>
             </div>
         </div>
@@ -146,6 +157,7 @@
             <div class="eyebrow">TAKE A BREATHER</div><h2 class="level-clear-title">Paused.</h2><p class="level-info">Your ball and power-up timers are on hold.<br>If you quit, you can continue from the start of this level.</p>
             <button class="btn btn-primary" onclick="window.togglePause()">RESUME</button>
             <button class="btn btn-secondary" onclick="window.showStartScreen()">QUIT</button>
+            <button class="btn btn-secondary" data-music-toggle aria-pressed="true">Music on</button>
         </div>
     </div>
 

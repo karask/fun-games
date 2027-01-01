@@ -5,7 +5,8 @@ import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
 import {createClock,sweepCircleRect,paddleBounce,pointerPosition} from '../physics.mjs';
 import {arenaFor,fitArena} from '../layout.mjs';
-import {createProgress} from '../progress.mjs';
+import * as endless from '../endless.mjs';
+import {createProgress,count} from '../progress.mjs';
 import {WORLDS,LEVELS_PER_WORLD,worldOf} from '../worlds.mjs';
 import * as bosses from '../bosses.mjs';
 import * as levels from '../levels.mjs';
@@ -17,7 +18,7 @@ const source=readFileSync(new URL('../game.js',import.meta.url),'utf8').replace(
 function game(audioEvents,{box={width:0,height:0},store=new Map()}={}){
  const elements=new Map();
  const el=id=>{if(!elements.has(id))elements.set(id,{textContent:'',style:{setProperty(){}},classList:{add(){},remove(){},toggle(){}},setAttribute(){},focus(){},querySelector(){return this},querySelectorAll(){return [this]},getClientRects(){return [{}]},addEventListener(){},replaceChildren(){},append(){},closest:()=>null,getBoundingClientRect:()=>box,getContext:()=>({setTransform(){}})});return elements.get(id)};
- const c=vm.createContext({createSound:()=>({...createSound({}),play:cue=>audioEvents?.push(cue)}),createClock,sweepCircleRect,paddleBounce,pointerPosition,arenaFor,fitArena,createProgress,actionFor,createDrag,...levels,...bosses,WORLDS,LEVELS_PER_WORLD,worldOf,shatter,brickColor,menuMoment,createScene:()=>({draw(){}}),
+ const c=vm.createContext({createSound:()=>({...createSound({}),play:cue=>audioEvents?.push(cue)}),createClock,sweepCircleRect,paddleBounce,pointerPosition,arenaFor,fitArena,createProgress,count,...endless,actionFor,createDrag,...levels,...bosses,WORLDS,LEVELS_PER_WORLD,worldOf,shatter,brickColor,menuMoment,createScene:()=>({draw(){}}),
   getHighScores:()=>[],isHighScore:()=>false,saveHighScore(){},generateLeaderboardHTML:()=>'',localStorage:{getItem:k=>store.get(k)??null},
   performance:{now:()=>0},requestAnimationFrame:()=>1,cancelAnimationFrame(){},
   window:{localStorage:{getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v)},devicePixelRatio:1,matchMedia:()=>({matches:false}),addEventListener(type,fn){if(type==='resize')c.onResize=fn}},
@@ -269,4 +270,38 @@ test('shield saves balls, fire spreads, rockets find a brick',()=>{
 test('saves from before the bosses keep their place',()=>{
  const old={neon_breakout_progress:'{"unlocked":9,"run":{"level":6,"score":70,"lives":2}}'};
  const p=createProgress({getItem:k=>old[k]??null,setItem(){}},25,3);assert.equal(p.unlocked,11);assert.deepEqual(p.run,{level:7,score:70,lives:2});
+});
+
+test('combos raise the points and end when a ball returns without a hit',()=>{
+ const run=game();run('for(let i=0;i<8;i++)earn(10,100,100)');assert.equal(run('state.score'),90);assert.equal(run('multiplier()'),2);
+ const back=scored=>run(`balls=[makeBall(paddle.x,paddle.y-20,Math.PI/2,6)];balls[0].scored=${scored};for(let i=0;i<8;i++)advanceBall(balls[0],.5)`);
+ back(true);assert.equal(run('state.combo'),8);assert.equal(run('balls[0].scored'),false);
+ back(false);assert.equal(run('state.combo'),0);
+ run('for(let i=0;i<99;i++)earn(0,0,0)');assert.equal(run('multiplier()'),5);
+});
+test('stars are kept one by one, and an earlier level leaves the saved run alone',()=>{
+ const store=new Map(),run=game(null,{store});
+ run('startGame(3,500,2);state.score+=goalOf(3);state.lostLife=true;showLevelClear()');assert.equal(run('progress.starsOf(3)'),5);assert.equal(run('progress.run.level'),4);
+ run('startGame(2,0,3,{replay:true});state.lives=1;saveLives();showLevelClear()');assert.equal(run('progress.starsOf(2)'),3);assert.equal(run('progress.run.level'),4);assert.equal(run('progress.run.lives'),2);
+ run('startGame(3,0,3,{replay:true});showLevelClear()');assert.equal(run('progress.starsOf(3)'),7);assert.equal(run('progress.stars'),5);
+ const score=run('progress.run.score');run('nextLevel()');assert.equal(run('state.level'),4);assert.equal(run('state.score'),score);assert.equal(run('state.replay'),false);
+ const again=createProgress({getItem:k=>store.get(k),setItem(){}},25,3);assert.equal(again.stars,5);
+});
+test('every endless wave is the same for the same seed, fits the arena and can be cleared',()=>{
+ for(let seed=1;seed<=60;seed++)for(let w=1;w<=50;w++){
+  const d=endless.waveData(w,seed),rows=d.rows;assert.ok(rows.length<=levels.MAX_ROWS&&rows.every(r=>r.length===10),`${seed} ${w}`);
+  assert.equal(!!d.boss,w%5===0);if(!d.boss)assert.ok(rows.join('').match(/[1-7sx]/g).length>=18);
+  const u=rows.flatMap((r,y)=>[...r].flatMap((m,x)=>m==='u'?[[x,y]]:[]));
+  assert.ok(u.every(([x,y],i)=>u.every(([a,b],j)=>i===j||Math.max(Math.abs(a-x),Math.abs(b-y))>1)),'steel apart');
+  for(const [y,[span]] of Object.entries(d.slides))assert.ok(rows[y].search(/[^.]/)>=span);
+ }
+ const first=JSON.stringify(endless.waveData(7,42));for(let i=1;i<20;i++)endless.waveData(i,9);assert.equal(JSON.stringify(endless.waveData(7,42)),first);
+});
+test('an endless run goes on by itself, is saved, and ends with its best wave kept',()=>{
+ const store=new Map(),run=game(null,{store});run('startGame(8,70,2)');
+ run('startEndless();bricks=[];balls[0].sticky=false;state.combo=9;update(.5)');assert.equal(run('state.level'),2);assert.equal(run('state.phase'),'playing');assert.equal(run('state.combo'),9);assert.equal(run('progress.endless.run.wave'),2);
+ run('state.level=5;initLevel(4);state.lives=1;boss.hp=1;hitBoss(1,null,0,0);for(let i=0;i<400&&state.level===5;i++)update(.5)');assert.equal(run('state.level'),6);assert.equal(run('state.lives'),2);
+ const seed=run('state.endless');run('showStartScreen();startEndless()');assert.equal(run('state.level'),6);assert.equal(run('state.endless'),seed);
+ run('showGameOver()');assert.equal(run('progress.endless.run'),null);assert.equal(run('progress.endless.best'),6);
+ assert.equal(run('progress.run.level'),8,'the normal run is untouched');assert.equal(run('progress.unlocked'),8);
 });

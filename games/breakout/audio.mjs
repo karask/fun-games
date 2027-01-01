@@ -1,5 +1,9 @@
+import { createMusic } from './music.mjs';
+
 // Short synthesized arcade cues; no downloads or audio before player interaction.
 const CUES = {
+    combo: [520, 1040, .22, 'triangle', .2],
+    star: [660, 990, .3, 'triangle', .2],
     start: [330, 660, .18, 'triangle', .16],
     launch: [440, 880, .1, 'sine', .2],
     wall: [400, 270, .045, 'sine', .12],
@@ -26,15 +30,21 @@ const CUES = {
 };
 
 export function createSound(host = globalThis) {
-    let context, master, enabled = true, active = true;
+    let context, master, enabled = true, active = true, music = null, musicOn = true, song = null;
     const voices = new Set(), last = new Map();
-    try { enabled = host.localStorage?.getItem('breakout_sound') !== 'off'; } catch {}
+    try { enabled = host.localStorage?.getItem('breakout_sound') !== 'off'; musicOn = host.localStorage?.getItem('breakout_music') !== 'off'; } catch {}
     function sync() {
         if (master) master.gain.value = enabled && active ? .35 : 0;
         if (!enabled || !active) {
             for (const voice of voices) voice.stop();
             voices.clear();
         }
+        syncMusic();
+    }
+    function syncMusic() {
+        if (!context?.createBiquadFilter) return;
+        if (enabled && active && musicOn && song && context.state === 'running') { music ||= createMusic(context, master); music.play(...song); }
+        else music?.stop();
     }
     async function unlock() {
         if (!enabled) return;
@@ -48,16 +58,18 @@ export function createSound(host = globalThis) {
                 sync();
             }
             if (context.state === 'suspended') await context.resume();
+            syncMusic();
         } catch { /* Audio is optional; blocked devices still get a playable game. */ }
     }
-    function play(name) {
+    // steps: higher by so many semitones. wait: seconds from now.
+    function play(name, steps = 0, wait = 0) {
         if (!enabled || !active || !context || context.state !== 'running' || !master || voices.size >= 10) return;
         const cue = CUES[name];
         if (!cue) return;
-        const now = context.currentTime;
+        const now = context.currentTime + wait;
         if (now - (last.get(name) ?? -1) < .045) return;
         last.set(name, now);
-        const [from,to,duration,type,volume] = cue;
+        const [low,high,duration,type,volume] = cue, up = 2 ** (steps / 12), from = low * up, to = high * up;
         const oscillator = context.createOscillator(), gain = context.createGain();
         oscillator.type = type;
         oscillator.frequency.setValueAtTime(from,now);
@@ -72,6 +84,14 @@ export function createSound(host = globalThis) {
     return {
         get enabled() { return enabled; },
         unlock, play,
+        get musicOn() { return musicOn; },
+        // The song of a world, or nothing for silence.
+        music(world, boss = false) { song = world ? [world, boss] : null; syncMusic(); },
+        toggleMusic() {
+            musicOn = !musicOn;
+            try { host.localStorage?.setItem('breakout_music', musicOn ? 'on' : 'off'); } catch {}
+            syncMusic();
+        },
         setActive(value) { active=value;sync(); },
         toggle() {
             enabled=!enabled;

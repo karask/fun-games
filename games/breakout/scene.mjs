@@ -177,6 +177,18 @@ export function createScene() {
         g.restore();
     }
 
+    // Points and combo steps float up from where they were earned.
+    function popups(g, view) {
+        g.save(); g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+        for (const p of view.popups) {
+            const age = 1 - p.life, pop = view.still ? 1 : age < .12 ? .5 + age * 5 : 1.1 - Math.min(.1, (age - .12) * .6), size = (p.big ? 34 : 15) * view.ui ** .75 * pop;
+            g.globalAlpha = Math.min(1, p.life * 2.4); g.font = `900 ${size.toFixed(1)}px system-ui, sans-serif`;
+            const y = p.y - (view.still ? 0 : age * 34 * view.ui);
+            g.lineWidth = size * .2; g.strokeStyle = '#05070dcc'; g.strokeText(p.text, p.x, y); g.fillStyle = p.color; g.fillText(p.text, p.x, y);
+        }
+        g.restore();
+    }
+
     function paddle(g, view) {
         const p = view.paddle, { world, time, still, H } = view, h = p.h * 1.25, w = p.w, flash = Math.min(1, (p.flash || 0) / 8);
         const color = view.jam > 0 ? '#ff5a3c' : view.boosts.MAGNET > 0 ? '#b79cff' : view.boosts.LASER > 0 ? '#ff5a6c' : world.accent, cap = h * 1.15;
@@ -261,7 +273,7 @@ export function createScene() {
             if (view.shake > 0 && !view.still) g.translate(Math.sin(now * .09) * view.shake, Math.cos(now * .113) * view.shake);
             walls(g, view); portals(g, view);
             if (view.boss) drawBoss(g, view.boss, view);
-            bricks(g, view); effects(g, view); capsules(g, view); drawShots(g, view); rockets(g, view); aim(g, view); shield(g, view); balls(g, view); paddle(g, view);
+            bricks(g, view); effects(g, view); capsules(g, view); drawShots(g, view); rockets(g, view); aim(g, view); shield(g, view); balls(g, view); paddle(g, view); popups(g, view);
             if (view.boss) drawHealth(g, view.boss, view);
         },
     };
