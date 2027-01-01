@@ -1,5 +1,5 @@
 // The space behind the arena and the energy floor over it.
-import { glow } from './art.mjs?v=4';
+import { glow } from './art.mjs?v=5';
 const TAU = Math.PI * 2;
 
 // The arena drifts to a new region of space every five waves, after its boss.

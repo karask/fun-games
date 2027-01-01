@@ -8,19 +8,22 @@ export const turnToward = (from, to, step) => {
 };
 const clamp = (v, low, high) => Math.max(low, Math.min(high, v));
 
-// `from` is the first wave a kind appears in.
+// Enemies toughen without limit, because the ship keeps gaining upgrades too.
+export const toughness = wave => 1 + (wave - 1) * .1 + (wave - 1) ** 2 * .012 + Math.max(0, wave - 12) ** 2 * .035;
+export const harm = (base, wave) => Math.round(base * (1 + Math.max(0, wave - 10) * .05));
+// `from` is the first wave a kind appears in; `health` and `shield` are for toughness 1.
 export const KINDS = {
-    mauler: { from: 1, weight: 5, size: 18, damage: 15, score: 10, health: w => Math.min(240, 60 + w * 5), speed: w => Math.min(175, 110 + w * 6) },
-    stalker: { from: 2, weight: 3, size: 17, damage: 12, score: 20, health: w => Math.min(170, 50 + w * 4), speed: w => Math.min(135, 95 + w * 3) },
-    wasp: { from: 3, weight: 3, size: 12, damage: 15, score: 20, health: w => Math.min(90, 40 + w * 3), speed: w => Math.min(210, 150 + w * 5) },
-    brood: { from: 4, weight: 2, size: 21, damage: 15, score: 20, health: w => Math.min(220, 65 + w * 5), speed: w => Math.min(125, 80 + w * 3) },
-    mite: { from: Infinity, size: 9, damage: 8, score: 5, health: () => 25, speed: w => Math.min(215, 160 + w * 4) },
-    warden: { from: 6, weight: 2, size: 20, damage: 18, score: 40, health: w => Math.min(260, 70 + w * 6), speed: w => Math.min(95, 62 + w * 2), shield: w => Math.min(260, 60 + w * 6) }
+    mauler: { from: 1, weight: 5, size: 18, damage: 15, score: 10, health: 65, speed: w => Math.min(175, 110 + w * 6) },
+    stalker: { from: 2, weight: 3, size: 17, damage: 12, score: 20, health: 50, speed: w => Math.min(135, 95 + w * 3) },
+    wasp: { from: 3, weight: 3, size: 12, damage: 15, score: 20, health: 40, speed: w => Math.min(210, 150 + w * 5) },
+    brood: { from: 4, weight: 2, size: 21, damage: 15, score: 20, health: 65, speed: w => Math.min(125, 80 + w * 3) },
+    mite: { from: Infinity, size: 9, damage: 8, score: 5, health: 20, speed: w => Math.min(215, 160 + w * 4) },
+    warden: { from: 6, weight: 2, size: 20, damage: 18, score: 40, health: 65, speed: w => Math.min(95, 62 + w * 2), shield: 55 }
 };
 
 export function makeEnemy(kind, wave, x, y, random = Math.random) {
-    const k = KINDS[kind], health = k.health(wave), shield = k.shield ? k.shield(wave) : 0;
-    return { kind, x, y, size: k.size, damage: k.damage, scoreValue: k.score, speed: k.speed(wave),
+    const k = KINDS[kind], health = Math.round(k.health * toughness(wave)), shield = Math.round((k.shield || 0) * toughness(wave));
+    return { kind, x, y, size: k.size, damage: harm(k.damage, wave), scoreValue: k.score, speed: k.speed(wave),
         health, maxHealth: health, shield, maxShield: shield,
         angle: 0, clock: 1 + random() * 1.4, mode: 'move', tell: 0, side: random() < .5 ? -1 : 1,
         spawnTime: .65, hitFlash: 0, shieldFlash: 0, phase: random() };
@@ -61,7 +64,7 @@ export function stepEnemy(e, arena, dt) {
         if (e.mode === 'aim') {
             e.tell = 1 - Math.max(0, e.clock) / .5;
             if (e.clock <= 0) {
-                arena.shot(e.x + Math.cos(toPlayer) * e.size, e.y + Math.sin(toPlayer) * e.size, toPlayer, Math.min(270, 175 + arena.wave * 6), 10);
+                arena.shot(e.x + Math.cos(toPlayer) * e.size, e.y + Math.sin(toPlayer) * e.size, toPlayer, Math.min(270, 175 + arena.wave * 6), harm(10, arena.wave));
                 e.mode = 'move'; e.tell = 0; e.clock = Math.max(1.5, 2.9 - arena.wave * .07);
             }
             return;
@@ -111,23 +114,23 @@ export function spread(enemies, dt) {
 
 // One boss guards each region of space. Attacks repeat in order; below half health they come faster.
 export const BOSSES = [
-    { kind: 'queen', name: 'THE HIVE QUEEN', color: '#ffb44a', size: 46, health: 1500, speed: 75, minion: 'wasp', attacks: ['fan', 'charge', 'summon', 'ring'] },
-    { kind: 'oracle', name: 'THE ALL-SEEING', color: '#c77bff', size: 48, health: 1900, speed: 55, minion: 'stalker', attacks: ['spiral', 'beam', 'fan', 'summon'] },
-    { kind: 'colossus', name: 'THE MAGMA COLOSSUS', color: '#ff7a3c', size: 54, health: 2500, speed: 50, minion: 'mauler', attacks: ['mortar', 'charge', 'ring', 'mortar', 'summon'] },
-    { kind: 'hydra', name: 'THE VENOM HYDRA', color: '#a8f03c', size: 50, health: 2900, speed: 60, minion: 'brood', attacks: ['fan', 'spiral', 'summon', 'mortar', 'ring'] },
-    { kind: 'emperor', name: 'THE RIFT EMPEROR', color: '#ff4f7b', size: 52, health: 3500, speed: 80, minion: 'warden', attacks: ['beam', 'charge', 'spiral', 'mortar', 'summon', 'ring'] }
+    { kind: 'queen', name: 'THE HIVE QUEEN', color: '#ffb44a', size: 46, health: 1050, speed: 75, minion: 'wasp', attacks: ['fan', 'charge', 'summon', 'ring'] },
+    { kind: 'oracle', name: 'THE ALL-SEEING', color: '#c77bff', size: 48, health: 1150, speed: 55, minion: 'stalker', attacks: ['spiral', 'beam', 'fan', 'summon'] },
+    { kind: 'colossus', name: 'THE MAGMA COLOSSUS', color: '#ff7a3c', size: 54, health: 1250, speed: 50, minion: 'mauler', attacks: ['mortar', 'charge', 'ring', 'mortar', 'summon'] },
+    { kind: 'hydra', name: 'THE VENOM HYDRA', color: '#a8f03c', size: 50, health: 1250, speed: 60, minion: 'brood', attacks: ['fan', 'spiral', 'summon', 'mortar', 'ring'] },
+    { kind: 'emperor', name: 'THE RIFT EMPEROR', color: '#ff4f7b', size: 52, health: 1350, speed: 80, minion: 'warden', attacks: ['beam', 'charge', 'spiral', 'mortar', 'summon', 'ring'] }
 ];
 export function makeBoss(wave, W) {
     const number = Math.max(1, Math.round(wave / BOSS_EVERY)) - 1, boss = BOSSES[number % BOSSES.length];
-    const round = Math.floor(number / BOSSES.length), health = boss.health * (1 + round * .8);
+    const round = Math.floor(number / BOSSES.length), health = Math.round(boss.health * toughness(wave));
     return { ...boss, boss: true, x: W / 2, y: -boss.size * 1.6, health, maxHealth: health, shield: 0,
-        damage: Math.min(28, 15 + number * 2), number, scoreValue: 300 + number * 100, angle: Math.PI / 2, mode: 'enter', clock: 0, turn: -1,
+        damage: harm(15 + number * 2, wave), number, scoreValue: 300 + number * 100, angle: Math.PI / 2, mode: 'enter', clock: 0, turn: -1,
         fired: 0, tell: 0, spawnTime: 0, entering: true, hitFlash: 0, shieldFlash: 0, phase: 0, round };
 }
 
 // Later bosses fire faster and hit harder.
 const pace = (e, base) => base + Math.min(8, e.number) * 11;
-const sting = e => Math.min(16, 8 + e.number);
+const sting = e => 8 + e.number * 2;
 
 // Shots leave from the boss's edge, not from under it.
 const burst = (e, arena, angle, speed) => arena.shot(e.x + Math.cos(angle) * e.size * .8, e.y + Math.sin(angle) * e.size * .8, angle, speed, sting(e));

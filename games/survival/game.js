@@ -1,9 +1,10 @@
 // The version keeps a browser from pairing this file with older cached modules.
-import { arenaSize, closestTarget, createClock, movePlayer, segmentHitsCircle, stickVector } from './physics.mjs?v=4';
-import { drawArena, drawHero } from './renderer.mjs?v=4';
-import { COLORS } from './art.mjs?v=4';
-import { BOSS_EVERY, crowdLimit, hazardHits, makeBoss, makeEnemy, shieldBlocks, spawnDelay, spread, stepBoss, stepEnemy, waveRoster } from './enemies.mjs?v=4';
-import { SECTORS, sectorOf } from './scenery.mjs?v=4';
+import { arenaSize, closestTarget, createClock, movePlayer, segmentHitsCircle, stickVector } from './physics.mjs?v=5';
+import { drawArena, drawBuild, drawHero, drawUpgradeIcon } from './renderer.mjs?v=5';
+import { COLORS } from './art.mjs?v=5';
+import { BOSS_EVERY, crowdLimit, hazardHits, makeBoss, makeEnemy, shieldBlocks, spawnDelay, spread, stepBoss, stepEnemy, waveRoster } from './enemies.mjs?v=5';
+import { chainFrom, makeArsenal, offer, shipStats, stepArsenal, upgradeInfo } from './upgrades.mjs?v=5';
+import { SECTORS, sectorOf } from './scenery.mjs?v=5';
 import { isHighScore, saveHighScore, generateLeaderboardHTML } from '../../assets/highscore.js';
 
 const canvas = document.getElementById('gameCanvas');
@@ -73,11 +74,12 @@ function aimAngle() {
 }
 function announce(text, detail = '') { announcement = text; announcementDetail = detail; announcementTime = 2; }
 function setPaused(value) {
-    if (!gameStarted || gameOver) return;
+    if (!gameStarted || gameOver || choosing) return;
     paused = value;
     clearKeys(); clock.reset(); lastTime = performance.now();
     pauseOverlay.hidden = !paused;
     pauseButton.textContent = paused ? 'Resume' : 'Pause';
+    if (paused) drawBuild(document.getElementById('pause-build'), owned);
     if (paused) document.getElementById('resume-btn').focus();
     else canvas.focus();
 }
@@ -88,7 +90,12 @@ function dash() {
     player.dashX = length ? dx / length : player.aimX;
     player.dashY = length ? dy / length : player.aimY;
     player.dashTime = .16;
-    player.dashCooldown = 2;
+    player.dashCooldown = stats.dashTime;
+    if (owned.nova) {
+        const radius = 75 + owned.nova * 30;
+        cutShots(player.x, player.y, radius);
+        blast(player.x, player.y, radius, (30 + owned.nova * 30) * stats.power, '#ff6fd0');
+    }
     player.invulnerable = Math.max(player.invulnerable, .22);
     createParticles(player.x, player.y, '#69fff1', 12);
     ripple(player.x, player.y, 9);
@@ -131,6 +138,10 @@ let bullets = [];
 let particles = [];
 let powerups = [];
 
+let owned = {}; // upgrades of this run and their levels
+let stats = shipStats(owned);
+let arsenal = makeArsenal();
+let choosing = false, offers = [], offeredAt = 0;
 let shots = []; // fired by enemies
 let hazards = []; // blasts and beams that warn before they strike
 let enemySpawnTimer = 0;
@@ -143,6 +154,7 @@ function initGame() {
     gameOver = false;
     score = 0;
     level = 1;
+    owned = {}; applyUpgrades(); arsenal = makeArsenal(); closeOffers();
     paused = false; elapsed = 0; effectTime = 0; damageFlash = 0;
     labels = []; trailTimer = 0;
     clearKeys(); clock.reset();
@@ -188,7 +200,7 @@ function showMenu() {
     gameStarted = false;
     gameOver = false;
     gameOverElement.style.display = 'none';
-    paused = false; pauseOverlay.hidden = true; clearKeys();
+    paused = false; pauseOverlay.hidden = true; clearKeys(); closeOffers(); arsenal = makeArsenal();
     startScreenElement.style.display = 'flex';
     startLeaderboardElement.innerHTML = generateLeaderboardHTML('survival');
     enemies = []; shots = []; hazards = []; spawnQueue = []; bossUI(); bullets = []; particles = []; powerups = []; labels = [];
@@ -202,11 +214,12 @@ function updateUI() {
     scoreElement.textContent = score;
     levelElement.textContent = level;
     healthElement.textContent = Math.max(0, Math.floor(player.health));
-    document.getElementById('health-meter').value = player.health;
+    const hullMeter = document.getElementById('health-meter');
+    hullMeter.max = player.maxHealth; hullMeter.value = player.health;
     document.getElementById('time-val').textContent = Math.floor(elapsed / 60) + ':' + String(Math.floor(elapsed % 60)).padStart(2, '0');
     document.getElementById('dash-status').textContent = player.dashCooldown > 0 ? 'DASH ' + player.dashCooldown.toFixed(1) + 's' : 'DASH READY';
-    document.getElementById('dash-meter').value = 2 - player.dashCooldown;
-    dashButton.style.setProperty('--charge', 1 - player.dashCooldown / 2);
+    document.getElementById('dash-meter').value = 2 * (1 - player.dashCooldown / stats.dashTime);
+    dashButton.style.setProperty('--charge', 1 - player.dashCooldown / stats.dashTime);
     document.getElementById('level-meter').value = waveBreak > 0 ? 1 : 1 - (spawnQueue.length + enemies.length) / Math.max(waveSize, spawnQueue.length + enemies.length);
     bossUI();
     document.getElementById('powerup-status').textContent = [
@@ -263,6 +276,8 @@ function update(dt) {
     for (const label of labels) { label.y -= 22 * dt; label.life -= dt; }
     labels = labels.filter(label => label.life > 0);
 
+    if (stats.repair && player.health < player.maxHealth) player.health = Math.min(player.maxHealth, player.health + stats.repair * dt);
+
     // Powerup Timers
     if (player.powerups.rapidFireTimer > 0) player.powerups.rapidFireTimer -= dt;
     if (player.powerups.multiShotTimer > 0) player.powerups.multiShotTimer -= dt;
@@ -275,7 +290,7 @@ function update(dt) {
     if (firing && player.cooldown <= 0) {
         shoot();
         const fireRateMod = player.powerups.rapidFireTimer > 0 ? 0.4 : 1;
-        player.cooldown = player.fireRate * fireRateMod;
+        player.cooldown = stats.fireRate * fireRateMod;
     }
 
     // Update Bullets
@@ -293,11 +308,13 @@ function update(dt) {
 
     stepWave(dt);
 
+    const struck = [];
     // Update Enemies & Check Collisions. New arrivals join the end of the list.
     for (let i = enemies.length - 1; i >= 0; i--) {
         const e = enemies[i];
         if (!e) continue; // a boss took the rest of the list with it
         e.hitFlash = Math.max(0, e.hitFlash - dt);
+        e.flashRest = Math.max(0, (e.flashRest || 0) - dt);
         e.shieldFlash = Math.max(0, (e.shieldFlash || 0) - dt);
         if (e.spawnTime > 0) { e.spawnTime -= dt; continue; }
         if (e.boss) stepBoss(e, arena, dt);
@@ -313,22 +330,25 @@ function update(dt) {
         for (let j = bullets.length - 1; j >= 0; j--) {
             const b = bullets[j];
             if (!segmentHitsCircle(b.previousX, b.previousY, b.x, b.y, e.x, e.y, e.size + b.size + (e.shield > 0 ? 8 : 0))) continue;
-            bullets.splice(j, 1);
+            if (b.passed?.includes(e)) continue;
+            const blocked = shieldBlocks(e, b);
+            // A piercing bolt goes on to the next enemy, but never through a shield.
+            if (b.pierce > 0 && !blocked) { b.pierce--; (b.passed ||= []).push(e); }
+            else bullets.splice(j, 1);
             if (e.entering) continue;
-            if (shieldBlocks(e, b)) {
+            if (blocked) {
                 e.shield -= b.damage; e.shieldFlash = .15;
                 createParticles(b.x, b.y, '#9fd0ff', 4);
                 if (e.shield <= 0) { ripple(e.x, e.y, 14); addEffect({ x: e.x, y: e.y, kind: 'ring', color: '#9fd0ff', size: 60, life: .4 }); }
                 continue;
             }
-            e.health -= b.damage;
-            e.hitFlash = .09;
             createParticles(b.x, b.y, e.color, 5);
-            // Half-way through a boss fight, a repair kit gives a second wind.
-            if (e.boss && !e.halfway && e.health > 0 && e.health < e.maxHealth / 2) { e.halfway = true; spawnPowerup(WORLD_W / 2, WORLD_H / 2, 'health'); }
-            if (e.health <= 0) { killEnemy(e); break; }
+            if (owned.chain) struck.push(e);
+            if (damageEnemy(e, b.damage)) break;
         }
     }
+    for (const e of struck) chainFrom(arsenal, owned, e, arena);
+    stepArsenal(arsenal, owned, arena, dt);
     spread(enemies, dt);
 
     for (const s of shots) { s.x += s.dx * s.speed * dt; s.y += s.dy * s.speed * dt; s.age += dt; }
@@ -366,8 +386,8 @@ function update(dt) {
         let pdy = player.y - p.y;
         let pDist = Math.sqrt(pdx * pdx + pdy * pdy);
 
-        if (pDist < 90 && pDist > 0) {
-            const pull = Math.min(pDist, 180 * dt);
+        if (pDist < stats.magnet && pDist > 0) {
+            const pull = Math.min(pDist, (90 + stats.magnet) * dt);
             p.x += pdx / pDist * pull; p.y += pdy / pDist * pull;
         }
         if (pDist < player.size + p.size) {
@@ -401,31 +421,84 @@ function update(dt) {
 }
 
 function shoot() {
-    const isMulti = player.powerups.multiShotTimer > 0;
     player.muzzle = .07;
-    const bulletCount = isMulti ? 3 : 1;
-    const spreadAngle = 0.2; // roughly 11 degrees
-
-    const baseAngle = aimAngle();
-
-    for (let i = 0; i < bulletCount; i++) {
-        let angle = baseAngle;
-        if (isMulti) {
-            angle = baseAngle - spreadAngle + (i * spreadAngle);
-        }
-
-        bullets.push({
-            x: player.x,
-            y: player.y,
-            dx: Math.cos(angle),
-            dy: Math.sin(angle),
-            speed: 600,
-            size: 4,
-            damage: 25,
-            color: '#fff'
-        });
-    }
+    const count = stats.bolts + (player.powerups.multiShotTimer > 0 ? 2 : 0), gap = count > 4 ? .13 : .17;
+    const base = aimAngle();
+    for (let i = 0; i < count; i++) addBolt(player.x, player.y, base + (i - (count - 1) / 2) * gap, stats.damage * stats.power, stats.pierce);
 }
+function addBolt(x, y, angle, damage, pierce = 0) {
+    bullets.push({ x, y, previousX: x, previousY: y, dx: Math.cos(angle), dy: Math.sin(angle), speed: 600, size: 4, damage, pierce });
+}
+
+/** Returns true if the enemy died. */
+function damageEnemy(e, amount) {
+    if (e.health <= 0 || e.entering || e.spawnTime > 0 || !enemies.includes(e)) return false;
+    e.health -= amount;
+    // Blink rather than stay white under constant fire.
+    if (!(e.flashRest > 0)) { e.hitFlash = .07; e.flashRest = .22; }
+    // Half-way through a boss fight, a repair kit gives a second wind.
+    if (e.boss && !e.halfway && e.health > 0 && e.health < e.maxHealth / 2) { e.halfway = true; spawnPowerup(WORLD_W / 2, WORLD_H / 2, 'health'); }
+    if (e.health > 0) return false;
+    killEnemy(e);
+    return true;
+}
+function blast(x, y, radius, damage, color = '#ff8a4d') {
+    addEffect({ x, y, kind: 'flash', color, size: radius * 1.5, life: .2 });
+    addEffect({ x, y, kind: 'ring', color, size: radius, life: .35 });
+    createParticles(x, y, color, 14); ripple(x, y, radius * .25);
+    for (const e of [...enemies]) if (Math.hypot(e.x - x, e.y - y) < radius + e.size) damageEnemy(e, damage);
+}
+function cutShots(x, y, radius) {
+    shots = shots.filter(s => {
+        if (Math.hypot(s.x - x, s.y - y) > radius + s.size) return true;
+        createParticles(s.x, s.y, COLORS.shot, 3);
+        return false;
+    });
+}
+
+// ---------------------------
+// Upgrades
+// ---------------------------
+
+const upgradeScreen = document.getElementById('upgrade-screen');
+function applyUpgrades() {
+    stats = shipStats(owned);
+    player.speed = stats.speed; player.maxHealth = stats.maxHealth;
+}
+function openOffers() {
+    announcementTime = 0;
+    offers = offer(owned); choosing = paused = true; offeredAt = performance.now();
+    [0, 1, 2].forEach(i => {
+        const card = document.getElementById('offer-' + i), id = offers[i];
+        card.hidden = !id;
+        if (!id) return;
+        const info = upgradeInfo(id), level = (owned[id] || 0) + 1;
+        card.style.setProperty('--tint', info.color);
+        document.getElementById('offer-name-' + i).textContent = info.name;
+        document.getElementById('offer-level-' + i).textContent = level === 1 ? 'NEW' : 'LEVEL ' + level + (level === info.max ? ' · MAX' : '');
+        document.getElementById('offer-text-' + i).textContent = info.text(level);
+        drawUpgradeIcon(document.getElementById('offer-icon-' + i), id);
+    });
+    document.getElementById('upgrade-wave').textContent = 'WAVE ' + level + ' CLEARED';
+    upgradeScreen.hidden = false;
+    upgradeScreen.focus();
+}
+function closeOffers() { choosing = false; upgradeScreen.hidden = true; }
+function choose(index) {
+    // Ignore a tap or key press that was meant for the fight.
+    if (!choosing || !offers[index] || performance.now() - offeredAt < 400) return;
+    const id = offers[index];
+    owned[id] = (owned[id] || 0) + 1;
+    applyUpgrades();
+    if (id === 'hull') player.health = Math.min(player.maxHealth, player.health + 40);
+    if (id === 'overdrive') player.health = Math.min(player.maxHealth, player.health + 20);
+    if (id === 'shield') { arsenal.shieldWait = 0; }
+    closeOffers();
+    paused = false; clock.reset(); lastTime = performance.now();
+    canvas.focus();
+    level++; startWave();
+}
+[0, 1, 2].forEach(i => document.getElementById('offer-' + i).addEventListener('click', () => choose(i)));
 
 // What enemies may see and do.
 const arena = {
@@ -435,7 +508,10 @@ const arena = {
         if (shots.length < 220) shots.push({ x, y, dx: Math.cos(angle), dy: Math.sin(angle), speed, damage, size: 6, age: 0 });
     },
     spawn: addEnemy,
-    hazard(h) { hazards.push({ ...h, age: 0 }); }
+    hazard(h) { hazards.push({ ...h, age: 0 }); },
+    // For the ship's own weapons.
+    get enemies() { return enemies; }, get power() { return stats.power; },
+    strike: damageEnemy, blast, cutShots, bolt: addBolt
 };
 
 function addEnemy(kind, x, y) {
@@ -466,14 +542,14 @@ function startWave() {
 function stepWave(dt) {
     if (waveBreak > 0) {
         waveBreak -= dt;
-        if (waveBreak <= 0) { level++; startWave(); }
+        if (waveBreak <= 0) openOffers();
         return;
     }
     enemySpawnTimer -= dt;
     if (spawnQueue.length) {
         if (enemySpawnTimer <= 0 && enemies.length < crowdLimit(level)) { spawnEnemy(); enemySpawnTimer = spawnDelay(level); }
     } else if (!enemies.length) {
-        waveBreak = 2.6; shots = []; hazards = [];
+        waveBreak = 1.8; shots = []; hazards = [];
         const bonus = level * 10;
         score += bonus;
         announce('WAVE CLEARED', '+' + bonus);
@@ -484,6 +560,12 @@ function stepWave(dt) {
 
 /** Returns true if the hit ended the run. */
 function hurtPlayer(damage) {
+    if (arsenal.shieldUp) {
+        arsenal.shieldUp = false; arsenal.shieldWait = 20 - owned.shield * 4;
+        player.invulnerable = .7; shake = Math.max(shake, .5);
+        addEffect({ x: player.x, y: player.y, kind: 'ring', color: '#5aa2ff', size: 80, life: .4 }); ripple(player.x, player.y, 14);
+        return false;
+    }
     player.health = Math.max(0, player.health - damage);
     player.invulnerable = .85;
     damageFlash = .25; shake = Math.max(shake, 1);
@@ -513,7 +595,7 @@ function killEnemy(e) {
         enemies.length = 0; spawnQueue = []; shots = []; hazards = [];
         shake = 1.5;
         spawnPowerup(e.x - 30, e.y, 'rapidFire'); spawnPowerup(e.x + 30, e.y, 'multiShot');
-    } else if (e.kind !== 'mite' && Math.random() < .09) spawnPowerup(e.x, e.y);
+    } else if (e.kind !== 'mite' && Math.random() < stats.drops) spawnPowerup(e.x, e.y);
     updateUI();
 }
 
@@ -584,6 +666,7 @@ function createParticles(x, y, color, count) {
 
 function triggerGameOver() {
     gameOver = true;
+    drawBuild(document.getElementById('final-build'), owned);
     clearKeys();
     finalScoreElement.textContent = score + ' points · Wave ' + level + ' · ' + Math.floor(elapsed) + 's survived';
 
@@ -637,7 +720,7 @@ function draw() {
             drawHero(heroContext, W, H, performance.now() / 1000, reducedMotion.matches);
         }
     }
-    drawArena(ctx, { player, enemies, shots, hazards, bullets, particles, powerups, labels,
+    drawArena(ctx, { arsenal, player, enemies, shots, hazards, bullets, particles, powerups, labels,
         width: WORLD_W, height: WORLD_H, aimAngle: aimAngle(),
         stick: stick && { ...stick, radius: STICK_RADIUS / worldScale },
         shake, ripples, level: gameStarted ? level : 1, announcementDetail,
@@ -653,7 +736,7 @@ function resizeCanvas() {
         const turned = (next.width > next.height) !== (WORLD_W > WORLD_H);
         // Keep everything at the same relative place when the window changes shape.
         const sx = next.width / WORLD_W, sy = next.height / WORLD_H;
-        for (const item of [player, ...enemies, ...shots, ...hazards, ...bullets, ...particles, ...powerups, ...labels]) {
+        for (const item of [player, ...enemies, ...shots, ...hazards, ...arsenal.missiles, ...arsenal.drones, ...bullets, ...particles, ...powerups, ...labels]) {
             item.x *= sx; item.y *= sy;
         }
         mouse.x *= sx; mouse.y *= sy;
@@ -683,6 +766,14 @@ window.addEventListener('keydown', (e) => {
     }
     if (gameStarted && !gameOver && !paused && ['ShiftLeft', 'ShiftRight'].includes(e.code)) {
         e.preventDefault(); if (!e.repeat) dash(); return;
+    }
+    if (choosing) {
+        if (!e.repeat && /^(Digit|Numpad)[123]$/.test(e.code)) choose(Number(e.code.slice(-1)) - 1);
+        const step = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1, KeyA: -1, KeyD: 1 }[e.code];
+        if (step) {
+            e.preventDefault();
+            if (!e.repeat) { const at = offers.findIndex((_, i) => document.activeElement?.id === 'offer-' + i); document.getElementById('offer-' + (at < 0 ? step > 0 ? 0 : offers.length - 1 : (at + step + offers.length) % offers.length)).focus(); }
+        }
     }
     // A key still held from the fight must not press a button on the results or pause screen.
     if (paused || gameOver) {

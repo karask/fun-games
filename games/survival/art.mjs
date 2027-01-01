@@ -1,6 +1,7 @@
 // All sprites are drawn in code, nose pointing right, in units where the hit circle has radius 50.
 // Each animation frame is baked once into its own small canvas, so the glow costs nothing in play.
-import { BOSS_COLORS, bossSprites } from './bosses-art.mjs?v=4';
+import { BOSS_COLORS, bossSprites } from './bosses-art.mjs?v=5';
+import { UPGRADES } from './upgrades.mjs?v=5';
 const TAU = Math.PI * 2;
 const FRAMES = 12;
 
@@ -186,8 +187,43 @@ function gem(c, color, dark) {
     neon(c, 'M0 -58L50 -29L50 29L0 58L-50 29L-50 -29Z', color, 2.6, 12);
 }
 
+// Upgrade icons: a glowing badge with one clear picture.
+const GLYPHS = {
+    cannon: (c, n) => { plate(c, 'M-26 -9L8 -9L8 -15L24 -15L24 15L8 15L8 9L-26 9Z', '#dff6f6', '#3c6a7c', { axis: [0, -15, 0, 15] }); orb(c, 34, 0, 9, n); },
+    rapid: (c, n) => { for (const x of [-20, 0, 20]) neon(c, `M${x - 9} -18L${x + 7} 0L${x - 9} 18`, n, 6); },
+    split: (c, n) => { for (const r of [-.55, 0, .55]) { c.save(); c.translate(-24, 0); c.rotate(r); neon(c, 'M14 0L46 0M37 -8L47 0L37 8', n, 4.5); c.restore(); } },
+    pierce: (c, n) => { c.strokeStyle = '#8fa8ba'; c.lineWidth = 5; for (const x of [-8, 10]) { c.beginPath(); c.ellipse(x, 0, 7, 22, 0, 0, TAU); c.stroke(); } neon(c, 'M-34 0L32 0M20 -10L34 0L20 10', n, 5); },
+    missiles: (c, n) => { c.rotate(-.7); plate(c, 'M-20 -9L14 -9Q32 -6 36 0Q32 6 14 9L-20 9Z', '#f4f8fa', '#61788a', { axis: [0, -9, 0, 9] }); both(c, () => plate(c, 'M-20 8L-30 22L-12 22L-4 8Z', n, '#7c2f16', { axis: [0, 8, 0, 22] })); neon(c, 'M-26 0L-38 0', n, 8); },
+    laser: (c, n) => { neon(c, 'M-36 0L36 0', n, 13, 16); both(c, () => neon(c, 'M-30 17L30 17', n, 2)); },
+    drone: (c, n) => { both(c, () => { limb(c, [[0, 6], [-4, 26]], [7], '#2c5a4a', '#c8ffe2'); plate(c, 'M-18 22L16 22L20 29L-22 29Z', '#9fe8c4', '#2a6048', { axis: [0, 22, 0, 29] }); }); plate(c, 'M26 0L8 13L-16 11L-22 0L-16 -11L8 -13Z', '#c9f5df', '#2f6d52', { axis: [0, -13, 0, 13] }); orb(c, 6, 0, 7, n); },
+    blades: (c, n) => { for (let i = 0; i < 3; i++) { c.save(); c.rotate(i / 3 * TAU); plate(c, 'M10 -6C26 -12 36 -28 30 -40C44 -24 40 2 14 8Z', n, '#4a2170', { axis: [10, 8, 34, -30] }); c.restore(); } orb(c, 0, 0, 8, n); },
+    chain: (c, n) => { neon(c, 'M-34 -12L-12 -4L-16 8L8 -6L4 10L32 2', n, 4.5, 14); for (const [x, y] of [[-34, -12], [34, 2], [6, 12]]) orb(c, x, y, 7, n); },
+    nova: (c, n) => { orb(c, 0, 0, 11, n); for (let i = 0; i < 8; i++) { c.save(); c.rotate(i / 8 * TAU); neon(c, 'M20 0L36 0', n, i % 2 ? 3 : 6); c.restore(); } },
+    shield: (c, n) => { plate(c, 'M0 -36L28 -24Q30 14 0 36Q-30 14 -28 -24Z', n, '#1b3d78', { axis: [-20, -40, 30, 40] }); neon(c, 'M-12 -2L-3 9L14 -12', '#eaf4ff', 6); },
+    hull: (c, n) => { for (const y of [14, 0, -14]) plate(c, `M-30 ${y - 2}L0 ${y - 17}L30 ${y - 2}L30 ${y + 8}L0 ${y - 7}L-30 ${y + 8}Z`, n, '#6d2238', { axis: [-30, 0, 30, 0] }); },
+    repair: (c, n) => { neon(c, 'M-24 0L24 0M0 -24L0 24', n, 11); for (const [x, y] of [[-25, -25], [25, -25], [-25, 25], [25, 25]]) orb(c, x, y, 4.5, n); },
+    engine: (c, n) => { c.rotate(-Math.PI / 2); plate(c, 'M30 -12L2 -18L-8 -13L-8 13L2 18L30 12Z', '#cfe0ea', '#3e566a', { axis: [0, -18, 0, 18] }); c.fillStyle = n; c.fill(new Path2D('M-10 -12Q-28 -8 -40 0Q-28 8 -10 12Z')); neon(c, 'M-12 0L-28 0', '#d5f0ff', 6); },
+    salvage: (c, n) => { c.rotate(-Math.PI / 2); plate(c, 'M-22 -28L6 -28Q34 -24 34 0Q34 24 6 28L-22 28L-22 12L4 12Q16 10 16 0Q16 -10 4 -12L-22 -12Z', n, '#8a4a18', { axis: [0, -28, 0, 28] }); both(c, () => { c.fillStyle = '#f4f8fa'; c.fillRect(-22, 13, 11, 14); }); },
+    overdrive: (c, n) => { for (const y of [16, 0, -16]) neon(c, `M-20 ${y + 8}L0 ${y - 8}L20 ${y + 8}`, n, 6); }
+};
+for (const [id, draw] of Object.entries(GLYPHS)) SPRITES['icon-' + id] = c => {
+    const color = UPGRADES[id]?.color || '#ffffff';
+    c.scale(1.7, 1.7);
+    plate(c, 'M0 -58L50 -29L50 29L0 58L-50 29L-50 -29Z', '#22384e', '#0a1322', { axis: [-50, -50, 50, 50] });
+    const g = c.createRadialGradient(0, 0, 4, 0, 0, 52);
+    g.addColorStop(0, color + '55'); g.addColorStop(1, color + '00');
+    c.fillStyle = g; c.fill(new Path2D('M0 -58L50 -29L50 29L0 58L-50 29L-50 -29Z'));
+    neon(c, 'M0 -58L50 -29L50 29L0 58L-50 29L-50 -29Z', color, 2.4, 10);
+    c.save(); draw(c, color); c.restore();
+};
+SPRITES.drone = c => { c.scale(1.9, 1.9); GLYPHS.drone(c, '#63f5a0'); };
+SPRITES.missile = c => { c.rotate(.7); c.scale(1.6, 1.6); GLYPHS.missiles(c, '#ff8a4d'); };
+SPRITES.blade = c => {
+    plate(c, 'M-40 -10C-10 -30 40 -26 78 12C40 0 0 2 -40 14Z', '#f0d4ff', '#7a35b8', { axis: [0, -24, 0, 14] });
+    neon(c, 'M-34 -8C-6 -26 40 -22 74 9', '#d98bff', 5, 12);
+};
 Object.assign(SPRITES, bossSprites({ plate, neon, orb, both, limb }));
-const STILL = ['ship', 'turret', 'health', 'rapidFire', 'multiShot'];
+const STILL = ['ship', 'turret', 'health', 'rapidFire', 'multiShot', 'drone', 'missile', 'blade'];
 
 const baked = new Map();
 let bakedBoss = '';
@@ -207,7 +243,7 @@ function bake(name, frame, px, flash) {
 export function drawSprite(ctx, name, x, y, radius, angle = 0, time = 0, flash = false) {
     const scale = ctx.getTransform(), density = Math.hypot(scale.a, scale.b);
     const px = Math.max(.02, Math.round(radius / 50 * density * 40) / 40);
-    const frames = STILL.includes(name) ? 1 : FRAMES;
+    const frames = STILL.includes(name) || name.startsWith('icon-') ? 1 : FRAMES;
     const frame = Math.floor((time % 1 + 1) % 1 * frames);
     const key = `${name}|${frame}|${px}|${flash}`;
     let image = baked.get(key);

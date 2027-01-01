@@ -5,11 +5,12 @@ import { readFileSync } from 'node:fs';
 import { COLORS } from '../art.mjs';
 import { SECTORS, sectorOf } from '../scenery.mjs';
 import * as foes from '../enemies.mjs';
+import * as gear from '../upgrades.mjs';
 import * as physics from '../physics.mjs';
 const source = readFileSync(new URL('../game.js', import.meta.url),'utf8').replace(/^import .*;\n/gm,'');
 function game(qualifies = false, touch = false) {
     const elements = new Map(); const events = new Map();
-    const context = vm.createContext({...physics,...foes,COLORS,SECTORS,sectorOf,drawArena(){},drawHero(){},
+    const context = vm.createContext({...physics,...foes,...gear,drawUpgradeIcon(){},drawBuild(){},COLORS,SECTORS,sectorOf,drawArena(){},drawHero(){},
         generateLeaderboardHTML:()=>'',isHighScore:()=>qualifies,saveHighScore(){},
         performance:{now:()=>0},requestAnimationFrame:()=>1,cancelAnimationFrame(){},
         window:{devicePixelRatio:1,matchMedia:query=>({matches:touch&&query.includes('coarse')}),addEventListener:(name,cb)=>events.set(name,cb)},
@@ -108,7 +109,9 @@ test('a key still held at the end of a run cannot press a results button',()=>{
 test('a wave ends when its last enemy falls, and the next one starts after a break',()=>{
     const {run}=game();run('spawnQueue=[];update(1/120)');
     assert.ok(run('waveBreak')>0);assert.equal(run('level'),1);
-    run('for(let i=0;i<400;i++)update(1/120)');assert.equal(run('level'),2);assert.ok(run('spawnQueue.length+enemies.length')>10);
+    run('for(let i=0;i<400&&!choosing;i++)update(1/120)');assert.equal(run('choosing'),true);
+    run('offeredAt=-1000;choose(0)');assert.equal(run('paused'),false);assert.equal(run('Object.keys(owned).length'),1);
+    run('for(let i=0;i<200;i++)update(1/120)');assert.equal(run('level'),2);assert.ok(run('spawnQueue.length+enemies.length')>10);
 });
 test('killing a boss clears its helpers and shots without breaking the update',()=>{
     const {run}=game();run(`level=5;startWave();spawnEnemy();const boss=enemies[0];boss.entering=false;boss.mode='rest';boss.x=600;boss.y=300;boss.health=1;
@@ -125,4 +128,19 @@ test('enemy shots hurt once, and a dash passes through them',()=>{
 test('a brood splits into three mites',()=>{
     const {run}=game();run("const b=addEnemy('brood',600,300);killEnemy(b)");
     assert.equal(run("enemies.map(e=>e.kind).join()"),'mite,mite,mite');
+});
+
+test('the shield takes one hit and has to recharge',()=>{
+    const {run}=game();run('owned={shield:1};arsenal.shieldUp=true;hurtPlayer(20)');
+    assert.equal(run('player.health'),100);assert.equal(run('arsenal.shieldUp'),false);assert.ok(run('arsenal.shieldWait')>10);
+    run('hurtPlayer(20)');assert.equal(run('player.health'),80);
+});
+test('a piercing bolt hits two enemies once each',()=>{
+    const {run}=game();run(`enemies=[{...${enemy},x:500},{...${enemy},x:560}];bullets=[{x:470,y:300,dx:1,dy:0,speed:600,size:4,damage:25,pierce:1}];for(let i=0;i<30;i++)update(1/120)`);
+    assert.equal(run("enemies.map(e=>e.health).join()"),'35,35');assert.equal(run('bullets.length'),0);
+});
+test('choosing ignores early taps, and the pause key cannot close it',()=>{
+    const {run,events}=game();run('openOffers();choose(0)');assert.equal(run('choosing'),true);
+    press(events,'KeyP');assert.equal(run('paused'),true);assert.equal(run('choosing'),true);
+    run('startGame()');assert.equal(run('choosing'),false);assert.equal(run('Object.keys(owned).length'),0);
 });
