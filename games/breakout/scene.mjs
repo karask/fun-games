@@ -37,19 +37,55 @@ export function createScene() {
         g.restore();
     }
 
+    // Thin tracks show which rows move and how far.
+    function rails(g, view) {
+        const rows = new Map();
+        for (const b of view.bricks) if (b.slide) { const at = rows.get(b.row) || { y: b.y + b.h / 2, from: W, to: 0, span: b.slide[0] * (b.w + 5) }; at.from = Math.min(at.from, b.baseX); at.to = Math.max(at.to, b.baseX + b.w); rows.set(b.row, at); }
+        g.fillStyle = fade(view.world.accent, .28);
+        for (const { y, from, to, span } of rows.values()) { g.fillRect(from - span, y - .8, to - from + span * 2, 1.6); g.fillRect(from - span, y - 5, 2, 10); g.fillRect(to + span - 2, y - 5, 2, 10); }
+    }
+    // A living brick coming back.
+    function sprout(g, view, b) {
+        const grown = Math.max(0, 1 - b.regrow / view.regrowTime), s = .12 + grown ** 2 * .7, w = b.w + PAD * 2, h = b.h + PAD * 2;
+        g.globalAlpha = .25 + grown * .45;
+        g.drawImage(sprites.pick(b), b.x + b.w / 2 - w * s / 2, b.y + b.h / 2 - h * s / 2, w * s, h * s);
+        g.globalAlpha = 1;
+    }
+    function portals(g, view) {
+        g.globalAlpha = view.portalsRest ? .35 : 1;
+        for (const p of view.portals) {
+            const color = p.mark === 'A' ? '#4fc8ff' : '#ffa23a', turn = (view.still ? 0 : view.time * 2.4) + p.row, r = p.r * 1.25;
+            g.fillStyle = radial(g, p.x, p.y, r, [0, '#03040a'], [.6, dark(color, .75)], [1, fade(color, .25)]); g.beginPath(); g.arc(p.x, p.y, r, 0, 7); g.fill();
+            g.save(); g.globalCompositeOperation = 'lighter'; glow(g, p.x, p.y, r * 2.3, color, .6); g.lineCap = 'round';
+            for (let arm = 0; arm < 3; arm++) for (let i = 0; i < 9; i++) {
+                const a = turn + arm * 2.094 + i * .34, d = r * (1 - i * .095);
+                g.strokeStyle = fade(light(color, .5), .85 - i * .085); g.lineWidth = r * (.17 - i * .012);
+                g.beginPath(); g.arc(p.x, p.y, d, a, a + .4); g.stroke();
+            }
+            g.strokeStyle = light(color, .55); g.lineWidth = 1.6; g.beginPath(); g.arc(p.x, p.y, r, 0, 7); g.stroke();
+            g.restore();
+        }
+        g.globalAlpha = 1;
+    }
+
     function bricks(g, view) {
         const { time, still } = view, w = view.brickW + PAD * 2;
+        rails(g, view);
         for (const b of view.bricks) {
+            if (b.hits <= 0) { sprout(g, view, b); continue; }
             const h = b.h + PAD * 2, shake = b.flash > 0 && !still ? Math.sin(b.flash * 2.5) * b.flash * .35 : 0;
-            g.drawImage(sprites.pick(b), b.x - PAD + shake, b.y - PAD, w, h);
+            g.drawImage(sprites.pick(b, view.gate > 0), b.x - PAD + shake, b.y - PAD, w, h);
             if (b.flash > 0) { g.globalAlpha = Math.min(.85, b.flash / 7); g.drawImage(sprites.flash, b.x - PAD + shake, b.y - PAD, w, h); g.globalAlpha = 1; }
-            else if (!still && b.type !== 'unbreakable') {
+            else if (!still && b.hits < Infinity && b.type !== 'living') {
                 const sweep = (time * 620 - b.x - b.y * 1.3) % 4200, frame = Math.floor((sweep < 0 ? sweep + 4200 : sweep) / 26);
                 if (frame < sprites.glints.length) { g.globalAlpha = .75; g.drawImage(sprites.glints[frame], b.x - PAD, b.y - PAD, w, h); g.globalAlpha = 1; }
             }
         }
         g.save(); g.globalCompositeOperation = 'lighter';
-        for (const b of view.bricks) if (b.type === 'explosive') {
+        for (const b of view.bricks) if (b.type === 'switch' && view.gate > 0) {
+            // How long the gates stay open.
+            g.fillStyle = '#5dffa0'; g.fillRect(b.x, b.y + b.h + 2, b.w * view.gate, 2.5);
+        } else if (b.type === 'explosive') {
             const beat = still ? .5 : .5 + Math.sin(time * 4.2 + b.x * .02 + b.y * .03) * .5;
             glow(g, b.x + b.w / 2, b.y + b.h / 2, b.w * .62, '#ff8a2a', .25 + beat * .4);
         }
@@ -193,7 +229,7 @@ export function createScene() {
             g.drawImage(backdrop, 0, 0, W, view.H);
             animateBackdrop(view.world, g, view.H, view.still ? 6 : view.time);
             if (view.shake > 0 && !view.still) g.translate(Math.sin(now * .09) * view.shake, Math.cos(now * .113) * view.shake);
-            walls(g, view); bricks(g, view); effects(g, view); capsules(g, view); aim(g, view); balls(g, view); paddle(g, view);
+            walls(g, view); portals(g, view); bricks(g, view); effects(g, view); capsules(g, view); aim(g, view); balls(g, view); paddle(g, view);
         },
     };
 }

@@ -96,6 +96,37 @@ function blast(g, w, h, seed) {
     g.strokeStyle = '#ffd89acc'; g.lineWidth = .9; box(g, .5, .5, w - 1, h - 1, 4); g.stroke();
 }
 
+function living(g, w, h, world, seed) {
+    const r = random(seed), a = world.second, b = mix(world.colors[5], world.accent, .3);
+    g.fillStyle = fade(dark(a, .75), .8); g.beginPath(); g.ellipse(w / 2, h / 2, w * .47, h * .44, 0, 0, 7); g.fill();
+    const lobes = Array.from({ length: 15 }, (_, i) => ({ x: w * (.1 + .8 * ((i * .618) % 1)), y: h * (.26 + .5 * r()), s: h * (.2 + r() * .15), c: i % 4 ? a : b })).sort((p, q) => p.y - q.y);
+    for (const { x, y, s, c } of lobes) {
+        g.fillStyle = radial(g, x - s * .3, y - s * .4, s * 1.5, [0, light(c, .7)], [.4, c], [1, dark(c, .6)]); g.beginPath(); g.arc(x, y, s, 0, 7); g.fill();
+        g.fillStyle = '#ffffffb0'; g.beginPath(); g.arc(x - s * .35, y - s * .42, s * .17, 0, 7); g.fill();
+    }
+}
+function gatePosts(g, w, h, world, closed) {
+    if (closed) {
+        const c = world.second;
+        g.fillStyle = fade(dark(c, .6), .55); g.fillRect(6, h * .14, w - 12, h * .72);
+        for (const at of [.27, .5, .73]) {
+            g.fillStyle = gradient(g, 0, h * at - h * .14, 0, h * at + h * .14, [0, fade(c, 0)], [.5, light(c, .25)], [1, fade(c, 0)]); g.fillRect(5, h * at - h * .14, w - 10, h * .28);
+            g.fillStyle = '#ffffffe0'; g.fillRect(5, h * at - .8, w - 10, 1.6);
+        }
+    }
+    for (const x of [0, w - 9]) { g.save(); g.translate(x, 0); metal(g, 9, h, '#454e60', 3); g.fillStyle = closed ? light(world.second, .4) : dark(world.second, .55); g.fillRect(3, h * .3, 3, h * .4); g.restore(); }
+}
+function button(g, w, h, world, lit, seed) {
+    metal(g, w, h, mix('#566077', world.deep, .2), seed);
+    g.fillStyle = '#05070d'; box(g, w * .2, h * .16, w * .6, h * .68, h * .34); g.fill();
+    const c = lit ? '#5dffa0' : '#ffcf4a';
+    g.fillStyle = gradient(g, 0, h * .22, 0, h * .78, [0, light(c, .7)], [.45, c], [1, dark(c, .5)]); box(g, w * .24, h * .23, w * .52, h * .54, h * .27); g.fill();
+    g.strokeStyle = g.fillStyle = '#1a1408'; g.lineWidth = h * .09; g.lineCap = 'round';
+    const x = w / 2, y = h * .52, s = h * .15;
+    g.beginPath(); g.arc(x, y, s, -.9, Math.PI + .9); g.stroke(); g.beginPath(); g.moveTo(x, y - s * 1.3); g.lineTo(x, y - s * .1); g.stroke();
+    for (const bx of [w * .1, w * .9]) bolt(g, bx, h / 2, Math.min(2.2, h * .085));
+}
+
 // scale: device pixels per arena unit. w, h: brick size in arena units.
 export function paintBricks(world, w, h, scale) {
     const make = (glowColor, strength, draw) => {
@@ -116,6 +147,9 @@ export function paintBricks(world, w, h, scale) {
         hurt: set(world.accent, .28, (g, seed) => { armored(g, w, h, world, seed, true); cracks(g, w, h, seed + 1, world.accent); }),
         unbreakable: set('#000000', .5, (g, seed) => steel(g, w, h, world, seed)),
         explosive: set('#ff8a2a', .75, (g, seed) => blast(g, w, h, seed)),
+        living: set(null, 0, (g, seed) => living(g, w, h, world, seed)),
+        gate: [make(world.second, .7, g => gatePosts(g, w, h, world, true)), make(null, 0, g => gatePosts(g, w, h, world, false))],
+        switch: [make('#ffcf4a', .6, g => button(g, w, h, world, false, 5)), make('#5dffa0', .8, g => button(g, w, h, world, true, 5))],
         flash: make('#ffffff', .8, g => { g.fillStyle = '#ffffff'; box(g, 0, 0, w, h, 5); g.fill(); }),
         // A band of light that crosses a brick now and then.
         glints: Array.from({ length: GLINTS }, (_, i) => make(null, 0, g => {
@@ -125,8 +159,10 @@ export function paintBricks(world, w, h, scale) {
             g.fillStyle = gradient(g, x - 13, 0, x + 27, 0, [0, '#ffffff00'], [.5, '#ffffff8c'], [1, '#ffffff00']); g.fillRect(x - 13, 0, 40, h);
         })),
     };
-    sprites.pick = brick => {
-        const variant = (brick.row * 7 + Math.round(brick.x / 75) * 5) % VARIANTS;
+    sprites.pick = (brick, gatesOpen) => {
+        if (brick.type === 'gate') return sprites.gate[brick.open ? 1 : 0];
+        if (brick.type === 'switch') return sprites.switch[gatesOpen ? 1 : 0];
+        const variant = (brick.row * 7 + brick.col * 5) % VARIANTS;
         if (brick.type === 'basic') return sprites.basic[brick.colIdx][variant];
         if (brick.type === 'strong') return (brick.hits < brick.maxHits ? sprites.hurt : sprites.strong)[variant];
         return sprites[brick.type][variant];
@@ -135,6 +171,7 @@ export function paintBricks(world, w, h, scale) {
 }
 export function brickColor(brick, world) {
     if (brick.type === 'explosive') return '#ff9a35';
+    if (brick.type === 'living') return world.second;
     if (brick.type === 'strong') return mix('#dfe9ff', world.accent, .3);
     if (brick.type === 'unbreakable') return '#8b97ab';
     return world.colors[brick.colIdx];

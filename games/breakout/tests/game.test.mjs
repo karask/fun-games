@@ -7,6 +7,7 @@ import {createClock,sweepCircleRect,paddleBounce,pointerPosition} from '../physi
 import {arenaFor,fitArena} from '../layout.mjs';
 import {createProgress} from '../progress.mjs';
 import {WORLDS,LEVELS_PER_WORLD,worldOf} from '../worlds.mjs';
+import * as levels from '../levels.mjs';
 import {shatter} from '../shards.mjs';
 import {brickColor} from '../sprites.mjs';
 import {menuMoment} from '../menu-scene.mjs';
@@ -15,7 +16,7 @@ const source=readFileSync(new URL('../game.js',import.meta.url),'utf8').replace(
 function game(audioEvents,{box={width:0,height:0},store=new Map()}={}){
  const elements=new Map();
  const el=id=>{if(!elements.has(id))elements.set(id,{textContent:'',style:{setProperty(){}},classList:{add(){},remove(){},toggle(){}},setAttribute(){},focus(){},querySelector(){return this},querySelectorAll(){return [this]},getClientRects(){return [{}]},addEventListener(){},replaceChildren(){},append(){},closest:()=>null,getBoundingClientRect:()=>box,getContext:()=>({setTransform(){}})});return elements.get(id)};
- const c=vm.createContext({createSound:()=>({...createSound({}),play:cue=>audioEvents?.push(cue)}),createClock,sweepCircleRect,paddleBounce,pointerPosition,arenaFor,fitArena,createProgress,actionFor,createDrag,WORLDS,LEVELS_PER_WORLD,worldOf,shatter,brickColor,menuMoment,createScene:()=>({draw(){}}),
+ const c=vm.createContext({createSound:()=>({...createSound({}),play:cue=>audioEvents?.push(cue)}),createClock,sweepCircleRect,paddleBounce,pointerPosition,arenaFor,fitArena,createProgress,actionFor,createDrag,...levels,WORLDS,LEVELS_PER_WORLD,worldOf,shatter,brickColor,menuMoment,createScene:()=>({draw(){}}),
   getHighScores:()=>[],isHighScore:()=>false,saveHighScore(){},generateLeaderboardHTML:()=>'',localStorage:{getItem:k=>store.get(k)??null},
   performance:{now:()=>0},requestAnimationFrame:()=>1,cancelAnimationFrame(){},
   window:{localStorage:{getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v)},devicePixelRatio:1,matchMedia:()=>({matches:false}),addEventListener(type,fn){if(type==='resize')c.onResize=fn}},
@@ -24,7 +25,7 @@ function game(audioEvents,{box={width:0,height:0},store=new Map()}={}){
 }
 test('all 20 layouts contain destructible bricks inside the arena',()=>{
  const run=game();assert.equal(run('LEVEL_DATA.length'),20);
- assert.equal(run('LEVEL_DATA.every((_,i)=>{const b=buildBricks(i);return b.some(x=>x.type!=="unbreakable")&&b.every(x=>x.x>=0&&x.x+x.w<=W&&x.y+x.h<paddle.y)})'),true);
+ assert.equal(run('LEVEL_DATA.every((_,i)=>{const b=buildBricks(i);return b.some(isTarget)&&b.every(x=>x.x>=0&&x.x+x.w<=W&&x.y+x.h<paddle.y)})'),true);
 });
 test('launch and repeated slow pickups preserve the configured speed',()=>{
  const run=game();run('state.level=12;initLevel(11);applyPowerup("SLOW");applyPowerup("SLOW");launchBalls()');
@@ -69,7 +70,7 @@ test('steel walls do not seal destructible bricks away from a normal ball',()=>{
     if(!visited[next]&&free(nx*step,ny*step)){visited[next]=1;queue.push(next)}
    }
   }
-  for(const b of bricks.filter(b=>b.type!=='unbreakable')){
+  for(const b of bricks.filter(b=>levels.isTarget(b)||b.type==='switch')){
    const reachable=queue.some(i=>{const x=i%cols*step,y=Math.floor(i/cols)*step;
     return x>=b.x-7&&x<=b.x+b.w+7&&y>=b.y-7&&y<=b.y+b.h+7});
    assert.ok(reachable,`Level ${level+1} has a sealed brick at ${b.x},${b.y}`);
@@ -125,14 +126,14 @@ test('a game started after turning the phone on the menu is not paused',()=>{
  assert.equal(run('H'),560);assert.equal(run('state.phase'),'playing');
 });
 test('a blast reaches the same bricks in both arena shapes',()=>{
- const left=opts=>{const run=game(null,opts);run('Math.random=()=>.99;state.level=13;initLevel(12);damageBrick(bricks[0]);resolveExplosions()');return run('bricks.map(b=>b.row+":"+Math.round(b.x)+":"+b.hits).join()')};
+ const left=opts=>{const run=game(null,opts);run('Math.random=()=>.99;state.level=4;initLevel(3);damageBrick(bricks.find(b=>b.type==="explosive"));resolveExplosions()');return run('bricks.map(b=>b.row+":"+Math.round(b.x)+":"+b.hits).join()')};
  assert.equal(left(),left(phone));
 });
 test('the last bricks attract a ball that can see them, but not through steel',()=>{
  const setup='startingBricks=30;bricks=[{x:500,y:100,w:70,h:22,type:"basic",hits:1,maxHits:1,colIdx:0,score:10,row:0}];balls=[makeBall(400,450,-Math.PI/2,6)];';
  const run=game();run(setup+'for(let i=0;i<20;i++)update(.5)');
  assert.ok(run('balls[0].vx')>.3);assert.ok(Math.abs(run('Math.hypot(balls[0].vx,balls[0].vy)')-6)<1e-9);
- run(setup+'bricks.push({x:0,y:200,w:800,h:22,type:"unbreakable",hits:Infinity,row:3});balls[0]=makeBall(400,450,-Math.PI/2,6);for(let i=0;i<20;i++)update(.5)');
+ run(setup+'bricks.push({x:0,y:200,w:800,h:22,type:"unbreakable",hits:Infinity,row:3,col:0});balls[0]=makeBall(400,450,-Math.PI/2,6);for(let i=0;i<20;i++)update(.5)');
  assert.ok(Math.abs(run('balls[0].vx'))<1e-9);
 });
 test('lightning ends a stall, and never counts time before a launch',()=>{
@@ -179,7 +180,7 @@ test('five worlds cover the 20 levels, four each, with a full set of colors',()=
  for(const w of WORLDS){assert.equal(new Set(w.colors).size,7);for(const c of [...w.colors,w.accent,w.second,w.deep])assert.match(c,/^#[0-9a-f]{6}$/);}
 });
 test('broken glass stays within its limit and fades away',()=>{
- const run=game();run('initLevel(8);for(const b of bricks)damageBrick(b);resolveExplosions()');
+ const run=game();run('initLevel(3);for(const b of bricks)damageBrick(b);resolveExplosions()');
  const count=run('shards.length');assert.ok(count>100&&count<=170,String(count));
  run('bricks=buildBricks(0);balls[0].sticky=true;for(let i=0;i<300;i++)update(.5)');assert.equal(run('shards.length'),0);assert.equal(run('shake'),0);
  assert.equal(shatter({x:0,y:0,w:70,h:22},'#ffffff',null,11,-5).length,0);
@@ -189,4 +190,45 @@ test('a slow device lowers the sharpness step by step, a fast one keeps it',()=>
  const run=game();run('for(let i=0;i<600;i++)watchSpeed(1/60)');assert.equal(run('sharpness'),2);
  run('for(let i=0;i<120;i++)watchSpeed(1/25)');assert.equal(run('sharpness'),1.5);
  run('for(let i=0;i<900;i++)watchSpeed(1/25)');assert.equal(run('sharpness'),1);
+});
+
+test('layouts are well formed, sliding rows have room and portals come in pairs',()=>{
+ for(const [i,l] of levels.LEVEL_DATA.entries()){
+  const at=`level ${i+1}`;assert.ok(l.name,at);assert.ok(l.rows.length<=levels.MAX_ROWS,at);
+  for(const row of l.rows)assert.match(row,/^[.1-7suxrgwAB]{10}$/,at);
+  for(const [row,[span]] of Object.entries(l.slides)){const used=[...l.rows[row]].map((m,c)=>m==='.'?-1:c).filter(c=>c>=0);assert.ok(used[0]>=span&&used.at(-1)+span<=9,`${at} row ${row}`);assert.ok(!/[AB]/.test(l.rows[row]),at);}
+  const all=l.rows.join('');for(const mark of 'AB')assert.ok([0,2].includes(all.split(mark).length-1),at);
+  if(all.includes('g'))assert.ok(all.includes('w'),at);
+ }
+ const d=levels.LEVEL_DATA;assert.ok(d.every((l,i)=>!i||l.ballSpeed>d[i-1].ballSpeed&&l.paddleW<d[i-1].paddleW));
+});
+const B=(x,y,type,extra='')=>`{x:${x},baseX:${x},y:${y},w:70,h:22,row:0,col:0,type:"${type}",hits:${['gate','switch','unbreakable'].includes(type)?'Infinity':1},maxHits:1,colIdx:0,score:10,${extra}}`;
+test('a switch opens the gates for a while, and a gate closing on a ball lets it out',()=>{
+ const run=game();run(`bricks=[${B(100,100,'gate')},${B(400,100,'switch')},${B(700,300,'basic')}];balls=[makeBall(435,200,-Math.PI/2,200)];advanceBall(balls[0],1)`);
+ assert.equal(run('bricks[0].open'),true);assert.ok(run('balls[0].vy')>0);
+ run('balls=[makeBall(135,200,-Math.PI/2,150)];advanceBall(balls[0],1)');assert.equal(run('balls[0].y'),50);
+ run('balls=[makeBall(135,111,-Math.PI/2,.001)];gateTime=.5;moveLevel(.5)');
+ assert.equal(run('bricks[0].open'),false);assert.equal(run('balls[0].contacts.has(bricks[0])'),true);
+ run('balls[0].vy=-60;advanceBall(balls[0],1)');assert.equal(run('balls[0].y'),51);
+});
+test('living bricks grow back, pay once and do not hold up the level',()=>{
+ const run=game();run(`bricks=[${B(100,100,'living')},${B(400,100,'basic')}];damageBrick(bricks[0]);resolveExplosions()`);
+ assert.equal(run('state.score'),10);assert.equal(run('bricks.length'),2);assert.equal(run('bricks[0].hits'),0);
+ run('balls=[];moveLevel(REGROW_TIME)');assert.equal(run('bricks[0].hits'),1);run('damageBrick(bricks[0])');assert.equal(run('state.score'),10);
+ run('balls=[makeBall(400,400,0,1)];damageBrick(bricks[1]);update(.5)');assert.equal(run('state.phase'),'levelclear');
+});
+test('a moving brick that runs into a ball is hit and pushes the ball clear',()=>{
+ const run=game();run(`bricks=[${B(300,100,'strong','slide:[1,6,0]')},${B(700,300,'basic')}];bricks[0].hits=bricks[0].maxHits=2;balls=[makeBall(380,111,-Math.PI/2,.01)];for(let i=0;i<120;i++)moveLevel(.5)`);
+ assert.equal(run('bricks[0].hits'),1);assert.ok(run('balls[0].x-bricks[0].x')>=77||run('balls[0].contacts.size')===1);
+});
+test('a portal carries the ball to its twin once, keeping its course',()=>{
+ const run=game();run('state.level=13;initLevel(12);const [p,q]=portals;balls=[makeBall(q.x,q.y+q.r-1,-Math.PI/2,6)];usePortals(balls[0])');
+ assert.equal(run('balls[0].x===portals[0].x&&balls[0].y===portals[0].y'),true);assert.equal(run('balls[0].vy'),-6);
+ run('usePortals(balls[0])');assert.equal(run('balls[0].y===portals[0].y'),true);
+});
+
+test('portals let a ball go after a few trips, until the paddle returns it',()=>{
+ const run=game();run('state.level=13;initLevel(12);balls=[makeBall(0,0,-Math.PI/2,6)];var b=balls[0];for(let i=0;i<9;i++){b.portal=null;b.x=portals[1].x;b.y=portals[1].y;usePortals(b)}');
+ assert.equal(run('b.trips'),4);assert.equal(run('b.y===portals[1].y'),true);assert.ok(Math.abs(run('Math.hypot(b.vx,b.vy)')-6)<1e-9);
+ run('b.x=paddle.x;b.y=paddle.y-40;b.vx=0;b.vy=6;for(let i=0;i<20&&b.vy>0;i++)advanceBall(b,1)');assert.equal(run('b.trips'),0);
 });
