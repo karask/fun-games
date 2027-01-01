@@ -39,10 +39,11 @@
                     </div>
                 </fieldset>
                 <div class="play-actions">
-                    <button id="solo-btn" class="primary">1 Player <span aria-hidden="true">→</span></button>
+                    <button id="levels-btn" class="primary">Adventure <small>20 levels in 5 worlds</small></button>
+                    <button id="solo-btn">Endless <span aria-hidden="true">∞</span></button>
                     <button id="duel-btn">2 Players <span aria-hidden="true">↔</span></button>
                 </div>
-                <p class="hint">Solo high scores · Two-player best of five</p>
+                <p class="hint">High scores in Endless · Two players, best of five</p>
                 <p class="hint touch-hint">Swipe anywhere, or use the arrow buttons. Two players each swipe on their own half of the screen.</p>
             </div>
             <aside class="menu-side">
@@ -51,7 +52,7 @@
                     <div><canvas data-food="normal" aria-hidden="true"></canvas><p>Apple <small>+10 points · Grow 1</small></p></div>
                     <div><canvas data-food="golden" aria-hidden="true"></canvas><p>Star fruit <small>+50 points · Grow 3</small></p></div>
                     <div><canvas data-food="shrink" aria-hidden="true"></canvas><p>Shrink mushroom <small>−20 points · Shorten by 2</small></p></div>
-                    <p class="hint">Apples stay. Bonuses last 8 seconds.<br>Chase them, or let them go.</p>
+                    <p class="hint">In Adventure a star fruit counts as two apples.<br>Apples stay. Bonuses last 8 seconds.<br>Chase them, or let them go.</p>
                 </section>
                 <section class="leaderboard" aria-labelledby="leaderboard-title">
                     <h2 id="leaderboard-title">CLASSIC · PERSONAL BESTS</h2>
@@ -59,6 +60,14 @@
                     <details id="legacy-scores" hidden><summary>Previous version scores</summary><div id="legacy-leaderboard"></div></details>
                 </section>
             </aside>
+        </section>
+        <section id="levels-screen" hidden aria-labelledby="levels-title">
+            <div class="levels-head">
+                <button id="levels-back-btn" class="utility">← Menu</button>
+                <h2 id="levels-title">Choose a level</h2>
+                <p id="levels-progress"></p>
+            </div>
+            <div id="world-list"></div>
         </section>
         <section id="play-screen" hidden aria-label="Snake game">
             <div class="hud">
@@ -91,11 +100,11 @@
                     <p id="score-message" role="status"></p>
                     <div id="game-over-leaderboard" class="result-leaderboard" hidden></div>
                     <div class="dialog-actions"><button id="replay-btn" class="primary">Play again</button><button id="main-menu-btn">Main menu</button></div>
-                    <p class="hint keyboard-hint">Space to play again</p>
+                    <p class="hint keyboard-hint">Space to continue</p>
                 </div>
             <footer class="game-footer">
                 <p id="controls-help">Arrows / WASD to steer · Space to pause</p>
-                <p><span class="apple">Apple +10</span> <span class="golden">Star fruit +50</span> <span class="shrink">Mushroom shrinks you</span></p>
+                <p><span class="apple" id="legend-apple">Apple +10</span> <span class="golden" id="legend-star">Star fruit +50</span> <span class="shrink">Mushroom shrinks you</span></p>
             </footer>
             <nav id="touch-controls" aria-label="Snake direction controls">
                 <button data-direction="up" aria-label="Move up">↑</button>
