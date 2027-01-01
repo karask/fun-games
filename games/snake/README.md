@@ -16,8 +16,8 @@ speeds up by 6 ms every five apples, and caps at 86 ms. In two-player Classic,
 both players' apples contribute to the shared pace.
 
 Normal apples always remain available: one in solo, two in multiplayer when
-space permits. They give 10 points and one segment. Optional gold diamonds give
-50 points and three segments; purple minus signs cost 20 points and shorten
+space permits. They give 10 points and one segment. Optional star fruit give
+50 points and three segments; purple mushrooms cost 20 points and shorten
 the snake by up to two segments. Length never falls below three and scores
 never fall below zero. Shrink first cancels any pending growth.
 
@@ -43,7 +43,8 @@ Hub's Trophy Room. All records are local to the current browser/device.
 
 Sound starts off. Sound, difficulty and reduced-effects choices are remembered
 when browser storage is available. Reduced effects initially follows the OS
-reduced-motion preference and disables particles, floating scores and glow.
+reduced-motion preference and disables particles, floating scores, glow, idle
+movement and the crash shake.
 Sound uses short synthesized tones and requires no media downloads.
 
 ## Verification
@@ -69,6 +70,8 @@ Browser checks should cover:
 - Keyboard focus in dialogs, persistent mute/reduced effects, and no runtime errors.
 
 `engine.js` contains the simulation; `game.js` controls screens and input;
-`renderer.js` owns canvas effects and sound; `records.js` renders safe score
-tables using the shared storage helper; `layout.js` sizes and turns the board;
+`renderer.js` draws the board and owns effects and sound; `records.js` renders safe score
+tables using the shared storage helper; `snake-path.js` turns cells
+into a smooth line; `snake-art.js`, `food-art.js`, `scene.js` and `menu-art.js` are
+the pictures, all painted in code with the helpers in `paint.js`. `layout.js` sizes and turns the board;
 `controls.js` reads keys by physical position (any keyboard layout) and swipes.

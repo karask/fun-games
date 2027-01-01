@@ -3,11 +3,14 @@ import { createRenderer, createSound } from './renderer.js';
 import { scoreKey, readScores, qualifies, saveScore, renderScores } from './records.js';
 import { isUpright, boardSize, fitCell, turnBoard } from './layout.js';
 import { readKey, createSwipes, swipeOwner } from './controls.js';
+import { createMenuArt } from './menu-art.js';
+import { paintSurroundings } from './scene.js';
 
 const $ = id => document.getElementById(id);
 const canvas = $('gameCanvas');
 const renderer = createRenderer(canvas);
 const sound = createSound();
+const menuArt = createMenuArt($('menu-art'), document.querySelectorAll('[data-food]'));
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const touchDevice = matchMedia('(pointer: coarse)');
 let settings = { difficulty: 'classic', sound: false, reduced: reducedMotion.matches, pad: true };
@@ -126,7 +129,7 @@ function startRound() {
     pendingScore = false;
     swipes.clear();
     accumulator = 0;
-    renderer.clear();
+    renderer.reset();
     $('start-screen').hidden = true;
     $('play-screen').hidden = false;
     document.body.classList.add('playing');
@@ -160,6 +163,7 @@ function showMenu() {
     document.body.classList.remove('playing');
     $('start-screen').hidden = false;
     refreshLeaderboard();
+    startMenuArt();
     (mode === 2 ? $('duel-btn') : $('solo-btn')).focus({ preventScroll: true });
 }
 
@@ -225,6 +229,24 @@ function replay() {
     startRound();
 }
 
+// The jungle behind everything is one still picture, repainted only when the window changes size.
+function fitScene() {
+    const ratio = Math.min(2, devicePixelRatio || 1);
+    paintSurroundings($('scene'), innerWidth, innerHeight, ratio);
+    menuArt.resize(Math.min(3, devicePixelRatio || 1));
+    if (state === 'menu') menuArt.draw(performance.now() / 1000);
+}
+function startMenuArt() {
+    cancelAnimationFrame(animation);
+    menuArt.resize(Math.min(3, devicePixelRatio || 1));
+    const paint = now => {
+        if (state !== 'menu') return;
+        menuArt.draw(settings.reduced ? 0 : now / 1000);
+        animation = requestAnimationFrame(paint);
+    };
+    animation = requestAnimationFrame(paint);
+}
+
 function frame(now) {
     const delta = Math.min(250, Math.max(0, now - lastFrame));
     lastFrame = now;
@@ -252,7 +274,7 @@ function frame(now) {
             updateHUD();
             if (game.over) {
                 state = 'ending';
-                endingLeft = settings.reduced ? 0 : 450;
+                endingLeft = settings.reduced ? 250 : 950;
                 $('pause-btn').disabled = true;
             }
         }
@@ -373,10 +395,17 @@ reducedMotion.addEventListener('change', event => {
     updateSettings(); persistSettings();
 });
 new ResizeObserver(fitBoard).observe($('stage'));
-window.addEventListener('resize', fitBoard);
+let sceneTimer;
+window.addEventListener('resize', () => {
+    fitBoard();
+    clearTimeout(sceneTimer);
+    sceneTimer = setTimeout(fitScene, 120);
+});
 window.addEventListener('blur', () => pause(true));
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause(true); });
 window.addEventListener('pagehide', () => pause(true));
 
 updateSettings();
 refreshLeaderboard();
+fitScene();
+startMenuArt();

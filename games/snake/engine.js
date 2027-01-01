@@ -4,9 +4,9 @@ export const DIRECTIONS = {
     left: { x: -1, y: 0 }, right: { x: 1, y: 0 },
 };
 export const FOOD_TYPES = {
-    normal: { grow: 1, points: 10, color: '#ff6b78' },
-    golden: { grow: 3, points: 50, color: '#fbc95e' },
-    shrink: { grow: -2, points: -20, color: '#c1a2ff' },
+    normal: { grow: 1, points: 10 },
+    golden: { grow: 3, points: 50 },
+    shrink: { grow: -2, points: -20 },
 };
 const sameCell = (a, b) => a.x === b.x && a.y === b.y;
 
