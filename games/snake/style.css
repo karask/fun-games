@@ -26,7 +26,7 @@ button.primary:hover { background: #cfffa0; }
 button.utility { font-size: 12px; padding: 8px 12px; min-height: 40px; background: transparent; }
 .utility[aria-pressed="true"] { color: var(--green); border-color: #68814d; }
 #app { max-width: 1040px; min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; margin: 0 auto; padding: 0 24px 24px; }
-.topbar { flex-shrink: 0; }
+.topbar { flex-shrink: 0; padding-top: env(safe-area-inset-top); }
 .topbar { min-height: 76px; display: flex; align-items: center; justify-content: space-between; gap: 12px; border-bottom: 1px solid var(--line); }
 .wordmark { color: var(--muted); font-size: 11px; font-weight: 700; text-decoration: none; letter-spacing: 1px; }
 .wordmark > span:first-child { color: var(--green); margin-right: 8px; font-size: 18px; }
@@ -75,8 +75,15 @@ small { display: block; }
 .scores td:last-child, .scores th:last-child { text-align: right; }
 .scores tbody tr:first-child { color: var(--green); }
 details { margin-top: 16px; font-size: 11px; color: var(--muted); } summary { cursor: pointer; padding: 8px 0; }
-#play-screen { width: 100%; max-width: 804px; margin: 0 auto; }
-.hud { display: flex; align-items: center; gap: 24px; min-height: 88px; }
+/* Playing fills the window: score on top, board in all the room left, arrow buttons below. */
+.playing { overflow: hidden; }
+.playing .topbar { display: none; }
+.playing #app { max-width: none; height: 100vh; height: 100dvh; min-height: 0; padding: 0; }
+#play-screen { flex: 1; min-height: 0; display: flex; flex-direction: column; touch-action: none; user-select: none; -webkit-user-select: none;
+    padding: max(4px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left)); }
+#stage { flex: 1; min-width: 0; min-height: 0; display: grid; place-items: center; overflow: hidden; }
+.hud, .game-footer { width: 100%; max-width: var(--board-width); margin-inline: auto; flex-shrink: 0; }
+.hud { display: flex; align-items: center; gap: 24px; min-height: 64px; }
 .player-score { min-width: 80px; font-variant-numeric: tabular-nums; }
 .player-score > span, .round-info > span { display: block; font-size: 10px; font-weight: 700; letter-spacing: 1px; }
 .player-score strong { display: block; font-size: 28px; line-height: 1.25; }
@@ -86,13 +93,14 @@ details { margin-top: 16px; font-size: 11px; color: var(--muted); } summary { cu
 .round-info strong { display: block; font-size: 13px; color: var(--text); margin: 4px 0; }
 .round-info small { font-size: 10px; }
 #board { position: relative; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: #0c110e; }
-canvas { display: block; width: 100%; height: auto; touch-action: none; }
-.overlay { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: safe center; background: #101611ed; padding: 24px; text-align: center; overflow-y: auto; }
+canvas { display: block; touch-action: none; }
+canvas:focus-visible { outline: none; }
+.overlay { position: fixed; z-index: 1; touch-action: pan-y; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: safe center; background: #101611ed; padding: 24px; text-align: center; overflow-y: auto; }
 .overlay h2 { font-size: clamp(24px, 5vw, 40px); letter-spacing: -1px; margin: 0 0 12px; }
-.overlay > p { max-width: 420px; font-size: 13px; line-height: 1.5; margin: 0 0 16px; color: var(--muted); }
+.overlay > p { max-width: 460px; font-size: 15px; line-height: 1.5; margin: 0 0 16px; color: var(--muted); }
 .overlay .eyebrow { font-size: 10px; color: var(--green); }
 .dialog-actions { display: flex; gap: 12px; margin: 8px 0 12px; }
-.countdown { pointer-events: none; background: #101611aa; }
+.overlay.countdown { position: absolute; pointer-events: none; background: #101611aa; }
 .countdown strong { font-size: 96px; color: var(--green); font-variant-numeric: tabular-nums; line-height: 1.2; }
 #hs-input-section { margin: 8px 0; }
 #hs-input-section label { font-size: 10px; letter-spacing: 1px; color: var(--gold); }
@@ -100,9 +108,9 @@ canvas { display: block; width: 100%; height: auto; touch-action: none; }
 #hs-initials { width: 80px; border: 1px solid var(--gold); border-radius: 4px; background: #0c110e; color: var(--text); text-align: center; text-transform: uppercase; font-size: 22px; }
 .result-leaderboard { width: 240px; max-width: 100%; margin: 0 0 8px; }
 .game-footer { display: flex; justify-content: space-between; gap: 8px; color: var(--muted); font-size: 11px; }
-.game-footer p { margin: 12px 0; }.game-footer span { margin-left: 8px; white-space: nowrap; }
-#touch-controls { display: none; grid-template-columns: repeat(3, 56px); gap: 6px; justify-content: center; padding: 8px 0; }
-#touch-controls button { height: 48px; padding: 0; font-size: 24px; touch-action: none; user-select: none; }
+.game-footer p { margin: 8px 0 0; }.game-footer span { margin-left: 8px; white-space: nowrap; }
+#touch-controls { display: grid; flex-shrink: 0; grid-template-columns: repeat(3, 76px); gap: 6px; justify-content: center; align-content: center; padding: 8px 0 0; }
+#touch-controls button { height: 56px; padding: 0; font-size: 24px; touch-action: none; user-select: none; }
 #touch-controls button[data-direction="up"] { grid-column: 2; }
 #touch-controls button[data-direction="left"] { grid-column: 1; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -114,20 +122,23 @@ canvas { display: block; width: 100%; height: auto; touch-action: none; }
     h1 { font-size: 72px; letter-spacing: -4px; }.intro { margin: 20px 0 24px; }
     .menu-side { border: 0; border-top: 1px solid var(--line); padding: 24px 0 0; }
     .snake-mark { display: none; }.food-guide > div { margin: 12px 0; }
-    .hud { gap: 12px; min-height: 84px; }.player-score { min-width: 50px; }
+    .hud { gap: 12px; min-height: 60px; }.player-score { min-width: 50px; }
     .player-score strong { font-size: 24px; }.player-score > span { letter-spacing: 0; font-size: 9px; }
     .round-info > span { font-size: 9px; }.round-info strong { font-size: 11px; }
-    .keyboard-hint { display: none; }.game-footer { flex-wrap: wrap; justify-content: center; gap: 0; }
-    .game-footer p { margin: 8px 0 0; }.game-footer p:first-child { width: 100%; text-align: center; }
-    .overlay { padding: 16px 12px; }.overlay > p { font-size: 11px; margin-bottom: 8px; }
-    .overlay h2 { margin-bottom: 8px; }.overlay button { padding: 8px 12px; }
-    .overlay .eyebrow { margin-bottom: 8px; }.result-leaderboard { display: none; }
-    #board:has(#game-over:not([hidden])) { min-height: 330px; }
-    .countdown strong { font-size: 64px; }
-    #touch-controls { display: grid; }.touch-hint { display: block; }
 }
-@media (pointer: coarse) { #touch-controls { display: grid; }.touch-hint { display: block; } }
-@media (min-width: 701px) and (max-height: 850px) { #play-screen { max-width: min(804px, max(360px, calc((100dvh - 240px) * 4 / 3))); } }
+.touch-only { display: none; }
+@media (pointer: coarse) { .touch-hint, .touch-only { display: block; }.keyboard-hint, .game-footer { display: none; } }
+/* A phone held sideways: score on the left, board in the middle, arrow buttons under the right thumb. */
+@media (orientation: landscape) and (max-height: 500px) {
+    .topbar { min-height: 52px; }.menu-screen { padding-top: 12px; gap: 32px; }.menu-main .eyebrow, .intro { display: none; }
+    h1 { font-size: 40px; letter-spacing: -2px; margin-bottom: 12px; }h1 br { display: none; }
+    #play-screen { flex-direction: row; gap: 8px; }
+    .hud { width: 116px; flex-direction: column; align-items: flex-start; justify-content: center; margin: 0; gap: 12px; }
+    .round-info { margin: 0; }.game-footer { display: none; }
+    #touch-controls { grid-template-columns: repeat(3, 56px); padding: 0; }
+    .overlay { padding: 12px 24px; }.overlay .eyebrow { margin-bottom: 4px; }.overlay h2 { margin-bottom: 4px; }
+    .overlay > p { margin-bottom: 8px; }.countdown strong { font-size: 64px; }
+}
 @media (max-width: 360px) { #app { padding-inline: 12px; }.difficulty-options span { padding: 12px 8px; }.difficulty-options small { font-size: 9px; }.hud { gap: 8px; }.round-info small { font-size: 9px; } }
 @media (prefers-reduced-motion: reduce) { button:active { transform: none; } }
 .reduced-effects button:active { transform: none; }

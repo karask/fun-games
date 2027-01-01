@@ -1,90 +1,125 @@
 import { DIRECTIONS, FOOD_TYPES } from './engine.js';
 
+const CELL = 20;
+const center = value => value * CELL + CELL / 2;
+const between = (from, to, t) => ({ x: center(from.x + (to.x - from.x) * t), y: center(from.y + (to.y - from.y) * t) });
+const SNAKES = [
+    { rim: '#234d1c', body: '#72b44c', shine: '#a9e36f', head: '#b9f36b' },
+    { rim: '#1d3c73', body: '#558fe5', shine: '#93bdff', head: '#a3ceff' },
+];
+
+// The snake as one line: from the gliding head, through its cells, to the gliding tail.
+export function snakeLine({ segments, tailFrom }, progress) {
+    const line = [between(segments[1], segments[0], progress)];
+    for (const segment of segments.slice(1)) line.push({ x: center(segment.x), y: center(segment.y) });
+    if (tailFrom && progress < 1) line.push(between(tailFrom, segments.at(-1), progress));
+    return line;
+}
+
 export function createRenderer(canvas) {
     const ctx = canvas.getContext('2d');
-    const cell = 20;
+    const backdrop = document.createElement('canvas');
     let effects = [];
+    let eaten = [];
+    let scale = 1;
 
-    function feedback(events, reduced) {
-        for (const event of events) {
-            if (event.type === 'food') {
-                const color = FOOD_TYPES[event.food].color;
-                if (!reduced) {
-                    for (let i = 0; i < 8; i++) {
-                        const angle = i * Math.PI / 4;
-                        effects.push({ x: event.x * cell + 10, y: event.y * cell + 10, vx: Math.cos(angle) * 50, vy: Math.sin(angle) * 50, life: .45, duration: .45, color });
-                    }
-                    effects.push({ x: event.x * cell + 10, y: event.y * cell, vx: 0, vy: -28, life: .85, duration: .85, color, text: `${event.points > 0 ? '+' : ''}${event.points}` });
-                }
-            }
+    // Drawing uses 20 units per cell; the canvas itself matches the screen's real pixels.
+    function resize(columns, rows, cell, ratio) {
+        canvas.style.width = columns * cell + 'px';
+        canvas.style.height = rows * cell + 'px';
+        canvas.width = backdrop.width = Math.round(columns * cell * ratio);
+        canvas.height = backdrop.height = Math.round(rows * cell * ratio);
+        scale = cell * ratio / CELL;
+        const paint = backdrop.getContext('2d');
+        paint.fillStyle = '#0c110e';
+        paint.fillRect(0, 0, backdrop.width, backdrop.height);
+        paint.scale(scale, scale);
+        paint.fillStyle = '#111913';
+        for (let y = 0; y < rows; y++) for (let x = y % 2; x < columns; x += 2) paint.fillRect(x * CELL, y * CELL, CELL, CELL);
+    }
+
+    function feedback(events) {
+        // Food stays visible until the head has glided onto it.
+        eaten = events.filter(event => event.type === 'food');
+    }
+
+    function burst(event) {
+        const color = FOOD_TYPES[event.food].color;
+        const x = center(event.x), y = center(event.y);
+        for (let i = 0; i < 8; i++) {
+            const angle = i * Math.PI / 4;
+            effects.push({ x, y, vx: Math.cos(angle) * 50, vy: Math.sin(angle) * 50, life: .45, duration: .45, color });
         }
+        effects.push({ x, y: y - 10, vx: 0, vy: -28, life: .85, duration: .85, color, text: `${event.points > 0 ? '+' : ''}${event.points}` });
         effects = effects.slice(-100);
     }
 
-    function draw(game, delta, reduced) {
-        ctx.clearRect(0, 0, canvas.width, canvas.height);
-        ctx.fillStyle = '#0c110e';
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
-        ctx.strokeStyle = '#172119';
-        ctx.lineWidth = 1;
+    function drawFood(food, elapsed, reduced) {
+        const x = center(food.x), y = center(food.y);
+        ctx.fillStyle = FOOD_TYPES[food.type].color;
+        if (!reduced) {
+            ctx.globalAlpha = .2;
+            ctx.beginPath(); ctx.arc(x, y, 12, 0, Math.PI * 2); ctx.fill();
+            ctx.globalAlpha = 1;
+        }
         ctx.beginPath();
-        for (let x = 0; x <= canvas.width; x += cell) { ctx.moveTo(x, 0); ctx.lineTo(x, canvas.height); }
-        for (let y = 0; y <= canvas.height; y += cell) { ctx.moveTo(0, y); ctx.lineTo(canvas.width, y); }
-        ctx.stroke();
+        if (food.type === 'golden') {
+            ctx.moveTo(x, y - 7); ctx.lineTo(x + 7, y); ctx.lineTo(x, y + 7); ctx.lineTo(x - 7, y); ctx.closePath();
+        } else if (food.type === 'shrink') ctx.rect(x - 7, y - 3, 14, 6);
+        else ctx.arc(x, y, 7, 0, Math.PI * 2);
+        ctx.fill();
+        if (food.expiresAt) {
+            const remaining = Math.max(0, (food.expiresAt - elapsed) / 8000);
+            ctx.lineWidth = 2;
+            ctx.strokeStyle = '#354135';
+            ctx.beginPath(); ctx.arc(x, y, 9.5, 0, Math.PI * 2); ctx.stroke();
+            ctx.strokeStyle = FOOD_TYPES[food.type].color;
+            ctx.beginPath(); ctx.arc(x, y, 9.5, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * remaining); ctx.stroke();
+        }
+    }
 
-        for (const food of game.foods) {
-            const x = food.x * cell + 10;
-            const y = food.y * cell + 10;
-            ctx.fillStyle = FOOD_TYPES[food.type].color;
-            ctx.shadowColor = ctx.fillStyle;
-            ctx.shadowBlur = reduced ? 0 : 10;
+    function drawSnake(player, progress, reduced) {
+        const colors = SNAKES[player.id - 1];
+        const line = snakeLine(player, progress);
+        const [head] = line;
+        ctx.lineCap = ctx.lineJoin = 'round';
+        ctx.beginPath();
+        ctx.moveTo(head.x, head.y);
+        for (const point of line.slice(1)) ctx.lineTo(point.x, point.y);
+        if (!reduced) { ctx.globalAlpha = .16; ctx.strokeStyle = colors.head; ctx.lineWidth = 23; ctx.stroke(); ctx.globalAlpha = 1; }
+        for (const [color, width] of [[colors.rim, 17], [colors.body, 14], [colors.shine, 4]]) {
+            ctx.strokeStyle = color; ctx.lineWidth = width; ctx.stroke();
+        }
+        ctx.fillStyle = colors.rim;
+        ctx.beginPath(); ctx.arc(head.x, head.y, 10, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = colors.head;
+        ctx.beginPath(); ctx.arc(head.x, head.y, 8.7, 0, Math.PI * 2); ctx.fill();
+        const direction = DIRECTIONS[player.direction];
+        ctx.fillStyle = '#101611';
+        for (const side of [-1, 1]) {
             ctx.beginPath();
-            if (food.type === 'golden') {
-                ctx.moveTo(x, y - 7); ctx.lineTo(x + 7, y); ctx.lineTo(x, y + 7); ctx.lineTo(x - 7, y); ctx.closePath();
-            } else if (food.type === 'shrink') {
-                ctx.rect(x - 7, y - 3, 14, 6);
-            } else {
-                ctx.arc(x, y, 6, 0, Math.PI * 2);
-            }
+            ctx.arc(head.x + direction.x * 3 + direction.y * side * 4, head.y + direction.y * 3 + direction.x * side * 4, 2.1, 0, Math.PI * 2);
             ctx.fill();
-            ctx.shadowBlur = 0;
-            if (food.expiresAt !== null) {
-                const remaining = Math.max(0, (food.expiresAt - game.elapsed) / 8000);
-                ctx.strokeStyle = '#354135'; ctx.lineWidth = 2;
-                ctx.beginPath(); ctx.arc(x, y, 9, 0, Math.PI * 2); ctx.stroke();
-                ctx.strokeStyle = FOOD_TYPES[food.type].color;
-                ctx.beginPath(); ctx.arc(x, y, 9, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * remaining); ctx.stroke();
-            }
         }
+        if (player.dead) {
+            ctx.strokeStyle = '#ff6b78'; ctx.lineWidth = 3;
+            ctx.beginPath(); ctx.arc(head.x, head.y, 13, 0, Math.PI * 2); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(head.x - 5, head.y - 5); ctx.lineTo(head.x + 5, head.y + 5);
+            ctx.moveTo(head.x + 5, head.y - 5); ctx.lineTo(head.x - 5, head.y + 5); ctx.stroke();
+        }
+    }
 
-        for (const player of game.players) {
-            const direction = DIRECTIONS[player.direction];
-            player.segments.forEach((segment, index) => {
-                const x = segment.x * cell + 10;
-                const y = segment.y * cell + 10;
-                ctx.fillStyle = player.id === 1 ? (index === 0 ? '#b9f36b' : '#72b44c') : (index === 0 ? '#a3ceff' : '#558fe5');
-                ctx.shadowColor = ctx.fillStyle;
-                ctx.shadowBlur = reduced ? 0 : (index === 0 ? 10 : 3);
-                ctx.beginPath(); ctx.roundRect(x - 8, y - 8, 16, 16, 4); ctx.fill();
-                ctx.shadowBlur = 0;
-                if (index === 0) {
-                    ctx.fillStyle = '#101611';
-                    for (const side of [-1, 1]) {
-                        ctx.beginPath();
-                        ctx.arc(x + direction.x * 3 + direction.y * side * 4, y + direction.y * 3 + direction.x * side * 4, 2, 0, Math.PI * 2);
-                        ctx.fill();
-                    }
-                }
-            });
-            if (player.dead) {
-                // Clamp wall impacts to the edge so the final collision is always visible.
-                const x = Math.max(10, Math.min(canvas.width - 10, player.segments[0].x * cell + 10));
-                const y = Math.max(10, Math.min(canvas.height - 10, player.segments[0].y * cell + 10));
-                ctx.strokeStyle = '#ff6b78'; ctx.lineWidth = 3;
-                ctx.beginPath(); ctx.arc(x, y, 13, 0, Math.PI * 2); ctx.stroke();
-                ctx.beginPath(); ctx.moveTo(x - 5, y - 5); ctx.lineTo(x + 5, y + 5); ctx.moveTo(x + 5, y - 5); ctx.lineTo(x - 5, y + 5); ctx.stroke();
-            }
+    function draw(game, { progress = 1, delta = 0, reduced = false } = {}) {
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.drawImage(backdrop, 0, 0);
+        ctx.setTransform(scale, 0, 0, scale, 0, 0);
+        if (eaten.length && progress >= .6) {
+            if (!reduced) eaten.forEach(burst);
+            eaten = [];
         }
+        for (const food of game.foods) drawFood(food, game.elapsed, reduced);
+        for (const event of eaten) drawFood({ x: event.x, y: event.y, type: event.food }, 0, reduced);
+        for (const player of game.players) drawSnake(player, progress, reduced);
 
         if (reduced) effects = [];
         effects = effects.filter(effect => effect.life > 0);
@@ -96,12 +131,12 @@ export function createRenderer(canvas) {
             ctx.fillStyle = effect.color;
             if (effect.text) {
                 ctx.font = 'bold 16px system-ui'; ctx.textAlign = 'center';
-                ctx.fillText(effect.text, Math.max(22, Math.min(canvas.width - 22, effect.x)), Math.max(20, effect.y));
+                ctx.fillText(effect.text, Math.max(22, Math.min(game.width * CELL - 22, effect.x)), Math.max(20, effect.y));
             } else ctx.fillRect(effect.x - 2, effect.y - 2, 4, 4);
         }
         ctx.globalAlpha = 1;
     }
-    return { draw, feedback, clear: () => { effects = []; } };
+    return { draw, feedback, resize, clear: () => { effects = []; eaten = []; } };
 }
 
 export function createSound() {

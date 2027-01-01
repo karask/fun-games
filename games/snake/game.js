@@ -1,6 +1,8 @@
 import { createGame, queueTurn, stepGame, getStepMs } from './engine.js';
 import { createRenderer, createSound } from './renderer.js';
 import { scoreKey, readScores, qualifies, saveScore, renderScores } from './records.js';
+import { isUpright, boardSize, fitCell, turnBoard } from './layout.js';
+import { readKey, createSwipes, swipeOwner } from './controls.js';
 
 const $ = id => document.getElementById(id);
 const canvas = $('gameCanvas');
@@ -8,11 +10,12 @@ const renderer = createRenderer(canvas);
 const sound = createSound();
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const touchDevice = matchMedia('(pointer: coarse)');
-let settings = { difficulty: 'classic', sound: false, reduced: reducedMotion.matches };
+let settings = { difficulty: 'classic', sound: false, reduced: reducedMotion.matches, pad: true };
 try {
     const saved = JSON.parse(localStorage.getItem('neon_snake_settings'));
     if (saved && ['relaxed', 'classic', 'fast'].includes(saved.difficulty)) settings.difficulty = saved.difficulty;
     if (typeof saved?.sound === 'boolean') settings.sound = saved.sound;
+    if (typeof saved?.pad === 'boolean') settings.pad = saved.pad;
     if (typeof saved?.reduced === 'boolean') settings.reduced = saved.reduced;
 } catch { /* Settings are optional when storage is unavailable. */ }
 
@@ -28,17 +31,44 @@ let lastFrame = 0;
 let animation;
 let endingLeft = 0;
 let pendingScore = false;
-let swipe = null;
+const swipes = createSwipes(steer);
 
 function persistSettings() {
     try { localStorage.setItem('neon_snake_settings', JSON.stringify(settings)); } catch {}
 }
 function updateSettings() {
-    $('sound-btn').textContent = settings.sound ? 'Sound on' : 'Sound off';
-    $('sound-btn').setAttribute('aria-pressed', String(settings.sound));
-    $('effects-btn').setAttribute('aria-pressed', String(settings.reduced));
+    for (const button of document.querySelectorAll('[data-setting]')) {
+        const name = button.dataset.setting;
+        button.setAttribute('aria-pressed', String(settings[name]));
+        if (name === 'sound') button.textContent = settings.sound ? 'Sound on' : 'Sound off';
+        if (name === 'pad') button.textContent = settings.pad ? 'Arrow buttons on' : 'Arrow buttons off';
+    }
     document.body.classList.toggle('reduced-effects', settings.reduced);
     document.querySelector('input[name="difficulty"][value="' + settings.difficulty + '"]').checked = true;
+}
+
+// The board takes all the room left over by the score, hints and arrow buttons.
+function fitBoard() {
+    if (!game || state === 'menu') return;
+    $('touch-controls').hidden = mode === 2 || !settings.pad || !touchDevice.matches;
+    // Typing initials opens the phone keyboard, which must not count as rotating the phone.
+    if (['countdown', 'playing', 'paused'].includes(state) && isUpright(innerWidth, innerHeight) !== game.height > game.width) {
+        pause(true, 'You turned the screen, so the board turned with it.');
+        turnBoard(game);
+        renderer.clear();
+    }
+    const ratio = Math.min(3, devicePixelRatio || 1);
+    const { clientWidth, clientHeight } = $('stage');
+    const cell = fitCell(clientWidth - 2, clientHeight - 2, game.width, game.height, ratio);
+    renderer.resize(game.width, game.height, cell, ratio);
+    $('play-screen').style.setProperty('--board-width', Math.max(320, game.width * cell + 2) + 'px');
+    renderer.draw(game, { progress: progress(), reduced: settings.reduced });
+}
+// How far each snake has glided from its previous cell into its current one.
+function progress() {
+    if (game.elapsed === 0) return 1;
+    const moved = accumulator / getStepMs(game);
+    return Math.min(game.over && !game.cleared ? .4 : 1, moved);
 }
 function playSound(kind) { if (settings.sound) sound.play(kind); }
 function announce(message) { $('announcer').textContent = message; }
@@ -53,14 +83,15 @@ function refreshLeaderboard() {
 function showOverlay(id = null) {
     for (const name of ['countdown', 'pause-screen', 'game-over']) $(name).hidden = name !== id;
     const modal = id === 'pause-screen' || id === 'game-over';
-    for (const element of [canvas, document.querySelector('.hud'), document.querySelector('.game-footer'), $('touch-controls'), document.querySelector('.topbar')]) {
+    for (const element of [canvas, document.querySelector('.hud'), document.querySelector('.game-footer'), $('touch-controls')]) {
         element.inert = modal;
     }
 }
 
 function updateHUD() {
     $('score-p1-val').textContent = game.players[0].score;
-    $('p1-label').textContent = mode === 1 ? 'SCORE' : 'P1 · WASD';
+    $('p1-label').textContent = mode === 1 ? 'SCORE' : (touchDevice.matches ? 'PLAYER 1' : 'P1 · WASD');
+    $('p2-label').textContent = touchDevice.matches ? 'PLAYER 2' : 'P2 · ARROWS';
     $('ui-p2').hidden = mode !== 2;
     $('mode-label').textContent = settings.difficulty.toUpperCase();
     $('round-label').textContent = mode === 2 ? 'ROUND ' + (wins[0] + wins[1] + 1) + ' · FIRST TO 3' :
@@ -78,8 +109,8 @@ function beginCountdown(milliseconds, caption) {
     lastCount = Math.ceil(milliseconds / 1000);
     $('countdown-caption').textContent = caption;
     $('countdown-number').textContent = lastCount;
-    $('countdown-controls').textContent = mode === 2 ? 'P1: WASD · P2: Arrows' :
-        (touchDevice.matches ? 'Swipe or use the direction pad' : 'Arrows or WASD to steer');
+    $('countdown-controls').textContent = mode === 2 ? (touchDevice.matches ? (game.height > game.width ? 'P1: swipe on the top half · P2: bottom half' : 'P1: swipe on the left half · P2: right half') : 'P1: WASD · P2: Arrows') :
+        (touchDevice.matches ? 'Swipe anywhere to steer' : 'Arrows or WASD to steer');
     showOverlay('countdown');
     state = 'countdown';
     $('pause-btn').disabled = false;
@@ -90,24 +121,25 @@ function beginCountdown(milliseconds, caption) {
 
 function startRound() {
     cancelAnimationFrame(animation);
-    game = createGame({ mode, difficulty: settings.difficulty });
+    game = createGame({ mode, difficulty: settings.difficulty, ...boardSize(false) });
+    if (isUpright(innerWidth, innerHeight)) turnBoard(game);
     pendingScore = false;
-    swipe = null;
+    swipes.clear();
     accumulator = 0;
     renderer.clear();
     $('start-screen').hidden = true;
     $('play-screen').hidden = false;
-    $('touch-controls').hidden = mode === 2;
+    document.body.classList.add('playing');
     $('controls-help').textContent = mode === 2 ? 'P1: WASD · P2: Arrows · Space pauses · Ties replay the round' :
-        (touchDevice.matches ? 'Swipe / direction pad to steer · Tap Pause to take a break' : 'Arrows / WASD to steer · Space to pause');
+        'Arrows / WASD to steer · Space to pause';
     $('hs-input-section').hidden = true;
     $('score-message').textContent = '';
     $('game-over-leaderboard').hidden = true;
     updateHUD();
-    renderer.draw(game, 0, settings.reduced);
     if (settings.sound) sound.unlock();
     beginCountdown(3000, mode === 2 ? 'ROUND ' + (wins[0] + wins[1] + 1) : 'READY?');
-    announce(mode === 2 ? 'Two players. First to three wins. Player one uses WASD. Player two uses arrows.' : 'Get ready. ' + settings.difficulty + ' game.');
+    fitBoard();
+    announce(mode === 2 ? 'Two players. First to three wins. ' + $('countdown-controls').textContent : 'Get ready. ' + settings.difficulty + ' game.');
     animation = requestAnimationFrame(frame);
     if (document.hidden) pause(true);
 }
@@ -122,19 +154,20 @@ function startMode(selectedMode) {
 function showMenu() {
     cancelAnimationFrame(animation);
     state = 'menu';
-    swipe = null;
+    swipes.clear();
     showOverlay();
     $('play-screen').hidden = true;
+    document.body.classList.remove('playing');
     $('start-screen').hidden = false;
     refreshLeaderboard();
     (mode === 2 ? $('duel-btn') : $('solo-btn')).focus({ preventScroll: true });
 }
 
-function pause(automatic = false) {
+function pause(automatic = false, reason = 'Paused while you were away.') {
     if (!['playing', 'countdown'].includes(state)) return;
     state = 'paused';
-    swipe = null;
-    $('pause-reason').textContent = automatic ? 'Paused while you were away. Your snake and bonus timers are on hold.' : 'Your snake and bonus timers are on hold.';
+    swipes.clear();
+    $('pause-reason').textContent = automatic ? reason + ' Your snake and bonus timers are on hold.' : 'Your snake and bonus timers are on hold.';
     showOverlay('pause-screen');
     $('resume-btn').focus({ preventScroll: true });
     announce('Paused.');
@@ -164,7 +197,7 @@ function finishRound() {
     } else {
         title = game.cleared ? 'Board cleared!' : 'Score: ' + game.players[0].score;
         detail = (game.cleared ? 'Every cell, yours.' : game.players[0].cause + '.') + ' ' +
-            game.apples + (game.apples === 1 ? ' apple · ' : ' apples · ') + Math.floor(game.elapsed / 1000) + ' seconds · ' + settings.difficulty;
+            game.apples + (game.apples === 1 ? ' apple · ' : ' apples · ') + Math.floor(game.elapsed / 1000) + ' sec · ' + settings.difficulty;
         $('result-label').textContent = 'RUN COMPLETE';
         $('replay-btn').textContent = 'Play again';
         pendingScore = qualifies(scoreKey(settings.difficulty), game.players[0].score);
@@ -225,10 +258,11 @@ function frame(now) {
         }
     } else if (state === 'ending') {
         endingLeft -= delta;
+        accumulator += delta;
         if (endingLeft <= 0) finishRound();
     }
     if (state !== 'menu') {
-        if (state !== 'result') renderer.draw(game, state === 'paused' ? 0 : delta, settings.reduced);
+        if (state !== 'result') renderer.draw(game, { progress: progress(), delta: state === 'paused' ? 0 : delta, reduced: settings.reduced });
         animation = requestAnimationFrame(frame);
     }
 }
@@ -237,7 +271,6 @@ function steer(direction, playerIndex = 0) {
     if (['playing', 'countdown'].includes(state)) queueTurn(game.players[playerIndex], direction);
 }
 
-const keyDirections = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', w: 'up', s: 'down', a: 'left', d: 'right' };
 document.addEventListener('keydown', event => {
     const dialog = state === 'paused' ? $('pause-screen') : state === 'result' ? $('game-over') : null;
     if (event.key === 'Tab' && dialog) {
@@ -263,27 +296,25 @@ document.addEventListener('keydown', event => {
         else pause();
         return;
     }
-    const direction = keyDirections[event.key] || keyDirections[event.key.toLowerCase()];
-    if (direction && ['playing', 'countdown'].includes(state)) {
+    const key = readKey(event, mode);
+    if (key && ['playing', 'countdown'].includes(state)) {
         event.preventDefault();
-        if (!event.repeat) steer(direction, mode === 2 && event.key.startsWith('Arrow') ? 1 : 0);
+        if (!event.repeat) steer(key.direction, key.player);
     }
 });
 
-canvas.addEventListener('pointerdown', event => {
-    if (mode !== 1 || !['playing', 'countdown'].includes(state) || !event.isPrimary) return;
+// Swipes count anywhere on the play screen, so a thumb never has to cover the board.
+const field = $('play-screen');
+field.addEventListener('pointerdown', event => {
+    if (!['playing', 'countdown'].includes(state) || event.target.closest('button')) return;
+    if (mode === 2 && event.pointerType === 'mouse') return;
     canvas.focus({ preventScroll: true });
-    swipe = { id: event.pointerId, x: event.clientX, y: event.clientY };
-    canvas.setPointerCapture(event.pointerId);
+    swipes.start(event.pointerId, event.clientX, event.clientY,
+        mode === 2 ? swipeOwner(event.clientX, event.clientY, innerWidth, innerHeight) : 0);
+    field.setPointerCapture(event.pointerId);
 });
-canvas.addEventListener('pointermove', event => {
-    if (!swipe || swipe.id !== event.pointerId) return;
-    const dx = event.clientX - swipe.x, dy = event.clientY - swipe.y;
-    if (Math.max(Math.abs(dx), Math.abs(dy)) < 18) return;
-    steer(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up'));
-    swipe.x = event.clientX; swipe.y = event.clientY;
-});
-for (const event of ['pointerup', 'pointercancel', 'lostpointercapture']) canvas.addEventListener(event, () => { swipe = null; });
+field.addEventListener('pointermove', event => swipes.move(event.pointerId, event.clientX, event.clientY));
+for (const event of ['pointerup', 'pointercancel', 'lostpointercapture']) field.addEventListener(event, e => swipes.end(e.pointerId));
 for (const button of document.querySelectorAll('[data-direction]')) {
     button.addEventListener('pointerdown', event => {
         event.preventDefault();
@@ -330,20 +361,19 @@ $('difficulty-options').addEventListener('change', event => {
     persistSettings();
     refreshLeaderboard();
 });
-$('sound-btn').addEventListener('click', () => {
-    settings.sound = !settings.sound;
-    if (settings.sound) { sound.unlock(); playSound('normal'); }
-    updateSettings(); persistSettings();
-});
-$('effects-btn').addEventListener('click', () => {
-    settings.reduced = !settings.reduced;
-    updateSettings(); persistSettings();
-    renderer.clear();
+for (const button of document.querySelectorAll('[data-setting]')) button.addEventListener('click', () => {
+    const name = button.dataset.setting;
+    settings[name] = !settings[name];
+    if (name === 'sound' && settings.sound) { sound.unlock(); playSound('normal'); }
+    if (name === 'reduced') renderer.clear();
+    updateSettings(); persistSettings(); fitBoard();
 });
 reducedMotion.addEventListener('change', event => {
     settings.reduced = event.matches;
     updateSettings(); persistSettings();
 });
+new ResizeObserver(fitBoard).observe($('stage'));
+window.addEventListener('resize', fitBoard);
 window.addEventListener('blur', () => pause(true));
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause(true); });
 window.addEventListener('pagehide', () => pause(true));

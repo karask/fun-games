@@ -5,7 +5,7 @@ import { createGame, queueTurn, stepGame, getStepMs, FOOD_TYPES } from './engine
 const cells = (...points) => points.map(([x, y]) => ({ x, y }));
 
 function fixture(options = {}) {
-    const game = createGame({ random: () => 0, ...options });
+    const game = createGame({ random: () => 0, width: 40, height: 30, ...options });
     Object.assign(game.players[0], {
         segments: cells([5, 5], [4, 5], [3, 5]),
         direction: 'right', turns: [], growPending: 0,
@@ -157,9 +157,9 @@ test('bonus food appears alongside permanent apples and expires after eight acti
 
 test('food expires on simulation time without expiring the permanent apple', () => {
     const game = fixture({ difficulty: 'relaxed' });
-    game.foods.push({ x: 20, y: 20, type: 'golden', expiresAt: 150 });
+    game.foods.push({ x: 20, y: 20, type: 'golden', expiresAt: 170 });
     stepGame(game);
-    assert.equal(game.elapsed, 150);
+    assert.equal(game.elapsed, 170);
     assert.equal(game.foods.some(food => food.type === 'golden'), false);
     assert.ok(game.foods.some(food => food.type === 'normal'));
 });
@@ -179,17 +179,17 @@ test('filling the board completes the run without a food placement loop', { time
 
 test('classic accelerates every five apples with a safe speed cap', () => {
     const game = fixture();
-    assert.equal(getStepMs(game), 110);
+    assert.equal(getStepMs(game), 140);
     game.apples = 4;
-    assert.equal(getStepMs(game), 110);
+    assert.equal(getStepMs(game), 140);
     game.apples = 5;
-    assert.equal(getStepMs(game), 104);
+    assert.equal(getStepMs(game), 134);
     game.apples = 1000;
-    assert.equal(getStepMs(game), 60);
+    assert.equal(getStepMs(game), 86);
 });
 
 test('relaxed and fast keep their selected pace', () => {
-    for (const [difficulty, interval] of [['relaxed', 150], ['fast', 70]]) {
+    for (const [difficulty, interval] of [['relaxed', 170], ['fast', 90]]) {
         const game = fixture({ difficulty });
         assert.equal(getStepMs(game), interval);
         game.apples = 1000;

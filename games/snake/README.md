@@ -6,13 +6,13 @@ There is no build step or additional dependency.
 
 ## Playing
 
-- Solo: arrow keys or WASD. On touchscreens, swipe on the board or use the direction pad.
-- Two players: P1 uses WASD, P2 uses arrows. First to three round wins takes the match; tied rounds are replayed. Rematch resets the tally.
+- Solo: arrow keys or WASD. On touchscreens, swipe anywhere or use the arrow buttons, which the pause screen can hide.
+- Two players: P1 uses WASD, P2 uses arrows. On a touchscreen each player swipes on their own half. First to three round wins takes the match; tied rounds are replayed. Rematch resets the tally.
 - Space or Escape pauses; the visible Pause button works on touchscreens. Resume includes a one-second countdown. Switching tabs or leaving the game window automatically pauses play. Use Resume after returning.
 - After a run, use Play again or Space. A qualifying solo score can be saved with one to three letters/numbers, or skipped.
 
-Relaxed runs at 150 ms per move, Fast at 70 ms. Classic starts at 110 ms,
-speeds up by 6 ms every five apples, and caps at 60 ms. In two-player Classic,
+Relaxed runs at 170 ms per move, Fast at 90 ms. Classic starts at 140 ms,
+speeds up by 6 ms every five apples, and caps at 86 ms. In two-player Classic,
 both players' apples contribute to the shared pace.
 
 Normal apples always remain available: one in solo, two in multiplayer when
@@ -24,6 +24,9 @@ never fall below zero. Shrink first cancels any pending growth.
 The first optional bonus appears after six seconds of active play. Each bonus
 lasts eight seconds, indicated by its ring; later spawn opportunities are 14
 seconds apart. Pauses and countdowns freeze the simulation and food timers.
+
+The board is 28 by 20 cells, scaled to fill the window. Upright screens play it turned
+(20 by 28); rotating a phone mid-run pauses and turns the running game.
 
 Two turns can be buffered. Collisions are resolved simultaneously after
 accounting for moving tails and growth. Entering a vacating tail is legal;
@@ -48,7 +51,7 @@ Sound uses short synthesized tones and requires no media downloads.
 Run the deterministic rule regressions with Node 22 or newer:
 
 ```sh
-node games/snake/engine.test.mjs
+node --test games/snake/*.test.mjs
 ```
 
 The suite covers buffered input, vacating/growing tails, simultaneous
@@ -67,4 +70,5 @@ Browser checks should cover:
 
 `engine.js` contains the simulation; `game.js` controls screens and input;
 `renderer.js` owns canvas effects and sound; `records.js` renders safe score
-tables using the shared storage helper.
+tables using the shared storage helper; `layout.js` sizes and turns the board;
+`controls.js` reads keys by physical position (any keyboard layout) and swipes.
