@@ -1,10 +1,12 @@
 // The version keeps a browser from pairing this file with older cached modules.
-import { arenaSize, closestTarget, createClock, movePlayer, segmentHitsCircle, stickVector } from './physics.mjs?v=5';
-import { drawArena, drawBuild, drawHero, drawUpgradeIcon } from './renderer.mjs?v=5';
-import { COLORS } from './art.mjs?v=5';
-import { BOSS_EVERY, crowdLimit, hazardHits, makeBoss, makeEnemy, shieldBlocks, spawnDelay, spread, stepBoss, stepEnemy, waveRoster } from './enemies.mjs?v=5';
-import { chainFrom, makeArsenal, offer, shipStats, stepArsenal, upgradeInfo } from './upgrades.mjs?v=5';
-import { SECTORS, sectorOf } from './scenery.mjs?v=5';
+import { arenaSize, closestTarget, createClock, movePlayer, segmentHitsCircle, stickVector } from './physics.mjs?v=6';
+import { drawArena, drawBuild, drawHangarShip, drawHero, drawUpgradeIcon } from './renderer.mjs?v=6';
+import { COLORS } from './art.mjs?v=6';
+import { BOSS_EVERY, crowdLimit, hazardHits, makeBoss, makeEnemy, shieldBlocks, spawnDelay, spread, stepBoss, stepEnemy, waveRoster } from './enemies.mjs?v=6';
+import { MISSIONS, SHIPS, isDone, loadProgress, missionValue, record, saveProgress, shipById, stars, unlocked } from './progress.mjs?v=6';
+import { SECTOR_SONGS, makeSound } from './sound.mjs?v=6';
+import { chainFrom, makeArsenal, offer, shipStats, stepArsenal, upgradeInfo } from './upgrades.mjs?v=6';
+import { SECTORS, sectorOf } from './scenery.mjs?v=6';
 import { isHighScore, saveHighScore, generateLeaderboardHTML } from '../../assets/highscore.js';
 
 const canvas = document.getElementById('gameCanvas');
@@ -13,6 +15,12 @@ const container = document.getElementById('game-container');
 let WORLD_W = 800, WORLD_H = 600;
 let worldScale = 1; // CSS pixels per world unit
 const clock = createClock();
+const storage = (() => { try { return window.localStorage; } catch { return null; } })();
+const progress = loadProgress(storage);
+const sound = makeSound(progress);
+let hullLost = false; // since this wave began
+let recentKills = []; // times of the kills in the last second
+let toasts = [], toastTime = 0;
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 const scoreElement = document.getElementById('score-val');
 const levelElement = document.getElementById('level-val');
@@ -79,6 +87,7 @@ function setPaused(value) {
     clearKeys(); clock.reset(); lastTime = performance.now();
     pauseOverlay.hidden = !paused;
     pauseButton.textContent = paused ? 'Resume' : 'Pause';
+    sound.hush(paused);
     if (paused) drawBuild(document.getElementById('pause-build'), owned);
     if (paused) document.getElementById('resume-btn').focus();
     else canvas.focus();
@@ -97,6 +106,7 @@ function dash() {
         blast(player.x, player.y, radius, (30 + owned.nova * 30) * stats.power, '#ff6fd0');
     }
     player.invulnerable = Math.max(player.invulnerable, .22);
+    sound.effect(owned.nova ? 'nova' : 'dash');
     createParticles(player.x, player.y, '#69fff1', 12);
     ripple(player.x, player.y, 9);
 }
@@ -154,7 +164,7 @@ function initGame() {
     gameOver = false;
     score = 0;
     level = 1;
-    owned = {}; applyUpgrades(); arsenal = makeArsenal(); closeOffers();
+    player.ship = progress.ship; owned = { ...shipById(progress.ship).start }; applyUpgrades(); arsenal = makeArsenal(); closeOffers();
     paused = false; elapsed = 0; effectTime = 0; damageFlash = 0;
     labels = []; trailTimer = 0;
     clearKeys(); clock.reset();
@@ -166,7 +176,7 @@ function initGame() {
 
     player.x = WORLD_W / 2;
     player.y = WORLD_H / 2;
-    player.health = 100;
+    player.health = player.maxHealth; hullLost = false; recentKills = [];
     player.cooldown = 0;
     player.powerups = { rapidFireTimer: 0, multiShotTimer: 0 };
 
@@ -200,6 +210,7 @@ function showMenu() {
     gameStarted = false;
     gameOver = false;
     gameOverElement.style.display = 'none';
+    sound.hush(false); sound.song('title'); saveProgress(progress, storage); showHangar();
     paused = false; pauseOverlay.hidden = true; clearKeys(); closeOffers(); arsenal = makeArsenal();
     startScreenElement.style.display = 'flex';
     startLeaderboardElement.innerHTML = generateLeaderboardHTML('survival');
@@ -235,6 +246,7 @@ function updateUI() {
 function gameLoop(timestamp) {
     const dt = Math.max(0, (timestamp - lastTime) / 1000);
     lastTime = timestamp;
+    stepToasts(Math.min(.1, dt));
     if (gameStarted && !gameOver && !paused) {
         clock.advance(dt, step => {
             if (!gameOver) update(step);
@@ -338,17 +350,22 @@ function update(dt) {
             if (e.entering) continue;
             if (blocked) {
                 e.shield -= b.damage; e.shieldFlash = .15;
-                createParticles(b.x, b.y, '#9fd0ff', 4);
-                if (e.shield <= 0) { ripple(e.x, e.y, 14); addEffect({ x: e.x, y: e.y, kind: 'ring', color: '#9fd0ff', size: 60, life: .4 }); }
+                createParticles(b.x, b.y, '#9fd0ff', 4); sound.effect('block');
+                if (e.shield <= 0) { achieve('shields'); sound.effect('shieldBreak'); ripple(e.x, e.y, 14); addEffect({ x: e.x, y: e.y, kind: 'ring', color: '#9fd0ff', size: 60, life: .4 }); }
                 continue;
             }
-            createParticles(b.x, b.y, e.color, 5);
+            createParticles(b.x, b.y, e.color, 5); sound.effect('hit');
             if (owned.chain) struck.push(e);
             if (damageEnemy(e, b.damage)) break;
         }
     }
+    const had = { arcs: arsenal.arcs.length, missiles: arsenal.missiles.length, beams: arsenal.beams.length, shield: arsenal.shieldUp };
     for (const e of struck) chainFrom(arsenal, owned, e, arena);
+    if (arsenal.arcs.length > had.arcs) sound.effect('zap');
     stepArsenal(arsenal, owned, arena, dt);
+    if (arsenal.missiles.length > had.missiles) sound.effect('missile');
+    if (arsenal.beams.length > had.beams) sound.effect('laser');
+    if (arsenal.shieldUp && !had.shield) sound.effect('shieldUp');
     spread(enemies, dt);
 
     for (const s of shots) { s.x += s.dx * s.speed * dt; s.y += s.dy * s.speed * dt; s.age += dt; }
@@ -365,7 +382,7 @@ function update(dt) {
     for (const h of hazards) {
         const before = h.age; h.age += dt;
         if (before < h.warn && h.age >= h.warn) {
-            shake = Math.max(shake, .6);
+            shake = Math.max(shake, .6); sound.effect(h.type === 'beam' ? 'beam' : 'explode', .6);
             if (h.type === 'blast') { explode(h.x, h.y, '#ff7a3c', h.radius * .42); }
         }
         if (player.invulnerable <= 0 && hazardHits(h, player) && hurtPlayer(h.damage)) return;
@@ -391,6 +408,7 @@ function update(dt) {
             p.x += pdx / pDist * pull; p.y += pdy / pDist * pull;
         }
         if (pDist < player.size + p.size) {
+            achieve('pickups'); sound.effect('pickup');
             // Apply powerup
             if (p.type === 'health') {
                 player.health = Math.min(player.maxHealth, player.health + 30);
@@ -421,7 +439,7 @@ function update(dt) {
 }
 
 function shoot() {
-    player.muzzle = .07;
+    player.muzzle = .07; sound.effect('shoot');
     const count = stats.bolts + (player.powerups.multiShotTimer > 0 ? 2 : 0), gap = count > 4 ? .13 : .17;
     const base = aimAngle();
     for (let i = 0; i < count; i++) addBolt(player.x, player.y, base + (i - (count - 1) / 2) * gap, stats.damage * stats.power, stats.pierce);
@@ -462,12 +480,13 @@ function cutShots(x, y, radius) {
 
 const upgradeScreen = document.getElementById('upgrade-screen');
 function applyUpgrades() {
-    stats = shipStats(owned);
+    stats = shipStats(owned, shipById(player.ship));
     player.speed = stats.speed; player.maxHealth = stats.maxHealth;
 }
 function openOffers() {
     announcementTime = 0;
-    offers = offer(owned); choosing = paused = true; offeredAt = performance.now();
+    sound.hush(true);
+    offers = offer(owned, Math.random, level === 1); choosing = paused = true; offeredAt = performance.now();
     [0, 1, 2].forEach(i => {
         const card = document.getElementById('offer-' + i), id = offers[i];
         card.hidden = !id;
@@ -489,7 +508,9 @@ function choose(index) {
     if (!choosing || !offers[index] || performance.now() - offeredAt < 400) return;
     const id = offers[index];
     owned[id] = (owned[id] || 0) + 1;
-    applyUpgrades();
+    applyUpgrades(); sound.hush(false); sound.effect('choose');
+    achieve('build', Object.keys(owned).length, true);
+    if (owned[id] === upgradeInfo(id).max) achieve('maxed');
     if (id === 'hull') player.health = Math.min(player.maxHealth, player.health + 40);
     if (id === 'overdrive') player.health = Math.min(player.maxHealth, player.health + 20);
     if (id === 'shield') { arsenal.shieldWait = 0; }
@@ -505,6 +526,7 @@ const arena = {
     player, random: Math.random,
     get W() { return WORLD_W; }, get H() { return WORLD_H; }, get wave() { return level; },
     shot(x, y, angle, speed, damage) {
+        sound.effect('foeShot');
         if (shots.length < 220) shots.push({ x, y, dx: Math.cos(angle), dy: Math.sin(angle), speed, damage, size: 6, age: 0 });
     },
     spawn: addEnemy,
@@ -534,7 +556,9 @@ function spawnEnemy() {
 function startWave() {
     spawnQueue = waveRoster(level); waveSize = spawnQueue.length; waveBreak = 0;
     const boss = level % BOSS_EVERY === 0, sector = sectorOf(level);
-    enemySpawnTimer = boss ? 1.6 : 1;
+    enemySpawnTimer = boss ? 1.6 : 1; hullLost = false;
+    sound.song(boss ? 'boss' : SECTOR_SONGS[sector]);
+    if (boss) sound.effect('warning');
     if (boss) announce('WARNING', makeBoss(level, WORLD_W).name);
     else announce('WAVE ' + level, level === 1 || sector !== sectorOf(level - 1) ? SECTORS[sector].name : '');
 }
@@ -552,7 +576,11 @@ function stepWave(dt) {
         waveBreak = 1.8; shots = []; hazards = [];
         const bonus = level * 10;
         score += bonus;
-        announce('WAVE CLEARED', '+' + bonus);
+        announce('WAVE CLEARED', '+' + bonus); sound.effect('clear');
+        if (level >= 3 && !hullLost) achieve('cleanWaves');
+        if (level % BOSS_EVERY === 0 && !hullLost) achieve('cleanBosses');
+        if (level >= 5 && player.health <= 20) achieve('brink');
+        achieve('score', score, true); saveProgress(progress, storage);
         // A repair kit after every second wave, and always after a boss.
         if (level % 2 === 0 || level % BOSS_EVERY === 0) spawnPowerup(WORLD_W / 2, WORLD_H / 2, 'health');
     }
@@ -561,25 +589,30 @@ function stepWave(dt) {
 /** Returns true if the hit ended the run. */
 function hurtPlayer(damage) {
     if (arsenal.shieldUp) {
+        sound.effect('shieldBreak');
         arsenal.shieldUp = false; arsenal.shieldWait = 20 - owned.shield * 4;
         player.invulnerable = .7; shake = Math.max(shake, .5);
         addEffect({ x: player.x, y: player.y, kind: 'ring', color: '#5aa2ff', size: 80, life: .4 }); ripple(player.x, player.y, 14);
         return false;
     }
-    player.health = Math.max(0, player.health - damage);
+    player.health = Math.max(0, player.health - damage); hullLost = true; sound.effect('hurt');
     player.invulnerable = .85;
     damageFlash = .25; shake = Math.max(shake, 1);
     labels.push({ x: player.x, y: player.y - 28, text: '−' + damage, color: '#ff91a4', life: .8 });
     updateUI();
     if (player.health > 0) return false;
     explode(player.x, player.y, COLORS.ship, 30);
+    sound.effect('explode', .9);
     triggerGameOver();
     return true;
 }
 
 function killEnemy(e) {
     enemies.splice(enemies.indexOf(e), 1);
-    explode(e.x, e.y, e.color, e.size);
+    explode(e.x, e.y, e.color, e.size); sound.effect('explode', e.boss ? 1 : e.size / 50);
+    recentKills = recentKills.filter(t => t > elapsed - 1); recentKills.push(elapsed);
+    achieve('kills'); achieve('burst', recentKills.length, true);
+    if (e.boss) achieve(e.kind);
     shake = Math.max(shake, .35);
     score += e.scoreValue;
     labels.push({ x: e.x, y: e.y, text: '+' + e.scoreValue, color: '#a4eee3', life: .7 });
@@ -598,6 +631,77 @@ function killEnemy(e) {
     } else if (e.kind !== 'mite' && Math.random() < stats.drops) spawnPowerup(e.x, e.y);
     updateUI();
 }
+
+// ---------------------------
+// Missions, hangar and sound settings
+// ---------------------------
+
+function achieve(stat, amount = 1, isBest = false) {
+    const won = record(progress, stat, amount, isBest);
+    for (const m of won.missions) toasts.push(['MISSION COMPLETE  ★', m.name]);
+    for (const ship of won.ships) toasts.push(['NEW SHIP UNLOCKED', ship.name]);
+    if (won.missions.length) { sound.effect('mission'); saveProgress(progress, storage); }
+}
+const toastBox = document.getElementById('toast');
+function stepToasts(dt) {
+    toastTime -= dt;
+    if (toastTime > 0) return;
+    const next = toasts.shift();
+    toastBox.hidden = !next;
+    if (!next) return;
+    document.getElementById('toast-title').textContent = next[0];
+    document.getElementById('toast-text').textContent = next[1];
+    toastTime = 2.8;
+}
+
+let shownShip = SHIPS.findIndex(s => s.id === progress.ship);
+function showHangar() {
+    const ship = SHIPS[shownShip], open = unlocked(progress, ship), count = stars(progress);
+    drawHangarShip(document.getElementById('hangar-art'), ship.id, !open);
+    document.getElementById('ship-name').textContent = ship.name;
+    document.getElementById('ship-text').textContent = open ? ship.text : `${ship.text} Unlocks at ${ship.stars} stars; you have ${count}.`;
+    document.getElementById('ship-state').textContent = open ? `SHIP ${shownShip + 1} OF ${SHIPS.length}` : 'LOCKED';
+    document.getElementById('missions-count').textContent = `★ ${count} / ${MISSIONS.length}`;
+}
+function browseShips(step) {
+    shownShip = (shownShip + step + SHIPS.length) % SHIPS.length;
+    // A locked ship can be looked at; the last one chosen still flies.
+    if (unlocked(progress, SHIPS[shownShip])) { progress.ship = SHIPS[shownShip].id; saveProgress(progress, storage); }
+    sound.effect('click'); showHangar();
+}
+document.getElementById('ship-back').addEventListener('click', () => browseShips(-1));
+document.getElementById('ship-next').addEventListener('click', () => browseShips(1));
+
+const missionScreen = document.getElementById('mission-screen');
+function showMissions(open) {
+    missionScreen.hidden = !open; sound.effect('click');
+    if (!open) { document.getElementById('missions-btn').focus(); return; }
+    document.getElementById('mission-list').innerHTML = MISSIONS.map(m => {
+        const value = missionValue(progress, m), done = isDone(progress, m);
+        return `<li class="${done ? 'done' : ''}"><span class="star" aria-hidden="true">★</span><div><strong>${m.name}</strong><span>${m.text}</span>${done || m.goal === 1 ? ''
+            : `<progress max="${m.goal}" value="${value}"></progress>`}</div><small>${done ? 'Done' : m.goal === 1 ? '' : value.toLocaleString('en') + ' / ' + m.goal.toLocaleString('en')}</small></li>`;
+    }).join('');
+    const next = SHIPS.find(s => !unlocked(progress, s));
+    document.getElementById('mission-note').textContent = next ? `Each mission earns a star. ${next.name} unlocks at ${next.stars} stars.` : 'Every ship is unlocked.';
+    missionScreen.scrollTop = 0; document.getElementById('missions-close').focus();
+}
+document.getElementById('missions-btn').addEventListener('click', () => showMissions(true));
+document.getElementById('missions-close').addEventListener('click', () => showMissions(false));
+
+const soundButtons = [['music', 'Music'], ['effects', 'Sounds']].flatMap(([key, label]) => ['menu', 'pause'].map(place => {
+    const button = document.getElementById(place + '-' + key);
+    button.addEventListener('click', () => { progress[key] = !progress[key]; refreshSound(); sound.effect('click'); });
+    return { button, key, label };
+}));
+function refreshSound() {
+    for (const { button, key, label } of soundButtons) {
+        button.textContent = label + (progress[key] ? ' on' : ' off');
+        button.setAttribute('aria-pressed', String(progress[key]));
+    }
+    sound.refresh(); saveProgress(progress, storage);
+}
+// Browsers allow sound only after the player has touched the page.
+for (const type of ['pointerup', 'keydown']) window.addEventListener(type, () => sound.unlock(), true);
 
 const bossBar = document.getElementById('boss-bar');
 function bossUI() {
@@ -665,7 +769,8 @@ function createParticles(x, y, color, count) {
 }
 
 function triggerGameOver() {
-    gameOver = true;
+    gameOver = true; sound.song('title'); sound.effect('over');
+    achieve('score', score, true); saveProgress(progress, storage);
     drawBuild(document.getElementById('final-build'), owned);
     clearKeys();
     finalScoreElement.textContent = score + ' points · Wave ' + level + ' · ' + Math.floor(elapsed) + 's survived';
@@ -717,7 +822,7 @@ function draw() {
                 heroCanvas.width = Math.round(W * density); heroCanvas.height = Math.round(H * density);
             }
             heroContext.setTransform(density, 0, 0, density, 0, 0);
-            drawHero(heroContext, W, H, performance.now() / 1000, reducedMotion.matches);
+            drawHero(heroContext, W, H, performance.now() / 1000, reducedMotion.matches, progress.ship);
         }
     }
     drawArena(ctx, { arsenal, player, enemies, shots, hazards, bullets, particles, powerups, labels,
@@ -761,6 +866,11 @@ window.addEventListener('resize', resizeCanvas);
 
 window.addEventListener('keydown', (e) => {
     if (e.target.matches('input, textarea')) return;
+    if (e.code === 'KeyM' && !e.repeat) { // mute or unmute everything
+        const on = !(progress.music || progress.effects);
+        progress.music = progress.effects = on; refreshSound(); return;
+    }
+    if (!missionScreen.hidden) { if (e.code === 'Escape') showMissions(false); return; }
     if (gameStarted && !gameOver && ['KeyP', 'Escape'].includes(e.code)) {
         e.preventDefault(); if (!e.repeat) setPaused(!paused); return;
     }
@@ -851,10 +961,13 @@ document.getElementById('resume-btn').addEventListener('click', () => setPaused(
 document.getElementById('pause-menu-btn').addEventListener('click', showMenu);
 window.addEventListener('blur', () => { clearKeys(); setPaused(true); });
 document.addEventListener('visibilitychange', () => {
+    sound.sleep(document.hidden);
     if (document.hidden) { clearKeys(); setPaused(true); }
 });
 
 // Setup Initial Screen
+missionScreen.hidden = true; toastBox.hidden = true;
+showHangar(); refreshSound(); sound.song('title');
 startLeaderboardElement.innerHTML = generateLeaderboardHTML('survival');
 
 // Setup Initials input handler

@@ -1,5 +1,6 @@
-import { COLORS, drawSprite, glow } from './art.mjs?v=5';
-import { drawScenery } from './scenery.mjs?v=5';
+import { COLORS, drawSprite, glow } from './art.mjs?v=6';
+import { SHIP_LOOKS } from './ships-art.mjs?v=6';
+import { drawScenery } from './scenery.mjs?v=6';
 const TAU = Math.PI * 2;
 const FONT = '"Exo 2", system-ui, sans-serif';
 function circle(ctx, x, y, r) { ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); }
@@ -44,24 +45,24 @@ function drawShards(ctx, particles) {
 }
 
 function drawShip(ctx, player, aimAngle, time, reducedMotion) {
-    const { x, y, heading, size } = player, r = size * 1.12;
+    const { x, y, heading, size } = player, r = size * 1.12, look = SHIP_LOOKS[player.ship] || SHIP_LOOKS.vanguard;
     const thrust = Math.min(1, Math.hypot(player.vx, player.vy) / player.speed), dashing = player.dashTime > 0;
     const flicker = reducedMotion ? 1 : .86 + Math.sin(time * 61) * .08 + Math.sin(time * 37) * .06;
     ctx.save(); ctx.translate(x, y); ctx.rotate(heading);
     ctx.globalCompositeOperation = 'lighter';
-    glow(ctx, 0, 0, r * 3.1, '#1fb9c9', .42);
-    for (const side of [-1, 1]) {
-        const length = r * (.45 + thrust * .95 + (dashing ? 2 : 0)) * flicker, ey = side * r * .5, ex = -r * 1.32;
-        for (const [width, color, reach] of [[.3, '#2b7dff', 1], [.19, '#5ff5ea', .78], [.09, '#ffffff', .5]]) {
+    glow(ctx, 0, 0, r * 3.1, look.glow, .42);
+    for (const [jx, jy] of look.jets) {
+        const length = r * (.45 + thrust * .95 + (dashing ? 2 : 0)) * flicker, ey = jy / 50 * r, ex = jx / 50 * r;
+        for (const [width, color, reach] of [[.3, look.flame, 1], [.19, '#ffffff90', .78], [.09, '#ffffff', .5]]) {
             ctx.fillStyle = color; ctx.globalAlpha = .85;
             ctx.beginPath(); ctx.moveTo(ex, ey - r * width);
             ctx.quadraticCurveTo(ex - length * reach * .5, ey - r * width, ex - length * reach, ey);
             ctx.quadraticCurveTo(ex - length * reach * .5, ey + r * width, ex, ey + r * width); ctx.fill();
         }
-        glow(ctx, ex, ey, r * .9, '#3ea8ff', .8);
+        glow(ctx, ex, ey, r * .9, look.flame, .8);
     }
     ctx.restore();
-    drawSprite(ctx, 'ship', x, y, r, heading);
+    drawSprite(ctx, 'ship-' + (player.ship || 'vanguard'), x, y, r, heading);
     const tx = x - Math.cos(heading) * r * .32, ty = y - Math.sin(heading) * r * .32;
     drawSprite(ctx, 'turret', tx, ty, r * .8, aimAngle);
     if (player.muzzle > 0) {
@@ -204,6 +205,15 @@ function drawArsenal(ctx, a, player, time, reducedMotion) {
     }
 }
 
+/** A ship in the hangar; one that is still locked shows only its outline. */
+export function drawHangarShip(canvas, id, locked) {
+    const size = 220, c = canvas.getContext('2d');
+    canvas.width = canvas.height = size;
+    c.globalCompositeOperation = 'lighter'; if (!locked) glow(c, size / 2, size / 2, size / 2, SHIP_LOOKS[id].glow, .6);
+    c.globalCompositeOperation = 'source-over';
+    drawSprite(c, 'ship-' + id, size / 2 + 2, size / 2 + 6, 54, -Math.PI / 2);
+    if (locked) { c.globalCompositeOperation = 'source-atop'; c.fillStyle = '#16263af0'; c.fillRect(0, 0, size, size); }
+}
 /** Fill a small page canvas with one upgrade badge. */
 export function drawUpgradeIcon(canvas, id) {
     const size = 200, c = canvas.getContext('2d');
@@ -298,7 +308,7 @@ export function drawArena(ctx, scene) {
 }
 
 /** The title picture: the same sprites and sky as the game, seen up close. */
-export function drawHero(ctx, W, H, time, reducedMotion) {
+export function drawHero(ctx, W, H, time, reducedMotion, shipId) {
     const t = reducedMotion ? 0 : time, wide = W > H * 1.7, k = H / 290;
     const ship = { x: W * (wide ? .67 : .7), y: H * (wide ? .55 : .66) };
     drawScenery(ctx, { W, H, player: ship, level: 1, time: t, ripples: [], reducedMotion, frame: false });
@@ -316,5 +326,5 @@ export function drawHero(ctx, W, H, time, reducedMotion) {
         for (const [w, c] of [[7, '#28b8ffb0'], [2.5, '#ffffff']]) { ctx.strokeStyle = c; ctx.lineWidth = w * k; ctx.beginPath(); ctx.moveTo(bx - Math.cos(aim) * 24 * k, by - Math.sin(aim) * 24 * k); ctx.lineTo(bx, by); ctx.stroke(); }
     }
     ctx.restore();
-    drawShip(ctx, { x, y, heading, size: (wide ? 40 : 34) * k, vx: 250, vy: 0, speed: 250, dashTime: 0, muzzle: 0, invulnerable: 0 }, aim, t, reducedMotion);
+    drawShip(ctx, { x, y, heading, ship: shipId, size: (wide ? 40 : 34) * k, vx: 250, vy: 0, speed: 250, dashTime: 0, muzzle: 0, invulnerable: 0 }, aim, t, reducedMotion);
 }

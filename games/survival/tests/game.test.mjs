@@ -5,18 +5,20 @@ import { readFileSync } from 'node:fs';
 import { COLORS } from '../art.mjs';
 import { SECTORS, sectorOf } from '../scenery.mjs';
 import * as foes from '../enemies.mjs';
+import * as career from '../progress.mjs';
+import { SECTOR_SONGS } from '../sound.mjs';
 import * as gear from '../upgrades.mjs';
 import * as physics from '../physics.mjs';
 const source = readFileSync(new URL('../game.js', import.meta.url),'utf8').replace(/^import .*;\n/gm,'');
 function game(qualifies = false, touch = false) {
     const elements = new Map(); const events = new Map();
-    const context = vm.createContext({...physics,...foes,...gear,drawUpgradeIcon(){},drawBuild(){},COLORS,SECTORS,sectorOf,drawArena(){},drawHero(){},
+    const context = vm.createContext({...physics,...foes,...gear,...career,SECTOR_SONGS,makeSound:()=>new Proxy({},{get:()=>()=>{}}),drawHangarShip(){},drawUpgradeIcon(){},drawBuild(){},COLORS,SECTORS,sectorOf,drawArena(){},drawHero(){},
         generateLeaderboardHTML:()=>'',isHighScore:()=>qualifies,saveHighScore(){},
         performance:{now:()=>0},requestAnimationFrame:()=>1,cancelAnimationFrame(){},
         window:{devicePixelRatio:1,matchMedia:query=>({matches:touch&&query.includes('coarse')}),addEventListener:(name,cb)=>events.set(name,cb)},
         document:{getElementById(id){
             if(!elements.has(id))elements.set(id,{style:{setProperty(){}},dataset:{},hidden:false,textContent:'',value:0,
-                focus(){},setPointerCapture(){},getBoundingClientRect:()=>({left:0,top:0}),
+                focus(){},setAttribute(){},setPointerCapture(){},getBoundingClientRect:()=>({left:0,top:0}),
                 addEventListener:(name,cb)=>events.set(id+':'+name,cb),getContext:()=>({setTransform(){},fillRect(){}})});
             return elements.get(id);
         },querySelector:()=>({focus(){}}),addEventListener(){}}
@@ -143,4 +145,13 @@ test('choosing ignores early taps, and the pause key cannot close it',()=>{
     const {run,events}=game();run('openOffers();choose(0)');assert.equal(run('choosing'),true);
     press(events,'KeyP');assert.equal(run('paused'),true);assert.equal(run('choosing'),true);
     run('startGame()');assert.equal(run('choosing'),false);assert.equal(run('Object.keys(owned).length'),0);
+});
+test('the chosen ship sets the hull and the first upgrades of a run',()=>{
+    const {run}=game();run("progress.ship='bulwark';startGame()");
+    assert.equal(run('player.health'),140);assert.equal(run('owned.shield'),1);
+    run('owned.laser=1;startGame()');assert.equal(run('owned.laser'),undefined);
+});
+test('a locked ship can be looked at but not flown',()=>{
+    const {run}=game();run('browseShips(1)');assert.equal(run('progress.ship'),'vanguard');
+    run("progress.total={kills:100,queen:1};browseShips(1);browseShips(-1)");assert.equal(run('progress.ship'),'kestrel');
 });

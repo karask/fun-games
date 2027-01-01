@@ -12,8 +12,8 @@
         }
     </script>
     <link href="https://fonts.googleapis.com/css2?family=Exo+2:ital,wght@0,600;0,800;1,900&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="menu.css?v=5">
-    <link rel="stylesheet" href="game.css?v=5">
+    <link rel="stylesheet" href="menu.css?v=6">
+    <link rel="stylesheet" href="game.css?v=6">
 </head>
 <body>
     <div id="game-container">
@@ -36,11 +36,25 @@
                     <h1 id="menu-title">NEON<br><span>SURVIVAL</span></h1>
                     <p class="hero-description">Keep moving. Hold your ground.<br>Make every second count.</p>
                 </div>
-                            </div>
+            </div>
             <div class="menu-content">
                 <div class="launch-panel">
                     <button class="start-button" onclick="window.startGame()">Enter the arena <span aria-hidden="true">→</span></button>
                     <p class="start-hint for-keys">or press Space to begin</p>
+                    <div class="hangar" role="group" aria-label="Choose a ship">
+                        <button id="ship-back" aria-label="Previous ship">‹</button>
+                        <canvas id="hangar-art" aria-hidden="true"></canvas>
+                        <div class="ship-copy" aria-live="polite"><small id="ship-state"></small><strong id="ship-name"></strong><span id="ship-text"></span></div>
+                        <button id="ship-next" aria-label="Next ship">›</button>
+                    </div>
+                    <div class="menu-tools"><button id="missions-btn">Missions <span id="missions-count"></span></button><button id="menu-music"></button><button id="menu-effects"></button></div>
+                </div>
+                <section class="records-panel" aria-labelledby="records-title">
+                    <h2 id="records-title" class="eyebrow">PERSONAL BESTS</h2>
+                    <p class="records-caption">Your top five runs. Your next target.</p>
+                    <div id="start-leaderboard"></div>
+                </section>
+                <div class="guide">
                     <dl class="control-guide for-touch">
                         <div><dt>MOVE</dt><dd>Drag anywhere</dd></div>
                         <div><dt>FIRE</dt><dd>Automatic</dd></div>
@@ -53,13 +67,13 @@
                     </dl>
                     <p class="survival-tip">Choose an upgrade after every wave. Every fifth wave is a boss.</p>
                 </div>
-                <section class="records-panel" aria-labelledby="records-title">
-                    <h2 id="records-title" class="eyebrow">PERSONAL BESTS</h2>
-                    <p class="records-caption">Your top five runs. Your next target.</p>
-                    <div id="start-leaderboard"></div>
-                </section>
             </div>
         </section>
+        <section id="mission-screen" hidden role="dialog" aria-modal="true" aria-labelledby="missions-title">
+            <div class="mission-head"><div><h2 id="missions-title">Missions</h2><p id="mission-note"></p></div><button id="missions-close">Close</button></div>
+            <ul id="mission-list"></ul>
+        </section>
+        <div id="toast" hidden role="status"><small id="toast-title"></small><strong id="toast-text"></strong></div>
         <section id="upgrade-screen" hidden role="dialog" aria-modal="true" aria-labelledby="upgrade-title" tabindex="-1">
             <p class="eyebrow" id="upgrade-wave"></p><h2 id="upgrade-title">Choose an upgrade</h2>
             <div class="offers">
@@ -72,6 +86,7 @@
             <p class="eyebrow">ARENA ON HOLD</p><h2 id="pause-title">Take a breather.</h2>
             <p>Your run is paused. Ready when you are.</p>
             <canvas class="build" id="pause-build" aria-hidden="true"></canvas>
+            <div class="menu-tools"><button id="pause-music"></button><button id="pause-effects"></button></div>
             <button id="resume-btn">Resume run</button><button id="pause-menu-btn">Main menu</button>
         </section>
         
