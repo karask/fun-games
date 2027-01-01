@@ -3,7 +3,7 @@
 
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Neon Breakout</title>
     <script>
         if (window.location.pathname.indexOf('.') === -1 && !window.location.pathname.endsWith('/')) {
@@ -26,7 +26,7 @@
                 <span class="hud-label">Level</span>
                 <span class="hud-value" id="level-val">1</span>
             </div>
-            <div class="hud-group">
+            <div class="hud-group hud-best">
                 <span class="hud-label">High Score</span>
                 <span class="hud-value" id="highscore-val">0</span>
             </div>
@@ -40,13 +40,20 @@
             </div>
         </div>
 
-        <canvas id="gameCanvas" width="800" height="560" tabindex="0" aria-label="Breakout arena. Arrows or A and D move; Space launches or fires; P pauses. Mouse and touch also control the paddle."></canvas>
-        <div class="play-footer">
-            <div><span id="bricks-val">30 bricks</span><span id="rally-val"></span></div>
-            <div id="boost-status" role="status"></div>
-            <div class="play-actions"><button id="launch-btn">Launch / Fire</button><button id="pause-btn">Pause</button><button data-sound-toggle aria-pressed="true">Sound on</button></div>
+        <div id="arena">
+            <canvas id="gameCanvas" width="800" height="560" tabindex="0" aria-label="Breakout arena. Arrows or A and D move; Space launches or fires; P pauses. The mouse, or a finger sliding anywhere, also controls the paddle."></canvas>
+            <p id="launch-hint"><span class="for-mouse">Aim with the paddle. Press Space or click to launch.</span><span class="for-touch">Slide anywhere to aim. Tap to launch.</span></p>
+            <div class="powerup-toast" id="powerup-toast" role="status"></div>
         </div>
-        <p id="launch-hint">Aim with the paddle. Press Space, click, or tap to launch.</p>
+        <div class="play-footer">
+            <div class="play-counts"><span id="bricks-val">30 bricks</span><span id="rally-val"></span></div>
+            <div id="boost-status" role="status"></div>
+        </div>
+        <div class="play-actions">
+            <button id="launch-btn">Launch / Fire</button>
+            <button id="pause-btn" class="icon-btn" aria-label="Pause"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg></button>
+            <button data-sound-toggle class="icon-btn" aria-label="Sound" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4h4l5 4V6l-5 4z"/><path class="sound-waves" d="M16.5 9a4 4 0 0 1 0 6M19 6.500a8 8 0 0 1 0 11"/><path class="sound-cross" d="M17 9.500l5 5M22 9.500l-5 5"/></svg></button>
+        </div>
 
         <!-- Start Screen -->
         <section class="overlay" id="start-screen" aria-labelledby="menu-title">
@@ -59,9 +66,14 @@
                 <div class="menu-topline"><p class="eyebrow">EVERY BOUNCE IS A NEW CHANCE.</p><button data-sound-toggle aria-pressed="true">Sound on</button></div>
                 <h1 id="menu-title">Neon<br><span>Breakout.</span></h1>
                 <p class="menu-description">Carve a path through glowing walls.<br>Catch a boost. Make the next shot count.</p>
-                <button class="btn btn-primary start-button" onclick="window.startGame()">Start breaking <span aria-hidden="true">→</span></button>
+                <button class="btn btn-primary start-button" id="continue-btn" onclick="window.continueGame()" hidden><span id="continue-label"></span> <span aria-hidden="true">→</span></button>
+                <button class="btn btn-primary start-button" id="start-btn" onclick="window.startGame()"><span id="start-label">Start breaking</span> <span aria-hidden="true">→</span></button>
+                <section class="level-picker" aria-labelledby="levels-title">
+                    <h2 class="eyebrow" id="levels-title">CHOOSE A LEVEL</h2>
+                    <div id="level-grid"></div>
+                </section>
                 <dl class="controls-grid">
-                    <div><dt>MOVE</dt><dd>Mouse / drag / <kbd>← →</kbd> / <kbd>A D</kbd></dd></div>
+                    <div><dt>MOVE</dt><dd>Mouse / slide a finger anywhere / <kbd>← →</kbd> / <kbd>A D</kbd></dd></div>
                     <div><dt>LAUNCH</dt><dd>Click / tap / <kbd>Space</kbd></dd></div>
                     <div><dt>PAUSE</dt><dd><kbd>P</kbd> or <kbd>Esc</kbd></dd></div>
                 </dl>
@@ -78,7 +90,7 @@
             <div class="level-clear-title">LEVEL CLEAR!</div>
             <div class="level-info" id="level-clear-info">PREPARE FOR LEVEL 2</div>
             <div class="final-score">SCORE: <span id="clear-score-val">0</span></div>
-            <button class="btn btn-primary" onclick="window.nextLevel()">NEXT LEVEL →</button>
+            <button class="btn btn-primary" id="next-btn" onclick="window.nextLevel()">NEXT LEVEL →</button>
         </div>
 
         <!-- Game Over Screen -->
@@ -99,8 +111,9 @@
                 <button class="btn btn-secondary" id="go-hs-skip">Skip saving</button>
             </div>
 
-            <div id="go-buttons" style="display:flex; flex-direction: column; align-items: center;">
-                <button class="btn btn-primary" onclick="window.restartGame()" style="margin-top:10px;">PLAY AGAIN</button>
+            <div id="go-buttons" style="display:flex; flex-direction: column; align-items: center; gap: 10px;">
+                <button class="btn btn-primary" id="retry-btn" onclick="window.retryLevel()" hidden>RETRY LEVEL</button>
+                <button class="btn btn-primary" onclick="window.restartGame()">NEW GAME</button>
                 <button class="btn btn-secondary" onclick="window.showStartScreen()">MAIN MENU</button>
             </div>
         </div>
@@ -131,13 +144,10 @@
 
         <!-- Pause Screen -->
         <div class="overlay hidden" id="pause-screen" role="dialog" aria-modal="true" aria-label="Game paused">
-            <div class="eyebrow">TAKE A BREATHER</div><h2 class="level-clear-title">Paused.</h2><p class="level-info">Your ball and power-up timers are on hold.</p>
+            <div class="eyebrow">TAKE A BREATHER</div><h2 class="level-clear-title">Paused.</h2><p class="level-info">Your ball and power-up timers are on hold.<br>If you quit, you can continue from the start of this level.</p>
             <button class="btn btn-primary" onclick="window.togglePause()">RESUME</button>
             <button class="btn btn-secondary" onclick="window.showStartScreen()">QUIT</button>
         </div>
-
-        <!-- Powerup Toast -->
-        <div class="powerup-toast" id="powerup-toast" role="status"></div>
     </div>
 
     <script type="module">
