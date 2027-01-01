@@ -1,6 +1,6 @@
 // Drawn pieces: everything that does not come from a picture file is made here
 // once, as small pixel art that matches the sheets, and then only copied.
-import { SHEET } from './sheet.mjs';
+import { SHEET } from './sheet.mjs?v=3';
 
 const makeCanvas = (width, height) => Object.assign(document.createElement('canvas'), { width: Math.ceil(width), height: Math.ceil(height) });
 
@@ -151,6 +151,90 @@ const lamp = () => pixelArt(40, 110, c => {
     c.fillRect(8, 9, 11, 2);
 });
 
+// ── Bones, hydrants and things on roofs ─────────────────────────
+
+const bone = () => pixelArt(26, 20, c => {
+    c.fillStyle = '#f4ead2';
+    c.save();
+    c.translate(13, 10);
+    c.rotate(-0.45);
+    c.fillRect(-7, -2, 14, 5);
+    for (const [x, y] of [[-8, -3], [-8, 3], [8, -3], [8, 3]]) { c.beginPath(); c.arc(x, y, 3.4, 0, Math.PI * 2); c.fill(); }
+    c.fillStyle = '#c9b48c';
+    c.fillRect(-7, 1, 14, 2);
+    c.restore();
+}, [70, 48, 40]);
+
+const hydrant = lit => pixelArt(26, 32, c => {
+    const body = c.createLinearGradient(6, 0, 20, 0);
+    for (const [at, color] of lit ? [[0, '#0b6f86'], [0.35, '#37e0e8'], [1, '#0a4c66']] : [[0, '#7a1f28'], [0.35, '#e24a48'], [1, '#5d1722']]) body.addColorStop(at, color);
+    c.fillStyle = body;
+    c.fillRect(7, 9, 12, 19);
+    c.fillRect(2, 13, 22, 6);
+    c.fillRect(4, 27, 18, 4);
+    c.beginPath(); c.arc(13, 9, 6.5, Math.PI, 0); c.fill();
+    c.fillRect(11, 1, 4, 3);
+    c.fillStyle = lit ? '#d6ffff' : '#ffc2a8';
+    c.fillRect(9, 6, 2, 20);
+    c.fillStyle = '#1a1722';
+    c.beginPath(); c.arc(13, 16, 3, 0, Math.PI * 2); c.fill();
+    c.fillStyle = '#c9ccd6';
+    c.fillRect(12, 15, 2, 2);
+});
+
+const tank = () => pixelArt(40, 56, c => {
+    const wood = c.createLinearGradient(3, 0, 37, 0);
+    for (const [at, color] of [[0, '#241d28'], [0.35, '#5a4440'], [1, '#1f1a25']]) wood.addColorStop(at, color);
+    c.fillStyle = '#2c3446';
+    for (const x of [7, 18, 30]) c.fillRect(x, 36, 3, 20);
+    c.fillStyle = wood;
+    c.fillRect(4, 14, 32, 24);
+    c.fillStyle = '#15121b';
+    for (const y of [19, 27, 34]) c.fillRect(4, y, 32, 1);
+    c.fillStyle = '#39435a';
+    c.beginPath(); c.moveTo(2, 15); c.lineTo(20, 3); c.lineTo(38, 15); c.fill();
+});
+
+const dish = () => pixelArt(34, 34, c => {
+    c.fillStyle = '#39435a';
+    c.fillRect(16, 18, 3, 16);
+    c.fillStyle = '#6b7892';
+    c.beginPath(); c.ellipse(16, 14, 13, 9, -0.6, 0, Math.PI * 2); c.fill();
+    c.fillStyle = '#39435a';
+    c.beginPath(); c.ellipse(17, 13, 9, 6, -0.6, 0, Math.PI * 2); c.fill();
+    c.strokeStyle = '#aebbd2';
+    c.lineWidth = 2;
+    c.beginPath(); c.moveTo(17, 13); c.lineTo(25, 4); c.stroke();
+    c.fillStyle = '#ff5a5a';
+    c.fillRect(24, 2, 3, 3);
+});
+
+const cooler = () => pixelArt(40, 26, c => {
+    c.fillStyle = '#4b566c';
+    c.fillRect(2, 4, 36, 21);
+    c.fillStyle = '#6b7892';
+    c.fillRect(2, 4, 36, 3);
+    for (const x of [12, 28]) {
+        c.fillStyle = '#161c2a';
+        c.beginPath(); c.arc(x, 15, 6.5, 0, Math.PI * 2); c.fill();
+        c.fillStyle = '#4b566c';
+        c.fillRect(x - 6, 14, 12, 2); c.fillRect(x - 1, 9, 2, 12);
+    }
+});
+
+const gear = () => pixelArt(120, 120, c => {
+    c.translate(60, 60);
+    c.fillStyle = '#2b3040';
+    for (let i = 0; i < 12; i++) { c.rotate(Math.PI / 6); c.fillRect(-8, -58, 16, 20); }
+    c.beginPath(); c.arc(0, 0, 47, 0, Math.PI * 2); c.fill();
+    c.fillStyle = '#3b4257';
+    c.beginPath(); c.arc(0, 0, 40, 0, Math.PI * 2); c.fill();
+    c.fillStyle = '#1a1e2b';
+    for (let i = 0; i < 6; i++) { c.rotate(Math.PI / 3); c.beginPath(); c.arc(0, -25, 9, 0, Math.PI * 2); c.fill(); }
+    c.fillStyle = '#7a4a2c';
+    c.beginPath(); c.arc(0, 0, 10, 0, Math.PI * 2); c.fill();
+});
+
 // ── Neon signs ──────────────────────────────────────────────────
 
 const SIGNS = [
@@ -196,5 +280,6 @@ export const signs = () => SIGNS.map(([text, color, upright]) => neonSign(text, 
 let baked = null;
 export const sprites = () => baked ??= {
     drone: [drone(0), drone(1)], droneOff: drone(0, true),
-    barrel: barrel(), flames: [0, 1, 2, 3].map(flame), lamp: lamp(), kostasSign: neonSign('KOSTAS', CYAN)
+    barrel: barrel(), flames: [0, 1, 2, 3].map(flame), lamp: lamp(), kostasSign: neonSign('KOSTAS', CYAN),
+    bone: bone(), hydrant: hydrant(false), hydrantLit: hydrant(true), tank: tank(), dish: dish(), cooler: cooler(), gear: gear()
 };

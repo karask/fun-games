@@ -12,7 +12,7 @@
             document.head.appendChild(base);
         }
     </script>
-    <link rel="stylesheet" href="style.css?v=city-1">
+    <link rel="stylesheet" href="style.css?v=levels-1">
     <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&display=swap" rel="stylesheet">
 </head>
 
@@ -21,7 +21,8 @@
         <canvas id="gameCanvas" width="800" height="560"></canvas>
 
         <div id="hud">
-            <div id="score"><span class="hud-label">SCORE</span> <span id="score-val">0</span></div>
+            <div id="bones" role="img" aria-label="Bones found"></div>
+            <div id="score" class="hidden"><span class="hud-label">SCORE</span> <span id="score-val">0</span></div>
             <div class="lives-display" role="img" aria-label="Lives">
                 <div class="life-ball" id="life-0"></div>
                 <div class="life-ball" id="life-1"></div>
@@ -43,12 +44,17 @@
             </div>
         </div>
 
+        <div id="banner" aria-live="polite"><b id="banner-title"></b><span id="banner-text"></span></div>
+
         <div class="overlay" id="start-screen">
             <div class="big-title rainbow">NEON DOG</div>
             <div class="subtitle">A Post-Apocalyptic Delivery</div>
-            <div class="leaderboard" id="start-leaderboard"></div>
-            <button class="btn btn-primary" onclick="window.startGame()">START GAME</button>
-            <p class="how-to">Find the newspaper on top of the pipes and bring it to Kostas at the end of the street. Bark to stun the drones.</p>
+            <div class="menu-buttons">
+                <button class="btn btn-primary" onclick="window.playNext()"><span id="play-button">PLAY</span><small id="play-next"></small></button>
+                <button class="btn btn-secondary" onclick="window.showMap()">LEVELS</button>
+                <button class="btn btn-secondary" onclick="window.playEndless()">ENDLESS RUN</button>
+            </div>
+            <p class="how-to">Find the newspaper and bring it to Kostas. Bark to stun the drones. Three bones are hidden in every level.</p>
             <div class="controls-grid">
                 <span class="ctrl-key">A / D or ← / →</span><span>Move</span>
                 <span class="ctrl-key">W, ↑ or SPACE</span><span>Jump (hold to go higher)</span>
@@ -58,19 +64,29 @@
             </div>
         </div>
 
+        <div class="overlay hidden" id="map-screen">
+            <div class="map-bar">
+                <button class="btn btn-secondary small" onclick="window.showMenu()">← BACK</button>
+                <h2>Levels</h2>
+                <div id="map-bones"></div>
+            </div>
+            <div id="map-levels"></div>
+        </div>
+
         <div class="overlay hidden" id="pause-screen">
             <div class="big-title rainbow">PAUSED</div>
             <div class="menu-buttons">
                 <button class="btn btn-primary" onclick="window.togglePause()">CONTINUE</button>
-                <button class="btn btn-secondary" onclick="window.restartGame()">START AGAIN</button>
+                <button class="btn btn-secondary" onclick="window.playAgain()">START AGAIN</button>
+                <button class="btn btn-secondary" onclick="window.showMap()">LEVELS</button>
                 <button class="btn btn-secondary" onclick="window.showMenu()">MAIN MENU</button>
             </div>
         </div>
 
         <div class="overlay hidden" id="gameover-screen">
-            <div class="big-title red">WASTED</div>
-            <div class="final-score">SCORE: <span id="go-score-val">0</span></div>
-            <div class="leaderboard" id="go-leaderboard"></div>
+            <div class="big-title red" id="go-title">OUCH!</div>
+            <div class="final-score" id="go-text"></div>
+            <div class="leaderboard hidden" id="go-leaderboard"></div>
             <div class="hs-input hidden" id="go-hs-input">
                 <h3>NEW HIGH SCORE!</h3>
                 <label for="go-hs-initials">ENTER YOUR INITIALS</label>
@@ -80,27 +96,21 @@
                 </div>
             </div>
             <div class="menu-buttons" id="go-buttons">
-                <button class="btn btn-primary" onclick="window.restartGame()">TRY AGAIN</button>
+                <button class="btn btn-primary" id="go-retry" onclick="window.backToHydrant()">BACK TO THE HYDRANT</button>
+                <button class="btn btn-primary" id="go-again" onclick="window.playAgain()">TRY AGAIN</button>
+                <button class="btn btn-secondary" onclick="window.showMap()">LEVELS</button>
                 <button class="btn btn-secondary" onclick="window.showMenu()">MAIN MENU</button>
             </div>
         </div>
 
         <div class="overlay hidden" id="victory-screen">
             <div class="big-title gold">DELIVERED!</div>
-            <div class="subtitle">Good boy Hermes! Kostas is happy.</div>
-            <div class="final-score">SCORE: <span id="win-score-val">0</span></div>
-            <div class="leaderboard" id="win-leaderboard"></div>
-            <div class="hs-input hidden" id="win-hs-input">
-                <h3>NEW HIGH SCORE!</h3>
-                <label for="win-hs-initials">ENTER YOUR INITIALS</label>
-                <div class="hs-row">
-                    <input type="text" id="win-hs-initials" maxlength="3" autocomplete="off" autocapitalize="characters" enterkeyhint="done">
-                    <button class="btn btn-primary" id="win-hs-submit">SUBMIT</button>
-                </div>
-            </div>
-            <div class="menu-buttons" id="win-buttons">
-                <button class="btn btn-primary" onclick="window.restartGame()">PLAY AGAIN</button>
-                <button class="btn btn-secondary" onclick="window.showMenu()">MAIN MENU</button>
+            <div class="subtitle" id="win-text"></div>
+            <div class="win-row"><span id="win-bones"></span><span id="win-time"></span></div>
+            <div class="menu-buttons">
+                <button class="btn btn-primary" id="win-next" onclick="window.playAfter()">NEXT LEVEL</button>
+                <button class="btn btn-secondary" onclick="window.playAgain()">PLAY AGAIN</button>
+                <button class="btn btn-secondary" onclick="window.showMap()">LEVELS</button>
             </div>
         </div>
     </div>

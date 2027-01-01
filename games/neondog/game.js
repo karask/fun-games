@@ -1,10 +1,13 @@
 import { isHighScore, saveHighScore, generateLeaderboardHTML } from '../../assets/highscore.js';
 import { TouchControls } from '../slimetales/touch.mjs';
 import { FixedStepClock } from '../slimetales/physics-clock.mjs';
-import { createRun, step, goalDirection, TILE, FLOOR_Y, LEVEL_TILES, LEVEL_WIDTH, PIT, PUDDLE, WIRE, tileAt } from './run.mjs';
-import { fitView, cameraTarget } from './view.mjs';
-import { Scenery } from './scenery.mjs';
-import { light, sprites, AMBER, CYAN, PAPER, RED } from './art.mjs';
+import { TILE, AIR, PUDDLE, WIRE, GOO, SECRET, cellAt, isSolid } from './builder.mjs?v=3';
+import { createRun, endlessStreet, nextStreet, retry, step, goalDirection } from './run.mjs?v=3';
+import { LEVELS, DISTRICTS } from './levels.mjs?v=3';
+import { Progress, clockText } from './progress.mjs?v=3';
+import { fitView, cameraTarget } from './view.mjs?v=3';
+import { Scenery } from './scenery.mjs?v=3';
+import { light, sprites, AMBER, CYAN, PAPER, RED } from './art.mjs?v=3';
 
 const $ = id => document.getElementById(id);
 const canvas = $('gameCanvas');
@@ -15,8 +18,9 @@ const scenery = new Scenery($('cityImg'), $('streetImg'));
 
 // ── State ───────────────────────────────────────────────────────
 
-let gameState = 'start'; // start, playing, paused, gameover, victory
-let run = createRun();
+let gameState = 'start'; // start, map, playing, paused, gameover, victory
+let levelIndex = null;    // null in the endless run
+let run = createRun(LEVELS[0].make());
 let view = fitView(800, 560);
 const camera = { x: 0, y: 0 };
 let particles = [];
@@ -25,25 +29,49 @@ let sceneTime = 0; // rain, signs and fire never stop
 
 const clock = new FixedStepClock();
 
-const SCREENS = { start: 'start-screen', paused: 'pause-screen', gameover: 'gameover-screen', victory: 'victory-screen' };
+const progress = new Progress((() => { try { return window.localStorage; } catch { return null; } })());
+
+const SCREENS = { start: 'start-screen', map: 'map-screen', paused: 'pause-screen', gameover: 'gameover-screen', victory: 'victory-screen' };
 
 function setState(next) {
     gameState = next;
     for (const [state, id] of Object.entries(SCREENS)) $(id).classList.toggle('hidden', state !== next);
     clearInput();
     clock.reset();
-    if (next === 'start') $('start-leaderboard').innerHTML = generateLeaderboardHTML('neondog');
+    if (next === 'start') showStart();
+    if (next === 'map') buildMap();
     if (next === 'playing') document.activeElement?.blur();
 }
 
-window.startGame = window.restartGame = () => {
-    run = createRun();
+function begin(next) {
+    run = next;
     particles = [];
-    Object.assign(camera, cameraTarget(run.dog, view));
+    Object.assign(camera, cameraTarget(run.dog, view, run.level));
+    setState('playing');
+    updateHud();
+}
+
+window.playLevel = index => {
+    levelIndex = index;
+    begin(createRun(LEVELS[index].make()));
+    announce(`${index + 1}. ${LEVELS[index].name}`, LEVELS[index].hint);
+};
+window.playNext = () => window.playLevel(progress.next(LEVELS.length));
+window.playAfter = () => window.playLevel(Math.min(levelIndex + 1, LEVELS.length - 1));
+window.playEndless = () => {
+    levelIndex = null;
+    begin(createRun(endlessStreet(), { endless: true }));
+    announce('Endless run', 'Deliver on street after street. Three lives.');
+};
+window.playAgain = () => levelIndex === null ? window.playEndless() : window.playLevel(levelIndex);
+window.backToHydrant = () => {
+    retry(run);
+    Object.assign(camera, cameraTarget(run.dog, view, run.level));
     setState('playing');
     updateHud();
 };
 window.showMenu = () => setState('start');
+window.showMap = () => setState('map');
 window.togglePause = () => {
     if (gameState === 'playing') setState('paused');
     else if (gameState === 'paused') setState('playing');
@@ -52,6 +80,36 @@ window.toggleFullScreen = () => {
     const done = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.();
     done?.catch(() => {}); // the browser or the page around the game may refuse
 };
+
+// ── Menus ───────────────────────────────────────────────────────
+
+const boneIcons = (have, count = 3) => Array.from({ length: count }, (_, i) => `<i class="bone${have > i ? ' got' : ''}"></i>`).join('');
+
+function showStart() {
+    const next = progress.next(LEVELS.length), started = progress.of(0).done;
+    $('play-button').textContent = started ? 'CONTINUE' : 'PLAY';
+    $('play-next').textContent = `Level ${next + 1}: ${LEVELS[next].name}`;
+}
+
+function buildMap() {
+    $('map-bones').innerHTML = `${boneIcons(1, 1)} ${progress.bones()} / ${LEVELS.length * 3}`;
+    $('map-levels').innerHTML = DISTRICTS.map((district, d) => `<section class="district d${d}"><h3>${district}</h3><div class="cards">${[0, 1, 2].map(n => {
+        const i = d * 3 + n, done = progress.of(i), open = progress.isOpen(i);
+        return `<button class="card${done.done ? ' done' : ''}" ${open ? '' : 'disabled'} onclick="window.playLevel(${i})">
+            <b>${i + 1}</b><span>${open ? LEVELS[i].name : 'Locked'}</span>
+            <small>${open ? `<span class="bones" role="img" aria-label="${done.bones.length} of 3 bones">${boneIcons(done.bones.length)}</span>${done.done ? clockText(done.time) : ''}` : 'Deliver the one before'}</small>
+        </button>`;
+    }).join('')}</div></section>`).join('');
+}
+
+let bannerTimer = 0;
+function announce(title, text) {
+    $('banner-title').textContent = title;
+    $('banner-text').textContent = text;
+    $('banner').classList.add('shown');
+    clearTimeout(bannerTimer);
+    bannerTimer = setTimeout(() => $('banner').classList.remove('shown'), 3800);
+}
 
 // ── Input: keyboard and touch buttons press the same codes ──────
 
@@ -110,13 +168,13 @@ const DT = 1 / 60;
 
 // Back and forth between the ends of the street, slowly.
 function menuPan() {
-    const room = LEVEL_WIDTH - view.width;
+    const room = run.level.width - view.width;
     return room / 2 - Math.cos(sceneTime * 30 / room) * room / 2;
 }
 
 function tick() {
     sceneTime += DT;
-    if (gameState === 'start') camera.x = menuPan(); // the city drifts past behind the title
+    if (gameState === 'start' || gameState === 'map') camera.x = menuPan(); // the city drifts past behind the title
     if (gameState !== 'playing') return;
     step(run, {
         left: isHeld('left'), right: isHeld('right'), jump: isHeld('jump') || pressed.has('jump'),
@@ -131,22 +189,27 @@ function tick() {
     else if (run.dog.state === 'run' && Math.random() < 0.16) dust(1);
     updateParticles();
 
-    const target = cameraTarget(run.dog, view);
+    const target = cameraTarget(run.dog, view, run.level);
     camera.x += (target.x - camera.x) * 5 * DT;
-    camera.y += (target.y - camera.y) * 5 * DT;
+    camera.y += (target.y - camera.y) * 7 * DT;
 
     updateHud();
     if (run.outcome) finish(run.outcome);
 }
 
+const ARROWS = [['↖', '←', '↙'], ['↑', '', '↓'], ['↗', '→', '↘']];
+
 let hudText = '';
 function updateHud() {
-    const goal = goalDirection(run);
+    const [dx, dy] = goalDirection(run), arrow = ARROWS[dx + 1][dy + 1];
     const text = run.hasNewspaper ? 'DELIVER TO KOSTAS' : 'FIND NEWS';
-    const label = goal < 0 ? `← ${text}` : goal > 0 ? `${text} →` : text;
-    const key = `${run.score}|${run.lives}|${label}`;
+    const label = dx < 0 ? `${arrow} ${text}` : `${text} ${arrow}`;
+    const key = `${run.score}|${run.lives}|${label}|${run.bones.size}|${run.endless}`;
     if (key === hudText) return;
     hudText = key;
+    $('score').classList.toggle('hidden', !run.endless);
+    $('bones').classList.toggle('hidden', run.endless);
+    $('bones').innerHTML = boneIcons(run.bones.size);
     $('score-val').textContent = run.score;
     $('news-status').textContent = label;
     $('news-status').classList.toggle('found', run.hasNewspaper);
@@ -154,22 +217,53 @@ function updateHud() {
 }
 
 function finish(type) {
+    if (run.endless) {
+        if (type === 'victory') { // on to the next street
+            const streets = run.streets + 1;
+            begin(nextStreet(run, endlessStreet(Math.random, streets)));
+            announce(`Street ${streets + 1}`, 'Delivered! +500');
+            return;
+        }
+        setState('gameover');
+        $('go-title').textContent = 'WASTED';
+        $('go-text').innerHTML = `Score: <span>${run.score}</span>`;
+        $('go-retry').classList.add('hidden');
+        enterScore(run.score);
+        return;
+    }
     setState(type);
-    const prefix = type === 'victory' ? 'win' : 'go';
-    const score = run.score;
-    const part = name => $(`${prefix}-${name}`);
+    if (type === 'gameover') {
+        $('go-title').textContent = 'OUCH!';
+        $('go-text').textContent = run.hydrant ? 'Hermes needs a moment by the hydrant.' : 'Hermes needs a moment.';
+        $('go-hs-input').classList.add('hidden');
+        $('go-leaderboard').classList.add('hidden');
+        $('go-retry').textContent = run.hydrant ? 'BACK TO THE HYDRANT' : 'TRY AGAIN';
+        for (const id of ['go-retry', 'go-buttons']) $(id).classList.remove('hidden');
+        $('go-again').classList.add('hidden');
+        return;
+    }
+    const last = levelIndex === LEVELS.length - 1;
+    const { best } = progress.record(levelIndex, { bones: [...run.bones], time: run.time });
+    $('win-text').textContent = last ? 'The last paper of the night. Good boy Hermes!' : 'Good boy Hermes! Kostas is happy.';
+    $('win-bones').innerHTML = boneIcons(run.bones.size);
+    $('win-time').textContent = `${clockText(run.time)}${best ? '  New best!' : ''}`;
+    $('win-next').classList.toggle('hidden', last);
+}
+
+// The shared scoreboard keeps the best endless runs.
+function enterScore(score) {
     const show = entering => {
-        part('hs-input').classList.toggle('hidden', !entering);
-        part('buttons').classList.toggle('hidden', entering);
-        part('leaderboard').classList.toggle('hidden', entering);
-        part('leaderboard').innerHTML = generateLeaderboardHTML('neondog');
+        $('go-hs-input').classList.toggle('hidden', !entering);
+        $('go-buttons').classList.toggle('hidden', entering);
+        $('go-again').classList.toggle('hidden', entering);
+        $('go-leaderboard').classList.toggle('hidden', entering);
+        $('go-leaderboard').innerHTML = generateLeaderboardHTML('neondog');
     };
-    part('score-val').textContent = score;
     show(isHighScore('neondog', score));
-    const input = part('hs-initials');
+    const input = $('go-hs-initials');
     input.value = '';
-    input.onkeydown = e => { if (e.key === 'Enter') part('hs-submit').click(); };
-    part('hs-submit').onclick = () => {
+    input.onkeydown = e => { if (e.key === 'Enter') $('go-hs-submit').click(); };
+    $('go-hs-submit').onclick = () => {
         // The shared scoreboard prints names as HTML, so keep letters and digits only.
         const initials = input.value.toUpperCase().replace(/[^\p{L}\p{N}]/gu, '').slice(0, 3);
         if (!initials) return input.focus();
@@ -188,9 +282,16 @@ function burst(count, x, y, speed, color, size, life, lift = 0) {
     }
 }
 
-function effect({ type, x, y, bonus }) {
+function effect({ type, x, y, bonus, width = 0 }) {
     if (type === 'hurt') burst(10, x, y, 300, '#ff4757', 4, 1);
     if (type === 'news') burst(15, x, y, 200, '#ffd32a', 3, 0.8);
+    if (type === 'bone') burst(18, x, y, 260, '#fff3d6', 4, 0.8, 60);
+    if (type === 'bounce') burst(8, x, y, 200, '#ff9db4', 4, 0.4, 60);
+    if (type === 'crack') for (let i = 0; i < width / 10; i++) particles.push({ x: x + spread(width), y, vx: spread(80), vy: -40 - Math.random() * 60, gravity: 900, life: 0.8, color: i % 2 ? '#8a6242' : '#b48a5e', size: 7 });
+    if (type === 'hydrant') {
+        for (let i = 0; i < 40; i++) particles.push({ x, y: y - 10, vx: spread(220), vy: -150 - Math.random() * 260, gravity: 800, life: 0.5 + Math.random() * 0.6, color: i % 3 ? '#7fe9ff' : '#e6fdff', size: 4 });
+        announce('Checkpoint', 'Your place is saved and your lives are full.');
+    }
     if (type === 'stun') {
         burst(5, x, y, 100, '#00d2d3', 3, 0.5);
         if (bonus) burst(10, x, y, 300, '#ffd32a', 4, 0.8, 200);
@@ -208,13 +309,14 @@ function updateParticles() {
     for (const e of run.entities) {
         if (e.stunned > 0 && onScreen(e) && Math.random() < 0.2) burst(1, e.x + e.width / 2, e.y + e.height / 2, 50, '#feca57', 2, 0.2);
     }
-    for (let c = firstTile(); c < lastTile(); c++) {
-        const x = c * TILE;
-        if (run.tiles[c] === PUDDLE && Math.random() < 0.08) {
-            particles.push({ x: x + 6 + Math.random() * 36, y: FLOOR_Y + 8, vx: spread(14), vy: -24 - Math.random() * 34, life: 0.6 + Math.random() * 0.4, color: '#7dff5a', size: Math.random() * 4 + 2, ring: true });
+    const { level } = run, last = Math.min(level.cols, Math.ceil((camera.x + view.width) / TILE) + 1);
+    for (let c = Math.max(0, Math.floor(camera.x / TILE)); c < last; c++) for (let r = 1; r < level.rows; r++) {
+        const type = level.grid[r * level.cols + c], x = c * TILE, y = r * TILE;
+        if ((type === PUDDLE || type === GOO) && cellAt(level, c, r - 1) === AIR && Math.random() < (type === GOO ? 0.03 : 0.08)) {
+            particles.push({ x: x + 6 + Math.random() * 36, y: y + 8, vx: spread(14), vy: -24 - Math.random() * 34, life: 0.6 + Math.random() * 0.4, color: '#7dff5a', size: Math.random() * 4 + 2, ring: true });
         }
-        if (run.tiles[c] === WIRE && Math.random() < 0.05) {
-            for (let i = 0; i < 5; i++) particles.push({ x: x + 25 + spread(20), y: FLOOR_Y - 40, vx: spread(200), vy: -60 - Math.random() * 140, gravity: 700, life: 0.25 + Math.random() * 0.35, color: i % 2 ? '#ffd45e' : '#d8f4ff', size: 2.5 });
+        if (type === WIRE && Math.random() < 0.05) {
+            for (let i = 0; i < 5; i++) particles.push({ x: x + 25 + spread(20), y: y - 40, vx: spread(200), vy: -60 - Math.random() * 140, gravity: 700, life: 0.25 + Math.random() * 0.35, color: i % 2 ? '#ffd45e' : '#d8f4ff', size: 2.5 });
         }
     }
     for (const p of particles) {
@@ -228,8 +330,6 @@ function updateParticles() {
 
 // ── Drawing ─────────────────────────────────────────────────────
 
-const firstTile = () => Math.max(0, Math.floor(camera.x / TILE));
-const lastTile = () => Math.min(LEVEL_TILES, Math.ceil((camera.x + view.width) / TILE) + 1);
 const onScreen = o => o.x < camera.x + view.width + 50 && o.x + o.width > camera.x - 50;
 
 // Each pose cut from the sheet as [left, top, right, bottom], tight around the
@@ -323,20 +423,42 @@ function drawDog(dog) {
     ctx.restore();
 }
 
-// The ground or pipe his shadow falls on, or null over a pit.
+// The ground or platform his shadow falls on, or null over a pit.
 function supportBelow(dog) {
-    const x = dog.x + dog.width / 2, feet = dog.y + dog.height;
-    const below = run.platforms.filter(p => x > p.x && x < p.x + p.width && p.y >= feet - 4).map(p => p.y);
-    if (tileAt(run, x) !== PIT) below.push(FLOOR_Y);
-    return below.length ? Math.min(...below) : null;
+    const x = dog.x + dog.width / 2, feet = dog.y + dog.height, c = Math.floor(x / TILE);
+    let best = Infinity;
+    for (const p of run.platforms) if (!p.gone && x > p.x && x < p.x + p.width && p.y >= feet - 4) best = Math.min(best, p.y);
+    for (let r = Math.floor((feet + 2) / TILE); r < run.level.rows && r * TILE < best; r++) if (isSolid(cellAt(run.level, c, r))) best = r * TILE;
+    return best < feet + 200 ? best : null;
+}
+
+function drawBone(e) {
+    // One in a hidden room must not shine through the wall.
+    const hidden = cellAt(run.level, Math.floor((e.x + 18) / TILE), Math.floor((e.y + 15) / TILE)) === SECRET;
+    if (hidden && scenery.inside < 0.1) return;
+    const { bone } = sprites(), y = e.y + Math.sin(sceneTime * 3 + e.index) * 4;
+    light(ctx, e.x + 18, y + 15, 46, 46, PAPER, 0.45 + Math.sin(sceneTime * 4) * 0.1);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(bone, e.x - 5, y - 3, 46, 36);
+    ctx.imageSmoothingEnabled = true;
+}
+
+function drawHydrant(e) {
+    const lit = run.hydrant === e, sprite = lit ? sprites().hydrantLit : sprites().hydrant;
+    if (lit) light(ctx, e.x + 17, e.y + 20, 70, 60, CYAN, 0.55);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(sprite, e.x - 6, e.y - 8, 46, 56);
+    ctx.imageSmoothingEnabled = true;
 }
 
 function drawDrone(e) {
     const { drone, droneOff } = sprites();
     const scale = e.width / 46, off = e.stunned > 0;
+    const faceRight = !off && !e.left;
     const sprite = off ? droneOff : drone[Math.floor(sceneTime * 24) % 2];
     ctx.save();
     ctx.translate(e.x + e.width / 2, e.y + e.height / 2);
+    if (faceRight) ctx.scale(-1, 1);
     if (off) ctx.rotate(0.3 + (e.stunned < 0.8 ? Math.sin(sceneTime * 50) * 0.08 : 0));
     else {
         // its searchlight
@@ -389,53 +511,55 @@ function drawNews(e) {
 
 function drawKostas(e) {
     const { barrel, flames, kostasSign } = sprites();
+    const floor = e.y + e.height;
     const x = e.x, glow = 0.75 + Math.sin(sceneTime * 11) * 0.05 + Math.sin(sceneTime * 17) * 0.05;
-    light(ctx, x + 108, FLOOR_Y - 50, 170, 130, AMBER, glow * 0.55);
+    light(ctx, x + 108, floor - 50, 170, 130, AMBER, glow * 0.55);
     ctx.fillStyle = '#39435a';
-    ctx.fillRect(x + 20, FLOOR_Y - 160, 4, 160);
-    ctx.fillRect(x + 82, FLOOR_Y - 160, 4, 160);
-    ctx.drawImage(kostasSign.canvas, x + 53 - kostasSign.w / 2, FLOOR_Y - 176 - kostasSign.pad, kostasSign.w, kostasSign.h);
+    ctx.fillRect(x + 20, floor - 160, 4, 160);
+    ctx.fillRect(x + 82, floor - 160, 4, 160);
+    ctx.drawImage(kostasSign.canvas, x + 53 - kostasSign.w / 2, floor - 176 - kostasSign.pad, kostasSign.w, kostasSign.h);
     // He breathes, and his coffee steams.
     const breath = 1 + Math.sin(sceneTime * 1.8) * 0.01;
     ctx.save();
-    ctx.translate(x + 50, FLOOR_Y + 5);
+    ctx.translate(x + 50, floor + 5);
     ctx.scale(-1, breath);
     ctx.drawImage(imgs.kostas, -62, -124, 124, 124);
     ctx.restore();
     for (let i = 0; i < 3; i++) {
         const age = (sceneTime * 0.5 + i / 3) % 1;
-        light(ctx, x + 36 + Math.sin(age * 6 + i) * 4, FLOOR_Y - 58 - age * 30, 6 + age * 6, 8 + age * 6, '200, 215, 235', 0.35 * (1 - age));
+        light(ctx, x + 36 + Math.sin(age * 6 + i) * 4, floor - 58 - age * 30, 6 + age * 6, 8 + age * 6, '200, 215, 235', 0.35 * (1 - age));
     }
     ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(flames[Math.floor(sceneTime * 9) % 4], x + 112, FLOOR_Y - 92, 41, 51);
-    ctx.drawImage(barrel, x + 112, FLOOR_Y - 50, 41, 54);
+    ctx.drawImage(flames[Math.floor(sceneTime * 9) % 4], x + 112, floor - 92, 41, 51);
+    ctx.drawImage(barrel, x + 112, floor - 50, 41, 54);
     ctx.imageSmoothingEnabled = true;
-    light(ctx, x + 132, FLOOR_Y - 64, 46, 46, AMBER, glow);
-    light(ctx, x + 110, FLOOR_Y + 9, 120, 14, AMBER, 0.6);
+    light(ctx, x + 132, floor - 64, 46, 46, AMBER, glow);
+    light(ctx, x + 110, floor + 9, 120, 14, AMBER, 0.6);
     if (run.asking > 0) {
         ctx.font = 'bold 15px Orbitron, sans-serif';
         ctx.textAlign = 'center';
         const words = 'WHERE IS MY PAPER?', w = ctx.measureText(words).width + 26;
         ctx.fillStyle = '#f4efe2';
         ctx.beginPath();
-        ctx.roundRect(x + 30 - w / 2, FLOOR_Y - 232, w, 36, 8);
-        ctx.moveTo(x + 24, FLOOR_Y - 197); ctx.lineTo(x + 46, FLOOR_Y - 197); ctx.lineTo(x + 40, FLOOR_Y - 183);
+        ctx.roundRect(x + 30 - w / 2, floor - 232, w, 36, 8);
+        ctx.moveTo(x + 24, floor - 197); ctx.lineTo(x + 46, floor - 197); ctx.lineTo(x + 40, floor - 183);
         ctx.fill();
         ctx.fillStyle = '#14141f';
-        ctx.fillText(words, x + 30, FLOOR_Y - 208);
+        ctx.fillText(words, x + 30, floor - 208);
     }
 }
 
+const PAINTERS = { drone: drawDrone, news: drawNews, bone: drawBone, hydrant: drawHydrant, hobo: drawKostas };
+
 function draw() {
-    scenery.drawBehind(ctx, camera, view, sceneTime);
+    scenery.drawBehind(ctx, camera, view, sceneTime, run.level);
     ctx.save();
     ctx.translate(-camera.x, -camera.y);
-    scenery.drawStreet(ctx, run.tiles, camera, view, sceneTime);
-    if (scenery.blocks) for (const p of run.platforms) if (onScreen(p)) scenery.drawPipe(ctx, p);
-    for (const e of run.entities) {
-        if (e.type === 'hobo' ? e.x - 200 < camera.x + view.width : onScreen(e)) ({ drone: drawDrone, news: drawNews, hobo: drawKostas })[e.type](e);
-    }
-    if (gameState !== 'start') drawDog(run.dog);
+    // Machines keep the time of the rules, so what you see is what hurts.
+    scenery.drawLevel(ctx, run, camera, view, gameState === 'start' || gameState === 'map' ? sceneTime : run.time);
+    for (const e of run.entities) if (e.type === 'hobo' ? e.x - 200 < camera.x + view.width : onScreen(e)) PAINTERS[e.type](e);
+    if (gameState !== 'start' && gameState !== 'map') drawDog(run.dog);
+    scenery.drawSecrets(ctx, run, camera, view);
     for (const p of particles) {
         ctx.globalAlpha = Math.min(1, p.life * 4);
         if (p.ring) {
@@ -449,7 +573,8 @@ function draw() {
     }
     ctx.globalAlpha = 1;
     ctx.restore();
-    scenery.drawRain(ctx, camera, view, sceneTime);
+    scenery.drawGloom(ctx, camera, view, run);
+    scenery.drawRain(ctx, camera, view, sceneTime, run.level);
 }
 
 // ── Screen and loop ─────────────────────────────────────────────
@@ -482,7 +607,7 @@ function resize() {
     canvas.height = Math.round(height * ratio);
     ctx.setTransform(canvas.width / view.width, 0, 0, canvas.height / view.height, 0, 0);
     ctx.imageSmoothingQuality = 'high';
-    Object.assign(camera, cameraTarget(run.dog, view));
+    Object.assign(camera, cameraTarget(run.dog, view, run.level));
 }
 
 function loop(timestamp) {
