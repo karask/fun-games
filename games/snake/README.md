@@ -21,6 +21,16 @@ results are kept in `neon_snake_levels` by level id, so never rename or reuse an
 Walls stop a head. Portals come in pairs and keep the snake's direction. Gates in groups 0
 and 1 take turns, open for 2.6 seconds each, flicker before closing and never close on a body.
 Moving blocks wait for a body in their way. In Star Void the edges join up.
+Each level has three stars: finish it, keep all three hearts, and reach its combo (`COMBOS` in
+`levels.js`). They may come from different tries. Stars unlock the skins in `snake-art.js`, which
+`cards.js` shows. A combo grows while bites come within 28 steps of each other; in endless games it
+multiplies the points up to five times.
+
+Vs computer (`versus.js`): three opponents, first to 12 apples or last one alive, best of three.
+
+`music.js` holds a song for each world and `sound.js` the effects. Both are synthesized in the
+browser; there are no audio files.
+
 Solo games also drop three powers (`POWERS` in `engine.js`): slow time, ghost and magnet. Some levels
 have rival snakes (`rivals.js`) that race for the apples; one that crashes leaves two star fruits and
 returns after seven seconds. Bosses (`bosses.js`) are hurt by sting berries, one hit each, and grow
@@ -61,11 +71,10 @@ uses a match tally and does not enter solo leaderboards. Old mixed-mode
 `snake` scores are preserved under Previous version scores, including in the
 Hub's Trophy Room. All records are local to the current browser/device.
 
-Sound starts off. Sound, difficulty and reduced-effects choices are remembered
+Sound and music start on. Sound, music, skin, difficulty and reduced-effects choices are remembered
 when browser storage is available. Reduced effects initially follows the OS
 reduced-motion preference and disables particles, floating scores, glow, idle
 movement and the crash shake.
-Sound uses short synthesized tones and requires no media downloads.
 
 ## Verification
 
@@ -75,7 +84,8 @@ Run the deterministic rule regressions with Node 22 or newer:
 node --test games/snake/*.test.mjs
 ```
 
-`levels.test.mjs` checks every layout, `powers.test.mjs` the powers, rivals and bosses, and the two
+`levels.test.mjs` checks every layout, `powers.test.mjs` the powers, rivals and bosses,
+`extras.test.mjs` combos, stars, skins, races and music, and the two
 `playthrough-*.test.mjs` files have the automatic player in `autoplay.mjs` win every level in both orientations.
 
 The suite covers buffered input, vacating/growing tails, simultaneous
@@ -93,7 +103,7 @@ Browser checks should cover:
 - Keyboard focus in dialogs, persistent mute/reduced effects, and no runtime errors.
 
 `engine.js` contains the simulation; `game.js` controls screens and input;
-`renderer.js` draws the board and owns effects and sound; `records.js` renders safe score
+`renderer.js` draws the board and owns effects; `records.js` renders safe score
 tables using the shared storage helper; `snake-path.js` turns cells
 into a smooth line; `snake-art.js`, `food-art.js`, `scene.js` and `menu-art.js` are
 the pictures, all painted in code with the helpers in `paint.js`. `looks.js` holds each

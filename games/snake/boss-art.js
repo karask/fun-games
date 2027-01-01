@@ -115,18 +115,12 @@ function mammoth(g, { clock, look, rage, stamping, charging }) {
 }
 const PAINT = { toad, octopus, drake, mammoth };
 
-// The Void Serpent is a snake with a crest of golden horns.
-export function drawCrest(g, { x: cx, y: cy }, angle) {
-    g.save(); g.translate(cx, cy); g.rotate(angle); g.fillStyle = '#ffcf4a'; g.strokeStyle = '#6a3a00'; g.lineWidth = .8;
-    for (const side of [-1, 1]) for (const [x, y, size] of [[-6, 9, 14], [-11, 5, 11]]) { g.beginPath(); g.moveTo(x + 3, side * y); g.quadraticCurveTo(x - size * .5, side * (y + size * .5), x - size, side * (y + size * .3)); g.quadraticCurveTo(x - size * .4, side * (y + 1), x - 2, side * (y - 4)); g.closePath(); g.fill(); g.stroke(); }
-    g.restore();
-}
 // A boss's face for the level screen, in a box of the given size.
 export function paintPortrait(g, kind, width, height) {
     const look = { x: 0, y: .6 }, k = height / ({ toad: 74, octopus: 100, drake: 66, mammoth: 60, serpent: 44 })[kind];
     glow(g, width / 2, height / 2, width * .6, '#ff4f8f', .5);
     g.save(); g.translate(width / 2, height * (kind === 'toad' ? .58 : .5)); g.scale(k, k);
-    if (kind === 'serpent') { const head = { x: 0, y: -2 }; drawHead(g, SKINS.serpent, { ...head, angle: Math.PI / 2, size: 1.42, look }); drawCrest(g, head, Math.PI / 2); } else PAINT[kind](g, { clock: 0, look, heat: .3, squirt: 0 });
+    if (kind === 'serpent') drawHead(g, SKINS.serpent, { x: 0, y: -2, angle: Math.PI / 2, size: 1.42, look }); else PAINT[kind](g, { clock: 0, look, heat: .3, squirt: 0 });
     g.restore();
 }
 

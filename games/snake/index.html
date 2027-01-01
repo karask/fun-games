@@ -21,6 +21,7 @@
             <a class="wordmark" href="../../index.html" target="_top" aria-label="Back to Arcade Hub"><span aria-hidden="true">↖</span> ARCADE <span class="wordmark-game">/ NEON SNAKE</span></a>
             <div class="settings">
                 <button data-setting="sound" class="utility" aria-pressed="false">Sound off</button>
+                <button data-setting="music" class="utility" aria-pressed="false">Music off</button>
                 <button data-setting="reduced" class="utility" aria-pressed="false">Reduced effects</button>
             </div>
         </header>
@@ -41,9 +42,11 @@
                 <div class="play-actions">
                     <button id="levels-btn" class="primary">Adventure <small>25 levels, 5 bosses</small></button>
                     <button id="solo-btn">Endless <span aria-hidden="true">∞</span></button>
+                    <button id="versus-btn">Vs computer <span aria-hidden="true">⚔</span></button>
                     <button id="duel-btn">2 Players <span aria-hidden="true">↔</span></button>
+                    <button id="skins-btn">Skins <small id="skins-count"></small></button>
                 </div>
-                <p class="hint">High scores in Endless · Two players, best of five</p>
+                <p class="hint">Quick bites in a row build a combo. In Endless it multiplies your points.</p>
                 <p class="hint touch-hint">Swipe anywhere, or use the arrow buttons. Two players each swipe on their own half of the screen.</p>
             </div>
             <aside class="menu-side">
@@ -73,6 +76,23 @@
             </div>
             <div id="world-list"></div>
         </section>
+        <section id="skins-screen" class="cards-screen" hidden aria-labelledby="skins-title">
+            <div class="levels-head">
+                <button class="utility" data-back>← Menu</button>
+                <h2 id="skins-title">Choose your skin</h2>
+                <p id="skins-stars"></p>
+            </div>
+            <div id="skin-list" class="card-list"></div>
+            <p class="hint">Every Adventure level has three stars: finish it, finish it without losing a heart, and reach its combo.</p>
+        </section>
+        <section id="versus-screen" class="cards-screen" hidden aria-labelledby="versus-title">
+            <div class="levels-head">
+                <button class="utility" data-back>← Menu</button>
+                <h2 id="versus-title">Choose your opponent</h2>
+            </div>
+            <div id="opponent-list" class="card-list"></div>
+            <p class="hint">Be first to eat 12 apples, or make the other snake crash. A star fruit counts as two. Win two rounds to take the match.</p>
+        </section>
         <section id="play-screen" hidden aria-label="Snake game">
             <div class="hud">
                 <div class="player-score p1"><span id="p1-label">SCORE</span><strong id="score-p1-val">0</strong><small id="wins-p1"></small></div>
@@ -90,13 +110,16 @@
                     <div class="dialog-actions"><button id="resume-btn" class="primary">Resume</button><button id="pause-menu-btn">Main menu</button></div>
                     <div class="settings">
                         <button data-setting="sound" class="utility" aria-pressed="false">Sound off</button>
+                        <button data-setting="music" class="utility" aria-pressed="false">Music off</button>
                         <button data-setting="reduced" class="utility" aria-pressed="false">Reduced effects</button>
                         <button data-setting="pad" class="utility touch-only" aria-pressed="true">Arrow buttons on</button>
                     </div>
                 </div>
                 <div id="game-over" class="overlay" hidden role="dialog" aria-modal="true" aria-labelledby="winner-text">
                     <p class="eyebrow" id="result-label">RUN COMPLETE</p><h2 id="winner-text">Game over</h2>
+                    <div id="result-stars" hidden></div>
                     <p id="result-detail"></p>
+                    <div id="result-skin" hidden><canvas aria-hidden="true"></canvas><p></p><button id="wear-btn" class="utility">Wear it</button></div>
                     <form id="hs-input-section" hidden>
                         <label for="hs-initials">A NEW PERSONAL BEST! YOUR INITIALS</label>
                         <div class="initials-row"><input id="hs-initials" name="initials" maxlength="3" pattern="[A-Za-z0-9]{1,3}" autocomplete="off" autocapitalize="characters" aria-label="Your initials, one to three letters or numbers" required><button class="primary" type="submit">Save</button><button id="hs-skip-btn" type="button" class="utility">Skip</button></div>

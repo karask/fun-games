@@ -1,5 +1,5 @@
-import { DIRECTIONS, POWERS, getStepMs, hasPower } from './engine.js';
-import { createBossArt, drawCrest } from './boss-art.js';
+import { DIRECTIONS, POWERS, getStepMs, hasPower, comboLeft, comboTimes } from './engine.js';
+import { createBossArt } from './boss-art.js';
 import { obstacle, land, jump, snakes } from './terrain.js';
 import { createTerrainArt } from './terrain-art.js';
 import { LOOKS } from './looks.js';
@@ -44,8 +44,8 @@ export function createRenderer(canvas) {
     let scale = 0, size = '', clock = 0, shake = 0;
 
     // Drawing uses 20 units per cell; the canvas itself matches the screen's real pixels.
-    function resize({ width: columns, height: rows, level, terrain }, cell, ratio) {
-        const key = [columns, rows, cell, ratio, level?.id].join(), look = LOOKS[level?.world || 'jungle'];
+    function resize({ width: columns, height: rows, level, terrain, world = level?.world || 'jungle' }, cell, ratio) {
+        const key = [columns, rows, cell, ratio, level?.id, world].join(), look = LOOKS[world];
         if (key === size) return;
         size = key;
         canvas.style.width = columns * cell + 'px';
@@ -93,9 +93,37 @@ export function createRenderer(canvas) {
         for (const event of eaten) {
             const state = bodyState(event.player);
             state.happy = .42;
-            if (!reduced) { if (event.food !== 'shrink') state.bulges.push(4); burst(event); }
+            if (!reduced) { if (event.food !== 'shrink') state.bulges.push(4); burst(event); if (event.combo >= 3) praise(event); }
         }
         eaten = [];
+    }
+    // Combos are called out louder the longer they get.
+    const PRAISE = { 3: 'Nice!', 5: 'Sweet!', 7: 'Great!', 10: 'Amazing!', 15: 'Unstoppable!', 20: 'Legendary!' };
+    const heat = count => count >= 10 ? '#ff6fae' : count >= 6 ? '#ffa43a' : '#ffe36b';
+    function praise(event) {
+        const { combo } = event, color = heat(combo);
+        if (PRAISE[combo]) effects.push({ x: center(event.x), y: center(event.y) + 30, vx: 0, vy: 16, pull: 0, life: 1.1, duration: 1.1, color, text: PRAISE[combo], big: true });
+        for (let i = 0; i < Math.min(18, combo * 2); i++) add(center(event.x), center(event.y), Math.random() * 7, 70 + Math.random() * 110, { life: .4 + Math.random() * .3, color, size: 1.2 + Math.random(), spark: true });
+    }
+    // The running combo and the time left to extend it, in the board's lower corner.
+    function drawCombo(game, progress, reduced) {
+        const [player] = game.players, left = comboLeft(game, player) - progress / 28;
+        if (game.mode === 2 || player.combo < 2 || player.dead || left <= 0) return;
+        const x = game.width * CELL - 24, y = game.height * CELL - 24, color = heat(player.combo), pulse = reduced ? 1 : 1 + .05 * Math.sin(clock * 9);
+        const near = Math.hypot(center(player.segments[0].x) - x, center(player.segments[0].y) - y) < 60 || game.foods.some(food => Math.hypot(center(food.x) - x, center(food.y) - y) < 30);
+        ctx.save(); ctx.globalAlpha = near ? .35 : 1;
+        disc(ctx, x, y, 19, '#05081ad9'); ctx.lineCap = 'round'; ctx.lineWidth = 3; ctx.strokeStyle = color;
+        ctx.beginPath(); ctx.arc(x, y, 17.5, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * left); ctx.stroke();
+        ctx.textAlign = 'center'; ctx.fillStyle = color; ctx.font = `800 ${15 * pulse}px system-ui, sans-serif`; ctx.fillText(player.combo, x, y + 3);
+        ctx.font = '700 6.5px system-ui, sans-serif'; ctx.fillStyle = '#ffffff'; ctx.fillText(game.level ? 'COMBO' : comboTimes(player.combo) > 1 ? `PTS ×${comboTimes(player.combo)}` : 'COMBO', x, y + 11);
+        ctx.restore();
+    }
+    // A hot streak leaves sparks behind the snake.
+    function streak(game, seconds, reduced) {
+        const [player] = game.players;
+        if (reduced || game.mode === 2 || player.combo < 5 || player.dead || Math.random() > seconds * (10 + player.combo * 2)) return;
+        const cell = player.segments[Math.floor(Math.random() * Math.min(player.segments.length, 8))];
+        add(center(cell.x) + Math.random() * 12 - 6, center(cell.y) + Math.random() * 12 - 6, Math.random() * 7, 18, { life: .5 + Math.random() * .3, color: heat(player.combo), size: 1.3 + Math.random(), pull: -50 });
     }
     function burst(event) {
         const color = foodColor(event.berry ? 'berry' : event.food), x = center(event.x), y = center(event.y), many = event.food === 'normal' ? 14 : 24;
@@ -144,7 +172,6 @@ export function createRenderer(canvas) {
         const angle = headAngle(player, progress), target = player.boss ? game.players[0].segments[0] : game.terrain?.exit.open ? game.terrain.exit : game.foods[0], idle = idleFace(clock, player.id);
         const aim = target ? Math.atan2(center(target.y) - head.y, center(target.x) - head.x) - angle : 0;
         drawHead(ctx, skin, { ...head, angle, size: player.boss ? 1.42 : 1.04, mouth: state.mouth, ...(reduced ? {} : idle), mood: mood === 'calm' && state.happy && state.mouth < .4 ? 'happy' : mood, look: { x: Math.cos(aim), y: Math.sin(aim) } });
-        if (player.boss) drawCrest(ctx, head, angle);
         if (player.dead && !reduced) for (let i = 0; i < 3; i++) {
             const a = clock * 5 + i * 2.1, x = head.x + Math.cos(a) * 15, y = head.y - 9 + Math.sin(a) * 5;
             ctx.fillStyle = '#ffe36b'; ctx.beginPath();
@@ -215,39 +242,11 @@ export function createRenderer(canvas) {
         if (game.level) bossArt.creature(ctx, game, { clock, seconds, reduced, time: view.time });
         scenery?.over(ctx, game, view);
         if (game.level) { bossArt.bolts(ctx, game, clock, seconds); bossArt.health(ctx, game); }
-        if (!game.won) drawPowers(game, view.time, reduced);
+        if (!game.won) { drawPowers(game, view.time, reduced); drawCombo(game, progress, reduced); streak(game, seconds, reduced); }
         if (reduced) effects = [];
         drawEffects(game.width * CELL, seconds);
     }
     // clear() forgets passing effects, for a rotated board; reset() also forgets the snakes, for a new round.
     const clear = () => { effects = []; eaten = []; shake = 0; bossArt.reset(); bossArt.forget(); };
     return { draw, feedback, resize, clear, reset: () => { clear(); bodies = {}; } };
-}
-
-export function createSound() {
-    let context;
-    function unlock() {
-        try {
-            context ||= new (window.AudioContext || window.webkitAudioContext)();
-            if (context.state === 'suspended') context.resume().catch(() => {});
-        } catch { /* Audio is optional; gameplay works without it. */ }
-    }
-    function play(kind) {
-        if (!context || context.state !== 'running') return;
-        const start = context.currentTime;
-        const oscillator = context.createOscillator();
-        const gain = context.createGain();
-        const frequency = { normal: 600, golden: 950, shrink: 350, death: 130, count: 440, go: 880, 'exit-open': 740, clear: 1050, slow: 420, ghost: 520, magnet: 680, bolt: 1200, 'rival-down': 820, 'boss-down': 300 }[kind];
-        if (!frequency) return;
-        oscillator.type = kind === 'death' ? 'triangle' : 'sine';
-        oscillator.frequency.setValueAtTime(frequency, start);
-        oscillator.frequency.exponentialRampToValueAtTime(kind === 'death' ? 40 : frequency * 1.4, start + .12);
-        gain.gain.setValueAtTime(0, start);
-        gain.gain.linearRampToValueAtTime(.07, start + .008);
-        gain.gain.exponentialRampToValueAtTime(.001, start + .16);
-        oscillator.connect(gain); gain.connect(context.destination);
-        oscillator.start(start); oscillator.stop(start + .18);
-        oscillator.onended = () => { oscillator.disconnect(); gain.disconnect(); };
-    }
-    return { unlock, play };
 }

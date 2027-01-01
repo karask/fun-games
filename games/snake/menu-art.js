@@ -5,6 +5,7 @@ import { idleFace } from './renderer.js';
 
 // The menu's picture: a large snake winding towards an apple, drawn with the game's own art.
 export function createMenuArt(canvas, icons) {
+    let skin = 'viper';
     const g = canvas.getContext('2d');
     let food, scale = 0, width = 0, height = 0;
     function resize(ratio) {
@@ -34,9 +35,9 @@ export function createMenuArt(canvas, icons) {
         for (let a = 0; a <= Math.PI; a += .22) put(128 + Math.sin(a) * 15, 67 - Math.cos(a) * 15);
         for (let x = 128; x > 26; x -= 4) put(x, 82 + (128 - x) * .05);
         const path = smoothPath(line, 2, 2), [head, neck] = path.points, idle = idleFace(seconds);
-        drawBody(g, SKINS.viper, path, { scale });
+        drawBody(g, SKINS[skin], path, { scale });
         food(g, 'normal', 176, 24 + Math.sin(seconds * 3) * 1.4, { size: 1.05, glowing: .9 });
-        drawHead(g, SKINS.viper, { ...head, angle: neck.angle + Math.PI + Math.sin(seconds * 1.3) * .06, size: 1.15, ...idle, look: { x: 1, y: 0 } });
+        drawHead(g, SKINS[skin], { ...head, angle: neck.angle + Math.PI + Math.sin(seconds * 1.3) * .06, size: 1.15, ...idle, look: { x: 1, y: 0 } });
     }
-    return { resize, draw };
+    return { resize, draw, wear: id => { skin = id; } };
 }

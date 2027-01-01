@@ -113,7 +113,7 @@ test('progress opens the next level, keeps the best result and survives damaged 
     assert.deepEqual([progress.isOpen(0), progress.isOpen(1), progress.next], [true, false, 0]);
     progress.finish('first-bite', 2, 50000); progress.finish('first-bite', 1, 40000);
     const again = createProgress(store, LEVELS);
-    assert.deepEqual(again.result('first-bite'), { hearts: 2, ms: 40000 });
+    assert.deepEqual(again.result('first-bite'), { hearts: 2, ms: 40000, combo: 0 });
     assert.deepEqual([again.isOpen(1), again.isOpen(2), again.next, again.finished], [true, false, 1, 1]);
     for (const bad of ['{', '[]', '{"first-bite":{"hearts":99,"ms":1}}', '{"first-bite":null}']) assert.equal(createProgress(memory(bad), LEVELS).finished, 0);
 });
