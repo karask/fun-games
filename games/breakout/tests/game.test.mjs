@@ -4,15 +4,18 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
 import {createClock,sweepCircleRect,paddleBounce,pointerPosition} from '../physics.mjs';
+import {arenaFor,fitArena} from '../layout.mjs';
+import {createProgress} from '../progress.mjs';
+import {actionFor,createDrag} from '../controls.mjs';
 const source=readFileSync(new URL('../game.js',import.meta.url),'utf8').replace(/^import .*;\n/gm,'');
-function game(audioEvents){
+function game(audioEvents,{box={width:0,height:0},store=new Map()}={}){
  const elements=new Map();
- const el=id=>{if(!elements.has(id))elements.set(id,{textContent:'',style:{},classList:{add(){},remove(){},toggle(){}},setAttribute(){},focus(){},querySelector(){return this},querySelectorAll(){return [this]},getClientRects(){return [{}]},addEventListener(){},getContext:()=>({setTransform(){}})});return elements.get(id)};
- const c=vm.createContext({createSound:()=>({...createSound({}),play:cue=>audioEvents?.push(cue)}),createClock,sweepCircleRect,paddleBounce,pointerPosition,
-  getHighScores:()=>[],isHighScore:()=>false,saveHighScore(){},generateLeaderboardHTML:()=>'',localStorage:{getItem:()=>null},
+ const el=id=>{if(!elements.has(id))elements.set(id,{textContent:'',style:{setProperty(){}},classList:{add(){},remove(){},toggle(){}},setAttribute(){},focus(){},querySelector(){return this},querySelectorAll(){return [this]},getClientRects(){return [{}]},addEventListener(){},replaceChildren(){},closest:()=>null,getBoundingClientRect:()=>box,getContext:()=>({setTransform(){}})});return elements.get(id)};
+ const c=vm.createContext({createSound:()=>({...createSound({}),play:cue=>audioEvents?.push(cue)}),createClock,sweepCircleRect,paddleBounce,pointerPosition,arenaFor,fitArena,createProgress,actionFor,createDrag,
+  getHighScores:()=>[],isHighScore:()=>false,saveHighScore(){},generateLeaderboardHTML:()=>'',localStorage:{getItem:k=>store.get(k)??null},
   performance:{now:()=>0},requestAnimationFrame:()=>1,cancelAnimationFrame(){},
-  window:{devicePixelRatio:1,matchMedia:()=>({matches:false}),addEventListener(){}},
-  document:{getElementById:el,querySelectorAll:()=>[],addEventListener(){}}});
+  window:{localStorage:{getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v)},devicePixelRatio:1,matchMedia:()=>({matches:false}),addEventListener(type,fn){if(type==='resize')c.onResize=fn}},
+  document:{getElementById:el,createElement:()=>el('new'+elements.size),querySelectorAll:()=>[],addEventListener(){}}});
  vm.runInContext(source,c);const run=code=>vm.runInContext(code,c);run('startGame()');return run;
 }
 test('all 20 layouts contain destructible bricks inside the arena',()=>{
@@ -36,14 +39,14 @@ test('explosion chains score each brick once and protect steel',()=>{
  assert.equal(run('state.score'),120);assert.equal(run('bricks.length'),1);assert.equal(run('pendingExplosions.length'),0);
 });
 test('pause freezes timers and clears input without starting another animation loop',()=>{
- const run=game();run('keys.ArrowRight=true;applyPowerup("WIDE");togglePause();update(60)');
+ const run=game();run('keys.right=true;applyPowerup("WIDE");togglePause();update(60)');
  assert.equal(run('activePowerups.WIDE'),600);assert.equal(run('Object.keys(keys).length'),0);assert.equal(run('state.phase'),'paused');
 });
 test('magnet releases every attached multiball together',()=>{
  const run=game();run('applyPowerup("MULTI");launchBalls()');assert.equal(run('balls.length'),2);assert.equal(run('balls.every(b=>!b.sticky)'),true);
 });
 test('a new level discards pending explosions and held input',()=>{
- const run=game();run('pendingExplosions.push(bricks[0]);keys.ArrowLeft=true;initLevel(1)');assert.equal(run('pendingExplosions.length'),0);assert.equal(run('Object.keys(keys).length'),0);
+ const run=game();run('pendingExplosions.push(bricks[0]);keys.left=true;initLevel(1)');assert.equal(run('pendingExplosions.length'),0);assert.equal(run('Object.keys(keys).length'),0);
 });
 test('steel walls do not seal destructible bricks away from a normal ball',()=>{
  const run=game();
@@ -93,4 +96,75 @@ test('launches, brick destruction and lost lives trigger the corresponding sound
  const events=[],run=game(events);
  run('launchBalls();damageBrick(bricks[bricks.length-1]);balls[0].y=600;balls[0].vy=6;update(.5)');
  assert.ok(events.includes('launch'));assert.ok(events.includes('brick'));assert.ok(events.includes('lost'));
+});
+
+const phone={box:{width:396,height:640}};
+test('an upright screen gets a tall arena with every level clear of the paddle',()=>{
+ const run=game(null,phone);assert.ok(run('H')>1200);assert.ok(run('BRICK_H')>35);
+ assert.ok(run('LEVEL_DATA.every((_,i)=>buildBricks(i).every(b=>b.y+b.h<H*.5))'));
+ assert.ok(run('state.ballSpeed')>LEVEL_ONE_SPEED*1.4);
+});
+const LEVEL_ONE_SPEED=6;
+test('turning the phone keeps the run, rescales it and pauses',()=>{
+ const spec={box:{width:396,height:640}};const run=game(null,spec);
+ run('launchBalls();applyPowerup("WIDE");applyPowerup("SMALL");bricks.splice(0,5)');
+ spec.box.width=560;spec.box.height=340;run('onResize()');
+ assert.equal(run('H'),560);assert.equal(run('state.phase'),'paused');assert.equal(run('bricks.length'),25);
+ assert.equal(run('bricks.every(b=>b.y===60+b.row*27&&b.h===22)'),true);
+ assert.equal(run('paddle.w'),160);assert.ok(run('Math.abs(balls[0].r-4)')<1e-9);
+ assert.ok(Math.abs(run('Math.hypot(balls[0].vx,balls[0].vy)')-6)<1e-9);
+ assert.ok(run('balls[0].y+balls[0].r<paddle.y'));
+});
+test('a game started after turning the phone on the menu is not paused',()=>{
+ const spec={box:{width:396,height:640}};const run=game(null,spec);
+ run('showStartScreen()');spec.box.width=560;spec.box.height=340;run('startGame()');
+ assert.equal(run('H'),560);assert.equal(run('state.phase'),'playing');
+});
+test('a blast reaches the same bricks in both arena shapes',()=>{
+ const left=opts=>{const run=game(null,opts);run('Math.random=()=>.99;state.level=13;initLevel(12);damageBrick(bricks[0]);resolveExplosions()');return run('bricks.map(b=>b.row+":"+Math.round(b.x)+":"+b.hits).join()')};
+ assert.equal(left(),left(phone));
+});
+test('the last bricks attract a ball that can see them, but not through steel',()=>{
+ const setup='startingBricks=30;bricks=[{x:500,y:100,w:70,h:22,type:"basic",hits:1,maxHits:1,colIdx:0,score:10,row:0}];balls=[makeBall(400,450,-Math.PI/2,6)];';
+ const run=game();run(setup+'for(let i=0;i<20;i++)update(.5)');
+ assert.ok(run('balls[0].vx')>.3);assert.ok(Math.abs(run('Math.hypot(balls[0].vx,balls[0].vy)')-6)<1e-9);
+ run(setup+'bricks.push({x:0,y:200,w:800,h:22,type:"unbreakable",hits:Infinity,row:3});balls[0]=makeBall(400,450,-Math.PI/2,6);for(let i=0;i<20;i++)update(.5)');
+ assert.ok(Math.abs(run('balls[0].vx'))<1e-9);
+});
+test('lightning ends a stall, and never counts time before a launch',()=>{
+ const run=game();run('initLevel(0);for(let i=0;i<5000;i++)update(.5)');
+ assert.equal(run('countBreakable()'),30);
+ run('balls=[makeBall(400,400,0,.0001)];stallTime=STRIKE_AFTER-1;update(.5)');assert.equal(run('countBreakable()'),30);
+ run('update(.5)');assert.equal(run('countBreakable()'),29);assert.equal(run('strikes.length'),1);
+});
+test('a run is saved per level and can be continued after a reload',()=>{
+ const store=new Map();let run=game(null,{store});
+ run('state.score=420;state.lives=2;bricks=[];update(.5)');assert.equal(run('state.phase'),'levelclear');
+ run=game(null,{store});   // The harness starts a new game, which replaces the run but not the open levels.
+ assert.equal(run('progress.unlocked'),2);assert.equal(run('progress.run.level'),1);
+ run('state.score=50;state.lives=2;bricks=[];update(.5);window.continueGame()');
+ assert.equal(run('state.level'),2);assert.equal(run('state.score'),50);assert.equal(run('state.lives'),2);
+ run('state.lives=1;balls[0].sticky=false;balls[0].y=H+99;update(.5)');
+ assert.equal(run('state.phase'),'gameover');assert.equal(run('progress.run'),null);assert.equal(run('progress.unlocked'),2);
+});
+test('damaged or missing saves start fresh',()=>{
+ for(const value of [null,'{','[]','{"unlocked":99,"run":{"level":"x"}}']){
+  const p=createProgress({getItem:()=>value},20,3);assert.equal(p.unlocked,1);assert.equal(p.run,null);
+ }
+ const blocked=createProgress({getItem(){throw Error()},setItem(){throw Error()}},20,3);blocked.startLevel(3,10,2);assert.equal(blocked.unlocked,3);
+});
+test('keys work by position on a Greek keyboard',()=>{
+ assert.equal(actionFor({key:'δ',code:'KeyD'}),'right');assert.equal(actionFor({key:'α',code:'KeyA'}),'left');
+ assert.equal(actionFor({key:'π',code:'KeyP'}),'pause');assert.equal(actionFor({key:'d',code:''}),'right');
+ assert.equal(actionFor({key:'d',code:'KeyD',ctrlKey:true}),null);
+});
+test('a finger drags by distance, and a short touch or a second finger is a tap',()=>{
+ const d=createDrag();assert.equal(d.down(1,300,700,0),null);assert.equal(d.move(1,320,700,2),50);
+ assert.equal(d.down(2,10,10,5),'tap');assert.equal(d.move(2,90,10,2),0);assert.equal(d.up(1,100),null);assert.equal(d.held,false);
+ d.down(3,0,0,0);assert.equal(d.up(3,100),'tap');d.down(4,0,0,0);assert.equal(d.up(4,900),null);
+});
+test('the arena fits inside the space it is given',()=>{
+ for(const [w,h] of [[396,640],[560,340],[1890,830],[768,850],[300,300]]){
+  const a=arenaFor(w,h),f=fitArena(w,h,a.height);assert.ok(f.width<=w&&f.height<=h);assert.ok(f.width>=w*.98||f.height>=h*.98);
+ }
 });

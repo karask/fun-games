@@ -4,12 +4,21 @@ A 20-level arcade game with mouse, touch and keyboard controls. Serve through th
 
 ## Controls
 
-- Mouse or drag: move the paddle. Pointer positions map to the logical arena at any display size.
-- Left/right arrows or A/D: keyboard movement.
-- Space, click, tap, or **Launch / Fire**: release attached balls or fire an active laser. Hold Space for continuous laser fire.
+- Mouse: the paddle follows the pointer anywhere in the window.
+- Touch: slide a finger anywhere on the screen, including below the arena. The paddle follows the movement, not the position, so the finger never has to cover the ball. Tap to launch. An active laser fires while the finger is down.
+- Left/right arrows or A/D: keyboard movement. Keys are read by position, so they work with a Greek keyboard layout.
+- Space, click, or **Launch / Fire**: release attached balls or fire an active laser. Hold Space for continuous laser fire.
 - P, Escape, or **Pause**: pause/resume. Losing window focus automatically pauses and clears held input.
 
 The dotted guide shows the serve direction. Paddle edges send sharper shots; paddle returns preserve the current ball speed. All balls must be lost before one life is deducted. Each new life resets boosts and provides an attached ball. Break every non-steel brick to advance.
+
+## Progress
+
+Every level you reach stays open in the level picker. The current run (level, score, lives) is saved at the start of each level, so **Continue** returns there after quitting or a reload. Starting from a chosen level begins with no score.
+
+## When a level drags on
+
+With three or fewer breakable bricks left, balls bend slightly towards the nearest one they can see. If nothing is hit for 20 seconds (12 with three or fewer left), lightning hits a random breakable brick once.
 
 ## Sound
 
@@ -25,7 +34,7 @@ There are eight pickups: wide paddle (10 seconds), slow ball (8⅓ seconds), mul
 
 `physics.mjs` runs gameplay at 120 Hz with half-frame updates in the level data's original 60 Hz units. It sweeps the ball against rectangle faces and rounded corners, resolves earliest collisions, and caps stall catch-up at 100 ms. Launch, paddle returns and slow expiration use a single level-speed source. Explosions run inside the simulation, avoiding delayed callbacks affecting a new level. One animation loop serves every screen.
 
-The canvas retains an 800 × 560 logical arena and renders at up to 2× pixel density. Layouts adapt to narrow screens; reduced-motion preferences remove ball trails, glow, pickup rotation and expanding impact rings.
+`layout.mjs` picks the arena shape: 800 × 560 on wide screens, and up to 800 × 1400 on upright ones, where bricks, ball, paddle and speeds grow with the height. Turning the device mid-game reshapes the level in place and pauses. `controls.mjs` holds keys and touch, `progress.mjs` the saved progress. The canvas renders at up to 2× pixel density; reduced-motion preferences remove ball trails, glow, pickup rotation and expanding impact rings.
 
 Run tests:
 
