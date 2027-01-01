@@ -17,6 +17,10 @@ button:hover { background: #2b4853; }
 .hud-label { color: #98b1c1; font-size: 9px; letter-spacing: 1.5px; text-transform: uppercase; font-weight: 650; }
 .hud-value { color: var(--accent, #b6f1eb); font-size: 20px; font-weight: 750; font-variant-numeric: tabular-nums; }
 #score-val { color: #ffe09b; }
+.hud-score { display: flex; align-items: baseline; gap: 8px; }
+#combo-val { font-size: 18px; font-weight: 900; }
+#level-goal { display: block; margin-bottom: 10px; color: #ffe09b; font-size: 13px; }
+#level-goal:empty { display: none; }
 .lives-display { display: flex; gap: 6px; min-height: 24px; align-items: center; }
 .life-ball { width: 9px; height: 9px; border-radius: 50%; background: var(--accent, #9df7eb); box-shadow: 0 0 8px var(--accent, #68e7da); }
 .life-ball.lost { background: #30444e; box-shadow: none; }
@@ -35,7 +39,7 @@ button:hover { background: #2b4853; }
 #launch-hint strong { display: block; font-size: 26px; font-weight: 800; letter-spacing: -.5px; color: var(--accent); margin-bottom: 6px; }
 #level-tip { display: block; margin-bottom: 10px; }
 .for-touch { display: none; }
-#launch-hint[hidden] { display: none; }
+#launch-hint[hidden], .is-covered #launch-hint { display: none; }
 .overlay { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 12px; padding: 32px; background: #060b16b8; z-index: 20; overflow-y: auto; text-align: center; }
 .overlay.hidden { display: none !important; }
 .btn { padding: 13px 24px; font-size: 13px; min-height: 46px; }
@@ -45,6 +49,16 @@ button:hover { background: #2b4853; }
 .level-clear-title, .gameover-title, .win-title { font-size: clamp(24px, 5vw, 40px); font-weight: 850; letter-spacing: -1px; color: #eff9f9; }
 .level-info, .final-score { color: #d3e1ea; font-size: 15px; line-height: 1.7; }
 .final-score span { color: #ffe09b; font-weight: 750; }
+#clear-stars { display: flex; justify-content: center; gap: 18px; list-style: none; margin: 6px 0; }
+#clear-stars li { width: 104px; font-size: 13px; line-height: 1.4; color: #a9bbc6; }
+#clear-stars li:nth-child(2) { translate: 0 -10px; }
+#clear-stars svg { display: block; width: 64px; margin: 0 auto 6px; fill: #16242f; stroke: #4a6472; stroke-width: 2.5; stroke-linejoin: round; }
+#clear-stars .had svg { stroke: #ffc94d; }
+#clear-stars .won { color: #fff3cf; }
+#clear-stars .won svg { fill: #ffc94d; stroke: #fff0b8; filter: drop-shadow(0 0 12px #ffb02ecc); animation: star-in .5s backwards cubic-bezier(.2, 1.6, .4, 1); }
+#clear-star-0 svg { animation-delay: .4s !important; } #clear-star-1 svg { animation-delay: .68s !important; } #clear-star-2 svg { animation-delay: .96s !important; }
+@keyframes star-in { from { transform: scale(0) rotate(-120deg); opacity: 0; } }
+.clear-more { display: flex; gap: 10px; }
 .eyebrow { font-size: 10px; font-weight: 750; letter-spacing: 1.5px; color: #94dcd3; }
 .powerup-toast { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); color: #c4f9ef; border: 1px solid #416473; background: #0a1828ed; border-radius: 6px; padding: 8px 16px; font-size: 14px; white-space: nowrap; opacity: 0; pointer-events: none; z-index: 10; }
 .powerup-toast.show { opacity: 1; }
@@ -61,11 +75,19 @@ button:hover { background: #2b4853; }
 .menu-description { color: #b8cbd5; font-size: 13px; line-height: 1.7; margin-bottom: 24px; }
 .start-button { width: 100%; display: flex; justify-content: space-between; font-size: 15px; }
 .start-button + .start-button { margin-top: 8px; }
-.start-button[hidden], #retry-btn[hidden] { display: none; }
+.endless-row { display: flex; gap: 8px; margin-top: 8px; }
+.endless-button { flex: 1; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; border-color: var(--accent); font-size: 15px; padding: 9px 24px; }
+.endless-button small { font-size: 11px; font-weight: 600; color: #a9c1cd; }
+.picker-head { display: flex; justify-content: space-between; align-items: center; }
+#star-total { color: #ffd76a; font-size: 13px; font-weight: 750; }
+#endless-new[hidden], .start-button[hidden], #retry-btn[hidden] { display: none; }
 .level-picker { margin-top: 20px; }
 #level-grid { display: grid; gap: 6px; margin-top: 10px; }
 .world-row { display: grid; grid-template-columns: minmax(0, 2fr) repeat(5, minmax(38px, 1fr)); gap: 6px; align-items: center; font-size: 13px; font-weight: 650; color: var(--world); }
 #level-grid button { padding: 0; font-size: 14px; border-color: color-mix(in srgb, var(--world) 45%, #1c303c); color: #f2fbff; }
+#level-grid button { display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.15; }
+.mini-stars { font-size: 9px; letter-spacing: 1px; color: #ffd76a; }
+.boss-level .mini-stars { color: inherit; }
 #level-grid .boss-level { font-size: 12px; color: #1a0a10; background: var(--world); border-color: var(--world); }
 #level-grid .boss-level:disabled { color: var(--world); }
 #level-grid button:disabled { opacity: .4; border-color: #36515d; cursor: default; background: transparent; }
@@ -119,10 +141,11 @@ kbd { display: inline-block; border: 1px solid #47616e; border-bottom-width: 2px
     .art-caption, .menu-description { display: none; }
     .menu-content { padding: 14px 20px; }#menu-title { font-size: 32px; margin: 8px 0 12px; }#menu-title br { display: none; }#menu-title span::before { content: ' '; }
 }
-@media (prefers-reduced-motion: reduce) { button { transition: none; } }
+@media (prefers-reduced-motion: reduce) { button { transition: none; } #clear-stars .won svg { animation: none; } }
 
 #gameCanvas:focus-visible { outline: 1px solid #7be3d6; outline-offset: 0; }
 
 .menu-topline { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
-.menu-topline [data-sound-toggle] { font-size: 10px; padding: 8px 10px; background: transparent; }
-[data-sound-toggle][aria-pressed="true"] { color: #a7f3df; }
+.menu-toggles { display: flex; gap: 6px; }
+.menu-toggles button { font-size: 10px; padding: 8px 10px; background: transparent; }
+[data-sound-toggle][aria-pressed="true"], [data-music-toggle][aria-pressed="true"] { color: #a7f3df; }

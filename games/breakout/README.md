@@ -1,6 +1,6 @@
 # Neon Breakout
 
-An arcade game with 20 levels and five bosses, with mouse, touch and keyboard controls. Serve through the repository's local HTTP server and open `games/breakout/`.
+An arcade game with 20 levels, five bosses and an endless mode, with mouse, touch and keyboard controls. Serve through the repository's local HTTP server and open `games/breakout/`.
 
 ## Controls
 
@@ -14,7 +14,17 @@ The dotted guide shows the serve direction. Paddle edges send sharper shots; pad
 
 ## Progress
 
-Every level you reach stays open in the level picker. The current run (level, score, lives) is saved at the start of each level, so **Continue** returns there after quitting or a reload. Starting from a chosen level begins with no score.
+Every level you reach stays open in the level picker. The current run (level, score, lives) is saved at the start of each level, so **Continue** returns there after quitting or a reload. Starting from a chosen level begins with no score. Playing an earlier level again leaves the saved run alone.
+
+Each level has three stars: clear it, lose no life, and reach the points shown at the start. Each star is kept once earned, so they can come from different tries. The points ask for combos: 1.6 times what the bricks are worth, or 1.3 times for the bricks and hits of a boss stage.
+
+## Combos
+
+Every broken brick and every hit on a boss adds one to the combo, and every eight raise the multiplier, up to ×5. The combo ends when a ball comes back to the paddle without hitting anything that counts, or when a life is lost. Brick sounds climb a scale with the combo.
+
+## Endless mode
+
+Waves are made on the spot by `endless.mjs` from a seed: nine mirrored shapes, each world's own bricks, slowly faster balls and a smaller paddle. Every fifth wave is a boss; beating it returns a life, and bosses get tougher on each round of 25 waves. The run is saved at each wave, with its own high scores and best wave.
 
 ## When a level drags on
 
@@ -22,13 +32,15 @@ With three or fewer breakable bricks left, balls bend slightly towards the neare
 
 ## Sound
 
-Sound effects are enabled by default and start only after player interaction. **Sound on / off** is available on the splash screen and during play; the setting is saved locally. Synthesized cues distinguish launching, walls, paddle returns, ordinary/armored/steel bricks, explosions, pickups, lasers, lost lives, level clears, and the end of a run. Pausing, losing focus, or returning to the menu silences active effects. Collision cues are rate-limited and capped at ten simultaneous voices.
+Sound effects and music are enabled by default and start only after player interaction. **Sound on / off** is available on the splash screen and during play; the setting is saved locally. Synthesized cues distinguish launching, walls, paddle returns, ordinary/armored/steel bricks, explosions, pickups, lasers, lost lives, level clears, and the end of a run. Pausing, losing focus, or returning to the menu silences active effects. Collision cues are rate-limited and capped at ten simultaneous voices.
+
+`music.mjs` plays a song for each world, with a faster version for its boss, note by note with Web Audio. There are no audio files. **Music on / off** is on the menu and the pause screen.
 
 ## Bricks and boosts
 
 Colored bricks break in one hit; violet armored bricks require two and display damage. Gold blast bricks damage nearby bricks and can trigger chain reactions. Steel reflects balls and blocks lasers without taking damage.
 
-There are eleven pickups: wide paddle (10 seconds), slow ball (8⅓ seconds), multiball (up to six balls), laser (8⅓ seconds), extra life (up to three), small ball (8⅓ seconds), through ball (6⅔ seconds), magnet (5 seconds), shield (12 seconds), fireball (7 seconds) and rockets (five over 3⅓ seconds). The shield sends lost balls back up. A fireball also hits the bricks around its target and does double damage to a boss. Rockets find a brick or the boss by themselves. Extra lives drop half as often as the rest and pay 250 points at full lives. Repeated timed pickups refresh their effect rather than compound it. Through balls damage each brick once per crossing but still bounce off steel. Magnet catches remain attached until released. The footer shows remaining boost time and the current brick rally; rallies do not multiply score.
+There are eleven pickups: wide paddle (10 seconds), slow ball (8⅓ seconds), multiball (up to six balls), laser (8⅓ seconds), extra life (up to three), small ball (8⅓ seconds), through ball (6⅔ seconds), magnet (5 seconds), shield (12 seconds), fireball (7 seconds) and rockets (five over 3⅓ seconds). The shield sends lost balls back up. A fireball also hits the bricks around its target and does double damage to a boss. Rockets find a brick or the boss by themselves. Extra lives drop half as often as the rest and pay 250 points at full lives. Repeated timed pickups refresh their effect rather than compound it. Through balls damage each brick once per crossing but still bounce off steel. Magnet catches remain attached until released. The footer shows remaining boost time and the current combo.
 
 ## Levels
 
@@ -67,4 +79,4 @@ Run tests:
 node --test games/breakout/tests/*.test.mjs
 ```
 
-Coverage includes frame-rate independence, high-speed and corner collisions, paddle angles, scaled pointer coordinates, power-up duration and refresh behavior, explosions, life loss, multiball release, transitions, and reachable destructible bricks across all 25 stages, and the boss fights. Reachability checks verify geometry, not a full campaign playthrough.
+Coverage includes frame-rate independence, high-speed and corner collisions, paddle angles, scaled pointer coordinates, power-up duration and refresh behavior, explosions, life loss, multiball release, transitions, and reachable destructible bricks across all 25 stages, the boss fights, combos, stars, the saved endless run, 3,000 endless waves, and the notes of every song. Reachability checks verify geometry, not a full campaign playthrough.

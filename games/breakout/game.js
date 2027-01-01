@@ -2,9 +2,10 @@
 import { createSound } from './audio.mjs';
 import { createClock, sweepCircleRect, paddleBounce, pointerPosition } from './physics.mjs';
 import { arenaFor, fitArena } from './layout.mjs';
-import { createProgress } from './progress.mjs';
+import { createProgress, count } from './progress.mjs';
 import { actionFor, createDrag } from './controls.mjs';
 import { WORLDS, LEVELS_PER_WORLD, worldOf } from './worlds.mjs';
+import { waveData, waveWorld } from './endless.mjs';
 import { createBoss, updateBoss, placeBoss, bossParts, hurtBoss, JAM_TIME } from './bosses.mjs';
 import { LEVEL_DATA, levelLabel, COLS, typeOf, isTarget, isSolid, isThere, slideOffset } from './levels.mjs';
 import { createScene } from './scene.mjs';
@@ -35,6 +36,10 @@ const STRIKE_AFTER = 20 * 60, STRIKE_AFTER_LAST = 12 * 60;
 const GATE_TIME = 9 * 60, REGROW_TIME = 11 * 60;
 const MAX_TRIPS = 4;
 const STEER_RATE = .012;
+// Every eight hits in a row add one to the multiplier.
+const COMBO_STEP = 8, MAX_MULTIPLIER = 5;
+const COMBO_COLORS = ['#ffffff', '#ffffff', '#ffe27a', '#ffb13d', '#ff6a9c', '#c78bff'];
+const SCALE = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24];
 
 const canvas = document.getElementById('gameCanvas');
 const ctx = canvas.getContext('2d', { alpha: false });
@@ -73,9 +78,21 @@ let state = {
     level: 1,
     score: 0,
     lives: MAX_LIVES,
-    highScore: Math.max(Number(localStorage.getItem(HIGH_SCORE_KEY) || 0), getHighScores('breakout')[0]?.score || 0),
-    rally: 0, bestRally: 0,
+    highScore: 0,
+    combo: 0, bestCombo: 0,
+    endless: 0,             // The seed of an endless run; 0 in the normal game. Levels are then waves.
+    replay: false,          // Playing an earlier level again, without touching the saved run.
+    levelStart: 0, lostLife: false,
 };
+const gameId = () => state.endless ? 'breakout_endless' : 'breakout';
+const highs = {
+    breakout: Math.max(Number(localStorage.getItem(HIGH_SCORE_KEY) || 0), getHighScores('breakout')[0]?.score || 0),
+    breakout_endless: getHighScores('breakout_endless')[0]?.score || 0,
+};
+state.highScore = highs.breakout;
+const levelData = level => state.endless ? waveData(level, state.endless) : LEVEL_DATA[level - 1];
+const worldAt = level => state.endless ? waveWorld(level) : worldOf(level);
+const labelAt = level => state.endless ? String(level) : levelLabel(level);
 
 let paddle, balls, bricks, particles, powerups, lasers, activePowerups;
 let keys = {};
@@ -100,6 +117,7 @@ let shots = [];
 let rockets = [];
 let jam = 0;           // Time left with a shrunken paddle.
 let shieldHit = 0;
+let popups = [];
 let shake = 0;
 let world = worldOf(1);
 let sceneTime = 0;
@@ -145,7 +163,7 @@ function spawnRingParticles(x, y, color, count = 20) {
 //  LEVEL BUILDER
 // ─────────────────────────────────────────────
 function buildBricks(levelIdx) {
-    const { rows, slides } = LEVEL_DATA[levelIdx];
+    const { rows, slides } = levelData(levelIdx + 1);
     return rows.flatMap((line, row) => [...line].flatMap((mark, col) => {
         const type = typeOf(mark);
         if (!type) return [];
@@ -159,7 +177,7 @@ function buildBricks(levelIdx) {
     }));
 }
 function buildPortals(levelIdx) {
-    const found = LEVEL_DATA[levelIdx].rows.flatMap((line, row) => [...line].flatMap((mark, col) => 'AB'.includes(mark) ? [{ mark, row, col }] : []));
+    const found = levelData(levelIdx + 1).rows.flatMap((line, row) => [...line].flatMap((mark, col) => 'AB'.includes(mark) ? [{ mark, row, col }] : []));
     for (const portal of found) portal.to = found.find(other => other !== portal && other.mark === portal.mark);
     return placePortals(found);
 }
@@ -212,13 +230,14 @@ function spawnPowerup(x, y) {
 // ─────────────────────────────────────────────
 function initLevel(levelIdx) {
     clock.reset(); keys = {}; mouseX = W / 2; usingKeyboard = false;
-    state.rally = 0; toastTime = 0; effectTime = 0;
+    state.combo = 0; toastTime = 0; effectTime = 0; popups = [];
+    state.levelStart = state.score; state.lostLife = false;
     impactRings = []; pendingExplosions = []; launchDirection = 1;
     stallTime = 0; strikes = []; shards = []; shake = 0; drag.reset();
-    world = worldOf(levelIdx + 1);
+    world = worldAt(levelIdx + 1);
     document.getElementById('game-container').style.setProperty('--accent', world.accent);
     document.getElementById('powerup-toast').classList.remove('show');
-    const lvl = LEVEL_DATA[levelIdx];
+    const lvl = levelData(levelIdx + 1);
 
     paddle = {
         x: W / 2,
@@ -235,13 +254,15 @@ function initLevel(levelIdx) {
     balls = [makeBall(paddle.x, paddle.y - PADDLE_H - BALL_RADIUS - 2, angle, speed, true)];
 
     levelTime = 0; gateTime = 0;
-    boss = lvl.boss ? createBoss(lvl.boss) : null;
+    boss = lvl.boss ? createBoss(lvl.boss, lvl.hpScale) : null;
     if (boss) placeBoss(boss, arena);
     shots = []; rockets = []; jam = 0; shieldHit = 0;
     bricks = buildBricks(levelIdx);
     portals = buildPortals(levelIdx);
-    document.getElementById('level-name').textContent = lvl.name;
+    document.getElementById('level-name').textContent = state.endless ? `Wave ${levelIdx + 1}: ${lvl.name}` : lvl.name;
     document.getElementById('level-tip').textContent = lvl.tip;
+    document.getElementById('level-goal').textContent = state.endless ? '' : `★ ${goalOf(levelIdx + 1).toLocaleString('en')} points · ★ lose no life`;
+    sound.music(world.id, !!boss);
     startingBricks = countBreakable();
     particles = [];
     powerups = [];
@@ -251,15 +272,33 @@ function initLevel(levelIdx) {
     };
 }
 
-function startGame(level = 1, score = 0, lives = MAX_LIVES) {
+// Points for the third star: more than the bricks are worth on their own, so it takes combos.
+function goalOf(level) {
+    const { boss: kind } = LEVEL_DATA[level - 1];
+    const bricks = buildBricks(level - 1).filter(isTarget).reduce((sum, brick) => sum + brick.score, 0);
+    const fight = kind ? createBoss(kind).maxHp * 50 : 0, prize = kind ? 1000 * (1 + WORLDS.indexOf(worldOf(level))) : 0;
+    return Math.ceil(((bricks + fight) * (kind ? 1.3 : 1.6) + prize) / 50) * 50;
+}
+// The run on the Continue button. Playing an earlier level again leaves it alone.
+function saveRun(level) {
+    if (state.endless) progress.saveEndless({ wave: level, score: state.score, lives: state.lives, seed: state.endless });
+    else if (state.replay && progress.run && level <= progress.run.level) progress.unlock(level);
+    else { state.replay = false; progress.startLevel(level, state.score, state.lives); }
+}
+function saveLives() {
+    if (state.endless) { const run = progress.endless.run; if (run) progress.saveEndless({ ...run, lives: state.lives }); }
+    else if (!state.replay) progress.setLives(state.lives);
+}
+function startGame(level = 1, score = 0, lives = MAX_LIVES, { endless = 0, replay = false } = {}) {
+    state.endless = endless; state.replay = replay; state.highScore = highs[gameId()];
     sound.setActive(true);
     void sound.unlock().then(() => { if (state.phase === 'playing') sound.play('start'); });
     state.phase = 'playing';
     state.level = level;
     state.score = score;
     state.lives = lives;
-    state.rally = 0; state.bestRally = 0;
-    progress.startLevel(level, score, lives);
+    state.combo = 0; state.bestCombo = 0;
+    saveRun(level);
     showOverlay(null);
     updateHUD();
     resizeCanvas();
@@ -267,12 +306,21 @@ function startGame(level = 1, score = 0, lives = MAX_LIVES) {
     updateLiveStatus(); lastTime=performance.now();
 }
 window.startGame = () => startGame();
-window.restartGame = () => startGame();
+function startEndless(fresh) {
+    const run = fresh ? null : progress.endless.run;
+    if (run) startGame(run.wave, run.score, run.lives, { endless: run.seed });
+    else startGame(1, 0, MAX_LIVES, { endless: 1 + Math.floor(Math.random() * 1e8) });
+}
+window.startEndless = startEndless;
+window.restartGame = () => state.endless ? startEndless(true) : startGame();
 window.continueGame = () => {
     const run = progress.run;
     if (run) startGame(run.level, run.score, run.lives); else startGame();
 };
-window.retryLevel = () => startGame(state.level);
+window.retryLevel = () => startGame(state.level, 0, MAX_LIVES, { replay: state.replay });
+
+// From the level clear screen: once more for the missing stars. The next level stays saved.
+window.replayLevel = () => startGame(state.level, 0, MAX_LIVES, { replay: true });
 
 function renderProgress() {
     const run = progress.run;
@@ -280,6 +328,11 @@ function renderProgress() {
     document.getElementById('continue-label').textContent = !run ? '' : LEVEL_DATA[run.level - 1].boss ? 'Continue: ' + LEVEL_DATA[run.level - 1].name : 'Continue level ' + levelLabel(run.level);
     document.getElementById('start-label').textContent = run ? 'New game' : 'Start breaking';
     document.getElementById('start-btn').classList.toggle('btn-primary', !run);
+    const { best, run: wave } = progress.endless;
+    document.getElementById('endless-label').textContent = wave ? `Endless: wave ${wave.wave}` : 'Endless mode';
+    document.getElementById('endless-best').textContent = best ? `Best: wave ${best}` : 'New waves every time';
+    document.getElementById('endless-new').hidden = !wave;
+    document.getElementById('star-total').textContent = `★ ${progress.stars} / ${MAX_LEVELS * 3}`;
     const grid = document.getElementById('level-grid');
     document.getElementById('game-container').style.setProperty('--accent', menuWorld().accent);
     grid.replaceChildren(...WORLDS.map((place, w) => {
@@ -294,20 +347,26 @@ function renderProgress() {
             button.textContent = levelLabel(level);
             button.classList.toggle('boss-level', !!LEVEL_DATA[level - 1].boss);
             button.disabled = !open;
-            button.setAttribute('aria-label', (LEVEL_DATA[level - 1].boss ? 'Boss: ' + LEVEL_DATA[level - 1].name : 'Level ' + levelLabel(level)) + (open ? '' : ', locked'));
-            button.addEventListener('click', () => startGame(level));
+            const earned = count(progress.starsOf(level)), stars = document.createElement('span');
+            stars.className = 'mini-stars'; stars.textContent = '★'.repeat(earned).padEnd(3, '☆');
+            if (open) button.append(stars);
+            button.setAttribute('aria-label', (LEVEL_DATA[level - 1].boss ? 'Boss: ' + LEVEL_DATA[level - 1].name : 'Level ' + levelLabel(level)) + (open ? `, ${earned} of 3 stars` : ', locked'));
+            button.addEventListener('click', () => startGame(level, 0, MAX_LIVES, { replay: !!progress.run && level <= progress.run.level }));
             return button;
         }));
         return row;
     }));
 }
 
+function menuRecords() {
+    return generateLeaderboardHTML('breakout') + (getHighScores('breakout_endless').length ? '<h3 class="eyebrow">ENDLESS</h3>' + generateLeaderboardHTML('breakout_endless') : '');
+}
 function showStartScreen() {
     sound.setActive(false);
     state.phase = 'start'; keys = {}; clock.reset();
     pendingExplosions = []; toastTime = 0;
     document.getElementById('powerup-toast').classList.remove('show');
-    document.getElementById('start-leaderboard').innerHTML = generateLeaderboardHTML('breakout');
+    document.getElementById('start-leaderboard').innerHTML = menuRecords();
     renderProgress();
     showOverlay('start-screen');
 }
@@ -318,6 +377,8 @@ function nextLevel() {
         showVictory();
         return;
     }
+    // After playing an earlier level again, the saved run goes on where it was.
+    if (state.replay && progress.run?.level === state.level + 1) { window.continueGame(); return; }
     state.level++;
     sound.play('start');
     showOverlay(null);
@@ -330,7 +391,7 @@ function nextLevel() {
 window.nextLevel = nextLevel;
 
 function showVictory() {
-    sound.play('victory');
+    sound.music(null); sound.play('victory');
     state.phase = 'victory';
     document.getElementById('win-score-val').textContent = state.score;
     
@@ -340,7 +401,7 @@ function showVictory() {
     const uiSubmitId = 'win-hs-submit';
     const uiLeaderboardId = 'win-leaderboard';
     
-    if (isHighScore('breakout', state.score)) {
+    if (isHighScore(gameId(), state.score)) {
         document.getElementById(uiInputBtnContainerId).style.display = 'none';
         document.getElementById(uiLeaderboardId).style.display = 'none';
         document.getElementById(uiInputSectionId).style.display = 'flex';
@@ -349,18 +410,18 @@ function showVictory() {
         document.getElementById(uiSubmitId).onclick = () => {
             const initials = document.getElementById(uiInitialsId).value.trim().toUpperCase().substring(0, 3);
             if (initials.length > 0) {
-                saveHighScore('breakout', initials, state.score);
+                saveHighScore(gameId(), initials, state.score);
                 document.getElementById(uiInputSectionId).style.display = 'none';
                 document.getElementById(uiInputBtnContainerId).style.display = 'flex';
                 document.getElementById(uiLeaderboardId).style.display = 'block';
-                document.getElementById(uiLeaderboardId).innerHTML = generateLeaderboardHTML('breakout');
+                document.getElementById(uiLeaderboardId).innerHTML = generateLeaderboardHTML(gameId());
             }
         };
     } else {
         document.getElementById(uiInputBtnContainerId).style.display = 'flex';
         document.getElementById(uiInputSectionId).style.display = 'none';
         document.getElementById(uiLeaderboardId).style.display = 'block';
-        document.getElementById(uiLeaderboardId).innerHTML = generateLeaderboardHTML('breakout');
+        document.getElementById(uiLeaderboardId).innerHTML = generateLeaderboardHTML(gameId());
     }
     
     showOverlay('victory-screen');
@@ -368,13 +429,14 @@ function showVictory() {
 }
 
 function showGameOver() {
-    sound.play('gameover');
+    sound.music(null); sound.play('gameover');
     state.phase = 'gameover';
-    progress.endRun();
-    document.getElementById('retry-btn').hidden = state.level === 1;
+    if (state.endless) progress.saveEndless(null); else if (!state.replay) progress.endRun();
+    document.getElementById('go-level-label').textContent = state.endless ? 'WAVE REACHED' : 'LEVEL REACHED';
+    document.getElementById('retry-btn').hidden = state.level === 1 || !!state.endless;
     document.getElementById('retry-btn').textContent = boss ? 'RETRY BOSS' : 'RETRY LEVEL ' + levelLabel(state.level);
     document.getElementById('go-score-val').textContent = state.score;
-    document.getElementById('go-level-val').textContent = boss ? boss.name : levelLabel(state.level);
+    document.getElementById('go-level-val').textContent = state.endless ? state.level : boss ? boss.name : levelLabel(state.level);
     
     const uiInputBtnContainerId = 'go-buttons';
     const uiInputSectionId = 'go-hs-input';
@@ -382,7 +444,7 @@ function showGameOver() {
     const uiSubmitId = 'go-hs-submit';
     const uiLeaderboardId = 'go-leaderboard';
     
-    if (isHighScore('breakout', state.score)) {
+    if (isHighScore(gameId(), state.score)) {
         document.getElementById(uiInputBtnContainerId).style.display = 'none';
         document.getElementById(uiLeaderboardId).style.display = 'none';
         document.getElementById(uiInputSectionId).style.display = 'flex';
@@ -391,30 +453,51 @@ function showGameOver() {
         document.getElementById(uiSubmitId).onclick = () => {
             const initials = document.getElementById(uiInitialsId).value.trim().toUpperCase().substring(0, 3);
             if (initials.length > 0) {
-                saveHighScore('breakout', initials, state.score);
+                saveHighScore(gameId(), initials, state.score);
                 document.getElementById(uiInputSectionId).style.display = 'none';
                 document.getElementById(uiInputBtnContainerId).style.display = 'flex';
                 document.getElementById(uiLeaderboardId).style.display = 'block';
-                document.getElementById(uiLeaderboardId).innerHTML = generateLeaderboardHTML('breakout');
+                document.getElementById(uiLeaderboardId).innerHTML = generateLeaderboardHTML(gameId());
             }
         };
     } else {
         document.getElementById(uiInputBtnContainerId).style.display = 'flex';
         document.getElementById(uiInputSectionId).style.display = 'none';
         document.getElementById(uiLeaderboardId).style.display = 'block';
-        document.getElementById(uiLeaderboardId).innerHTML = generateLeaderboardHTML('breakout');
+        document.getElementById(uiLeaderboardId).innerHTML = generateLeaderboardHTML(gameId());
     }
     
     showOverlay('gameover-screen');
     updateHUD();
 }
 
+// Endless mode goes straight on. A beaten boss gives a life back.
+function nextWave() {
+    sound.play('clear');
+    const combo = state.combo;
+    if (boss && state.lives < MAX_LIVES) state.lives++;
+    state.level++;
+    saveRun(state.level);
+    updateHUD(); initLevel(state.level - 1); updateLiveStatus();
+    state.combo = combo; showCombo();
+}
 function showLevelClear() {
+    if (state.endless) { nextWave(); return; }
     sound.play('clear');
     state.phase = 'levelclear';
+    const points = state.score - state.levelStart, goal = goalOf(state.level);
+    const bits = 1 | (state.lostLife ? 0 : 2) | (points >= goal ? 4 : 0), had = progress.starsOf(state.level);
+    progress.addStars(state.level, bits);
     // Saved now, so leaving from this screen keeps the cleared level.
-    if (state.level < MAX_LEVELS) progress.startLevel(state.level + 1, state.score, state.lives);
-    else progress.endRun();
+    if (state.level < MAX_LEVELS) saveRun(state.level + 1);
+    else if (!state.replay) progress.endRun();
+    ['Cleared', state.lostLife ? 'Lose no life' : 'No life lost', `${points.toLocaleString('en')} / ${goal.toLocaleString('en')} points`].forEach((text, i) => {
+        const item = document.getElementById('clear-star-' + i), won = bits >> i & 1;
+        item.classList.toggle('won', !!won); item.classList.toggle('had', !won && !!(had >> i & 1));
+        document.getElementById('clear-goal-' + i).textContent = text;
+        if (won) sound.play('star', count(bits & (1 << i) - 1) * 4, .45 + i * .28);
+    });
+    document.getElementById('clear-combo-val').textContent = state.bestCombo;
     document.getElementById('level-clear-title').textContent = boss ? 'BOSS DEFEATED!' : 'LEVEL CLEAR!';
     document.getElementById('next-btn').textContent = state.level < MAX_LEVELS ? LEVEL_DATA[state.level].boss ? 'FACE THE BOSS →' : 'NEXT LEVEL →' : 'FINISH →';
     document.getElementById('clear-score-val').textContent = state.score;
@@ -438,6 +521,7 @@ window.togglePause = togglePause;
 function showOverlay(id) {
     const ids = ['start-screen', 'level-clear-screen', 'gameover-screen', 'victory-screen', 'pause-screen'];
     document.getElementById('game-container').classList.toggle('is-menu', id === 'start-screen');
+    document.getElementById('game-container').classList.toggle('is-covered', !!id);
     ids.forEach(i => {
         const el = document.getElementById(i);
         if (i === id) el.classList.remove('hidden');
@@ -452,8 +536,10 @@ function showOverlay(id) {
 
 function updateHUD() {
     document.getElementById('score-val').textContent = state.score;
-    document.getElementById('level-val').textContent = levelLabel(state.level);
+    document.getElementById('level-val').textContent = labelAt(state.level);
+    document.getElementById('level-label').textContent = state.endless ? 'Wave' : 'Level';
     document.getElementById('highscore-val').textContent = Math.max(state.highScore, state.score);
+    showCombo();
     document.getElementById('lives-display').setAttribute('aria-label', state.lives + ' lives remaining');
     // lives
     for (let i = 0; i < MAX_LIVES; i++) {
@@ -495,8 +581,8 @@ function applyPowerup(type) {
             activePowerups.LASER = 500;
             break;
         case 'LIFE':
-            if (state.lives < MAX_LIVES) { state.lives++; progress.setLives(state.lives); updateHUD(); }
-            else addScore(250);
+            if (state.lives < MAX_LIVES) { state.lives++; saveLives(); updateHUD(); }
+            else { addScore(250); popup(paddle.x, paddle.y - 40 * arena.ui, '+250'); }
             break;
         case 'SMALL':
             activePowerups.SMALL = 500;
@@ -533,7 +619,7 @@ function applyPowerup(type) {
 // ─────────────────────────────────────────────
 //  COLLISION HELPERS
 // ─────────────────────────────────────────────
-function basePaddleWidth() { return LEVEL_DATA[state.level - 1].paddleW * arena.paddleScale; }
+function basePaddleWidth() { return levelData(state.level).paddleW * arena.paddleScale; }
 function widePaddleWidth() { return Math.min(160 * arena.paddleScale, basePaddleWidth() * 1.6); }
 function paddleWidth() { return (activePowerups.WIDE > 0 ? widePaddleWidth() : basePaddleWidth()) * (jam > 0 ? .62 : 1); }
 function smallBallRadius() { return BALL_RADIUS * 4 / 7; }
@@ -556,13 +642,43 @@ function launchBalls() {
     }
     fireLaser();
 }
+// ─────────────────────────────────────────────
+//  COMBO
+// ─────────────────────────────────────────────
+// Every brick or boss hit counts. The combo ends when a ball comes back to the paddle without one.
+const multiplier = () => Math.min(MAX_MULTIPLIER, 1 + Math.floor(state.combo / COMBO_STEP));
+function popup(x, y, text, color = '#ffffff', big = false) {
+    if (popups.length > 20) popups.shift();
+    const edge = (big ? 110 : 30) * arena.ui ** .75;
+    popups.push({ x: Math.max(edge, Math.min(W - edge, x)), y, text, color, big, life: 1 });
+}
+function earn(points, x, y) {
+    const before = multiplier();
+    state.combo++; state.bestCombo = Math.max(state.bestCombo, state.combo);
+    const times = multiplier();
+    addScore(points * times);
+    popup(x, y, '+' + points * times, COMBO_COLORS[times]);
+    if (times > before) { popup(x, y - 34 * arena.ui, `COMBO ×${times}`, COMBO_COLORS[times], true); sound.play('combo', times * 2); }
+    showCombo();
+}
+function endCombo() {
+    if (!state.combo) return;
+    if (multiplier() > 1) popup(paddle.x, paddle.y - 44 * arena.ui, 'combo over', '#b9c9d6');
+    state.combo = 0; showCombo();
+}
+function showCombo() {
+    const el = document.getElementById('combo-val'), times = multiplier();
+    el.textContent = times > 1 ? '×' + times : '';
+    el.style.color = COMBO_COLORS[times];
+}
 function damageBrick(brick, ball = null) {
+    if (ball && brick.type !== 'unbreakable' && !(brick.type === 'gate')) ball.scored = true;
     if (brick.type === 'switch') { openGates(); brick.flash = 4; return; }
     if (isSolid(brick)) { sound.play('steel'); brick.flash = 2; return; }
     if (brick.hits <= 0) return;
     brick.hits--; brick.flash = 6;
     if (isTarget(brick)) stallTime = 0;
-    sound.play(brick.hits > 0 ? 'armor' : 'brick');
+    if (brick.hits > 0) sound.play('armor'); else sound.play('brick', SCALE[Math.min(SCALE.length - 1, state.combo >> 1)]);
     const color = brickColor(brick, world);
     spawnParticles(brick.x + brick.w/2, brick.y + brick.h/2, color, 8, 3);
     if (!reducedMotion.matches) shards.push(...shatter(brick, color, ball, brick.hits > 0 ? 4 : 11, 170 - shards.length));
@@ -573,12 +689,11 @@ function damageBrick(brick, ball = null) {
         addScore(brick.score); brick.score = 0;
         return;
     }
-    state.rally++; state.bestRally = Math.max(state.bestRally, state.rally);
-    addScore(brick.score);
+    earn(brick.score, brick.x + brick.w/2, brick.y + brick.h/2);
     impactRings.push({x:brick.x+brick.w/2,y:brick.y+brick.h/2,life:1,color,ui:arena.ui});
     if (brick.type === 'explosive') pendingExplosions.push(brick);
     else if (ball?.fire) pendingExplosions.push({ ...brick, reach: 80 });
-    if (Math.random() < LEVEL_DATA[state.level-1].powerupFreq) spawnPowerup(brick.x+brick.w/2,brick.y+brick.h/2);
+    if (Math.random() < levelData(state.level).powerupFreq) spawnPowerup(brick.x+brick.w/2,brick.y+brick.h/2);
 }
 function resolveExplosions() {
     while (pendingExplosions.length) {
@@ -683,10 +798,10 @@ function hitBoss(amount, part, x, y) {
     if (!hurt) { sound.play('steel'); return; }
     stallTime = 0; shake = Math.min(9, shake + 3);
     sound.play(boss.dying ? 'bossdown' : 'bosshit');
-    addScore(50);
+    earn(50, x, y);
     boss.taken = (boss.taken || 0) + amount;
     if (boss.taken >= 3 && !boss.dying) { boss.taken = 0; spawnPowerup(boss.x, boss.y); }
-    if (boss.dying) { addScore(1000 * (1 + WORLDS.indexOf(world))); shots = []; rockets = []; shake = 9; }
+    if (boss.dying) { const prize = 1000 * (1 + WORLDS.indexOf(world)); addScore(prize); popup(boss.x, boss.y, '+' + prize, '#ffe27a', true); shots = []; rockets = []; shake = 9; }
 }
 function bounceOffBoss(ball, dt) {
     ball.bossRest = Math.max(0, (ball.bossRest || 0) - dt);
@@ -699,6 +814,7 @@ function bounceOffBoss(ball, dt) {
         if (dot < 0) { ball.vx -= 2 * dot * nx; ball.vy -= 2 * dot * ny; }
         if (Math.abs(ball.vy) < currentBallSpeed() * .18) ball.vy = (Math.sign(ball.vy) || 1) * currentBallSpeed() * .18;
         setBallSpeed(ball, currentBallSpeed());
+        ball.scored = true;
         if (!ball.bossRest) { ball.bossRest = 12; hitBoss(ball.fire ? 2 : 1, part, part.x + nx * part.r, part.y + ny * part.r); }
         return;
     }
@@ -723,7 +839,7 @@ function moveShots(dt) {
         shot.x += shot.vx * dt; shot.y += shot.vy * dt;
         if (shot.x < shot.r || shot.x > W - shot.r) { shot.vx *= -1; shot.x = Math.max(shot.r, Math.min(W - shot.r, shot.x)); }
         const ball = balls.find(ball => !ball.sticky && Math.hypot(ball.x - shot.x, ball.y - shot.y) < ball.r + shot.r);
-        if (ball) { addScore(15); spawnRingParticles(shot.x, shot.y, world.second, 12); impactRings.push({ x: shot.x, y: shot.y, life: 1, color: world.second, ui: arena.ui }); sound.play('armor'); return false; }
+        if (ball) { ball.scored = true; addScore(15); popup(shot.x, shot.y, '+15'); spawnRingParticles(shot.x, shot.y, world.second, 12); impactRings.push({ x: shot.x, y: shot.y, life: 1, color: world.second, ui: arena.ui }); sound.play('armor'); return false; }
         if (Math.abs(shot.x - paddle.x) < paddle.w / 2 + shot.r * .6 && shot.y + shot.r * .8 > face && shot.y < paddle.y + PADDLE_H) {
             jam = JAM_TIME; paddle.w = paddleWidth(); paddle.flash = 8; shake = Math.min(9, shake + 5);
             spawnRingParticles(shot.x, shot.y, '#ff7a3c', 18); sound.play('jam');
@@ -821,7 +937,8 @@ function advanceBall(ball, dt) {
             sound.play('paddle');
             Object.assign(ball,paddleBounce((ball.x-paddle.x)/(paddle.w/2),currentBallSpeed()));
             ball.y=paddle.y-PADDLE_H/2-ball.r-.01;
-            state.rally=0; paddle.flash=8; ball.trips=0; ball.pull=0;
+            if(!ball.scored)endCombo();
+            ball.scored=false; paddle.flash=8; ball.trips=0; ball.pull=0;
             spawnParticles(ball.x,paddle.y-PADDLE_H/2,world.accent,8,2.5);
             if(activePowerups.MAGNET>0){ball.sticky=true;ball.trail=[];break;}
         } else {
@@ -857,7 +974,7 @@ function fireLaser() {
 // ─────────────────────────────────────────────
 function addScore(pts) {
     state.score += pts;
-    state.highScore = Math.max(state.highScore, state.score);
+    state.highScore = highs[gameId()] = Math.max(state.highScore, state.score);
     document.getElementById('score-val').textContent = state.score;
     if (state.score >= state.highScore) {
         document.getElementById('highscore-val').textContent = state.score;
@@ -930,14 +1047,14 @@ function update(dt) {
     if (balls.length === 0) {
         // All balls lost
         state.lives--;
-        state.rally = 0;
+        endCombo();
         stallTime = 0;
         updateHUD();
         if (state.lives <= 0) {
             showGameOver();
             return;
         }
-        progress.setLives(state.lives);
+        saveLives(); state.lostLife = true;
         sound.play('lost');
         // Respawn
         for(const type of Object.keys(activePowerups))activePowerups[type]=0;
@@ -988,6 +1105,8 @@ function update(dt) {
         shard.vy += .13 * arena.speed * dt; shard.turn += shard.spin * dt; shard.life -= .016 * dt;
     }
     shards = shards.filter(shard => shard.life > 0 && shard.y < H + 30);
+    for (const p of popups) p.life -= (p.big ? .011 : .02) * dt;
+    popups = popups.filter(p => p.life > 0);
     shake = Math.max(0, shake - .45 * dt);
 
     updateLiveStatus();
@@ -1003,7 +1122,7 @@ function draw(now) {
         world, H, brickW: BRICK_W, brickH: BRICK_H, ui: arena.ui, time: sceneTime, still: reducedMotion.matches,
         bricks, balls, paddle, powerups, lasers, particles, shards, impactRings, strikes, shake,
         portals, portalsRest: balls.length > 0 && balls.every(ball => ball.trips >= MAX_TRIPS), gate: gateTime / GATE_TIME, regrowTime: REGROW_TIME,
-        boss, shots, rockets, jam, shieldHit,
+        boss, shots, rockets, jam, shieldHit, popups,
         boosts: activePowerups, boostColors: BOOSTS, danger: state.lives === 1 ? 1 : 0,
         aim: -Math.PI / 2 + launchDirection * .22,
     }, now);
@@ -1063,7 +1182,7 @@ function reshapeArena(next) {
     paddle.y = H - next.paddleGap; paddle.h = PADDLE_H;
     paddle.w = paddleWidth();
     for (const brick of bricks) { brick.y = BRICK_START_Y + brick.row * (BRICK_H + BRICK_GAP); brick.h = BRICK_H; }
-    state.ballSpeed = LEVEL_DATA[state.level - 1].ballSpeed * next.speed;
+    state.ballSpeed = levelData(state.level).ballSpeed * next.speed;
     for (const ball of balls) {
         ball.r = activePowerups.SMALL > 0 ? smallBallRadius() : BALL_RADIUS;
         ball.x = Math.max(ball.r, Math.min(W - ball.r, ball.x));
@@ -1077,7 +1196,7 @@ function reshapeArena(next) {
     for (const item of powerups) { item.y *= sy; item.vy = 1.6 * next.speed; item.r = 10 * next.ui; }
     placePortals(portals);
     if (boss) placeBoss(boss, arena);
-    shots = []; rockets = [];
+    shots = []; rockets = []; popups = [];
     lasers = []; strikes = []; impactRings = []; particles = []; shards = [];
 }
 window.addEventListener('resize', () => {
@@ -1087,9 +1206,9 @@ window.addEventListener('resize', () => {
 });
 function updateLiveStatus() {
     const remaining=countBreakable();
-    document.getElementById('world-val').textContent=world.name;
+    document.getElementById('world-val').textContent=state.endless?'Endless':world.name;
     document.getElementById('bricks-val').textContent=boss?'':remaining+(remaining===1?' brick':' bricks');
-    document.getElementById('rally-val').textContent=state.rally>1?state.rally+' brick rally':'';
+    document.getElementById('rally-val').textContent=state.combo>1?'Combo '+state.combo:'';
     document.getElementById('boost-status').textContent=Object.entries(activePowerups)
         .filter(([,time])=>time>0).map(([type,time])=>BOOSTS[type].label+' '+Math.ceil(time/60)+'s').join(' · ');
     document.getElementById('launch-hint').hidden=!balls.some(ball=>ball.sticky);
@@ -1160,7 +1279,7 @@ document.getElementById('win-hs-initials').addEventListener('keydown', (e) => {
 });
 
 const sl = document.getElementById('start-leaderboard');
-if (sl) sl.innerHTML = generateLeaderboardHTML('breakout');
+if (sl) sl.innerHTML = menuRecords();
 
 lastTime=performance.now();
 animId=requestAnimationFrame(loop);
@@ -1170,7 +1289,7 @@ for (const prefix of ['go','win']) {
         document.getElementById(prefix+'-hs-input').style.display='none';
         document.getElementById(prefix+'-buttons').style.display='flex';
         const scores=document.getElementById(prefix+'-leaderboard');
-        scores.style.display='block';scores.innerHTML=generateLeaderboardHTML('breakout');
+        scores.style.display='block';scores.innerHTML=generateLeaderboardHTML(gameId());
         document.getElementById(prefix+'-buttons').querySelector('button').focus();
     });
 }
@@ -1186,3 +1305,13 @@ document.querySelectorAll('[data-sound-toggle]').forEach(button => {
     button.addEventListener('click', () => { void sound.toggle(); updateSoundButtons(); });
 });
 updateSoundButtons();
+function updateMusicButtons() {
+    document.querySelectorAll('[data-music-toggle]').forEach(button => {
+        button.textContent = sound.musicOn ? 'Music on' : 'Music off';
+        button.setAttribute('aria-pressed', String(sound.musicOn));
+    });
+}
+document.querySelectorAll('[data-music-toggle]').forEach(button => {
+    button.addEventListener('click', () => { sound.toggleMusic(); updateMusicButtons(); });
+});
+updateMusicButtons();

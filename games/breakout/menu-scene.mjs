@@ -20,6 +20,6 @@ export function menuMoment(world, H, time, still, boostColors) {
         balls: [{ ...ball, y: ball.y + bob, trail }], paddle: { x: 340, y: paddleY, w: 170, h: 21, flash: 0 },
         particles: Array.from({ length: 26 }, () => ({ x: 400 + r() * 210, y: hitY - 30 + r() * 130, r: 1.5 + r() * 3.5, life: .8, color: world.colors[Math.floor(r() * 4)] })),
         impactRings: [{ x: 500, y: hitY, life: .55, color: world.accent, ui: 2 }],
-        portals: [], shots: [], rockets: [], jam: 0, shieldHit: 0, gate: 0, regrowTime: 1, powerups: H > 480 ? [{ type: 'MULTI', x: 655, y: H * .62 + bob * 2, r: 19, angle: time * .3 }] : [], boosts: {}, boostColors, aim: 0,
+        portals: [], popups: [], shots: [], rockets: [], jam: 0, shieldHit: 0, gate: 0, regrowTime: 1, powerups: H > 480 ? [{ type: 'MULTI', x: 655, y: H * .62 + bob * 2, r: 19, angle: time * .3 }] : [], boosts: {}, boostColors, aim: 0,
     };
 }

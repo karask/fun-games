@@ -11,8 +11,8 @@ export const BOSSES = {
 export const JAM_TIME = 210, DYING_TIME = 150;
 const SHARD_BACK = 11 * 60;
 
-export function createBoss(kind) {
-    const { name, hp } = BOSSES[kind];
+export function createBoss(kind, scale = 1) {
+    const { name } = BOSSES[kind], hp = Math.round(BOSSES[kind].hp * scale);
     const guards = kind === 'cryo' ? 4 : kind === 'void' ? 3 : kind === 'titan' ? 2 : 0;
     return {
         kind, name, hp, maxHp: hp, x: W / 2, y: 0, s: 1, t: 0, move: 0, shot: 200, flash: 0, charge: 0, dying: 0, open: 1, fade: 1, hurt: 0,
