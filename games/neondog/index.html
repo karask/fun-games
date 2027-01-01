@@ -12,7 +12,7 @@
             document.head.appendChild(base);
         }
     </script>
-    <link rel="stylesheet" href="style.css?v=levels-1">
+    <link rel="stylesheet" href="style.css?v=moves-1">
     <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&display=swap" rel="stylesheet">
 </head>
 
@@ -32,14 +32,17 @@
             <button id="pause-button" aria-label="Pause" onclick="window.togglePause()"><span></span><span></span></button>
         </div>
 
+        <div id="boss" class="hidden" role="img" aria-label="Boss strength"><b id="boss-name"></b><div id="boss-hp"></div></div>
+
         <!-- Buttons for touch screens; they press the same codes as the keyboard -->
         <div id="touch-pads" aria-hidden="true">
             <div class="pad-group">
                 <div class="pad-btn" data-code="ArrowLeft">←</div>
                 <div class="pad-btn" data-code="ArrowRight">→</div>
             </div>
-            <div class="pad-group">
-                <div class="pad-btn bark" data-code="KeyB">BARK</div>
+            <div class="pad-group actions">
+                <div class="pad-btn dash" data-code="KeyX">DASH</div>
+                <div class="pad-btn bark" data-code="KeyB">BARK<small>HOLD: STRONG</small></div>
                 <div class="pad-btn jump" data-code="Space">↑<small>JUMP</small></div>
             </div>
         </div>
@@ -54,11 +57,13 @@
                 <button class="btn btn-secondary" onclick="window.showMap()">LEVELS</button>
                 <button class="btn btn-secondary" onclick="window.playEndless()">ENDLESS RUN</button>
             </div>
-            <p class="how-to">Find the newspaper and bring it to Kostas. Bark to stun the drones. Three bones are hidden in every level.</p>
+            <p class="how-to">Find the newspaper and bring it to Kostas. Bark to stun enemies, and hold the bark to break crates. Three bones are hidden in every level, and a boss waits at the end of every district.</p>
             <div class="controls-grid">
                 <span class="ctrl-key">A / D or ← / →</span><span>Move</span>
                 <span class="ctrl-key">W, ↑ or SPACE</span><span>Jump (hold to go higher)</span>
-                <span class="ctrl-key">E or B</span><span>Bark (stun)</span>
+                <span class="ctrl-key">In the air, at a wall</span><span>Jump again to kick off it</span>
+                <span class="ctrl-key">X or Q</span><span>Dash, also in the air</span>
+                <span class="ctrl-key">E or B</span><span>Bark (hold for a strong bark)</span>
                 <span class="ctrl-key">P or ESC</span><span>Pause</span>
                 <span class="ctrl-key">F</span><span>Full screen</span>
             </div>

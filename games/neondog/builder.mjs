@@ -2,7 +2,7 @@
 // the level; every item is placed `dx` tiles ahead of the cursor and `dy`
 // tiles above the ground at the cursor, and then the ground is laid.
 export const TILE = 50;
-export const AIR = 0, SOLID = 1, PUDDLE = 2, WIRE = 3, BELT_RIGHT = 4, BELT_LEFT = 5, GOO = 6, SECRET = 7;
+export const AIR = 0, SOLID = 1, PUDDLE = 2, WIRE = 3, BELT_RIGHT = 4, BELT_LEFT = 5, GOO = 6, SECRET = 7, CRATE = 8, GATE = 9;
 
 const DEEP = 4; // rows of ground kept under the lowest floor
 
@@ -17,6 +17,7 @@ export class Builder {
         this.entities = [];
         this.lids = [];
         this.start = null;
+        this.ring = null;
     }
 
     // ── Ground ──────────────────────────────────────────────────
@@ -40,6 +41,7 @@ export class Builder {
     edit(type, dx, dy, w, h) { this.edits.push({ type, c: this.cursor + dx, y: this.height + dy, w, h }); return this; }
     solid(dx, dy, w, h) { return this.edit(SOLID, dx, dy, w, h); }
     secret(dx, dy, w, h) { return this.edit(SECRET, dx, dy, w, h); } // looks solid, is not
+    crate(dx, dy, w, h) { return this.edit(CRATE, dx, dy, w, h); }   // only a strong bark breaks it
     dig(dx, dy, w, h) { return this.edit(AIR, dx, dy, w, h); }
     // Rock from `clear` tiles above the ground to the top of the level.
     lid(dx, n, clear) { this.lids.push({ c: this.cursor + dx, n, y: this.height + clear }); return this; }
@@ -72,6 +74,15 @@ export class Builder {
     kostas(dx, dy = 0) { return this.entity('hobo', dx, dy); }
     drone(dx, dy, { x = 2, y = 0, time = 4, phase = 0 } = {}) { return this.entity('drone', dx, dy, { by: [x, y], time, phase }); }
 
+    rat(dx, dy = 0) { return this.entity('rat', dx, dy); }
+    guard(dx, dy = 0) { return this.entity('guard', dx, dy); }
+    turret(dx, dy = 0) { return this.entity('turret', dx, dy); }
+    jumper(dx, tall = 4, { time = 3, phase = 0 } = {}) { return this.entity('jumper', dx, -1, { tall, time, phase }); } // in a pool
+    tip(dx, text) { return this.entity('tip', dx, 0, { text }); }
+    // A boss's arena of w tiles from here, with a gate at each end; `pools`
+    // are the middles of its pools, in tiles from the left gate.
+    arena(kind, w, pools = []) { this.ring = { kind, c: this.cursor, w, h: this.height, pools }; return this; }
+
     build({ theme = 'street', headroom = 5 } = {}) {
         const { columns } = this, cols = columns.length;
         const tops = columns.filter(Boolean).map(c => c.top);
@@ -92,18 +103,23 @@ export class Builder {
 
         const X = c => c * TILE, Y = h => (high - h) * TILE;
         const path = ({ by, time = 4, phase = 0 }) => by ? { by: [by[0] * TILE, -by[1] * TILE], time, phase } : null;
-        const size = { news: [40, 40], bone: [36, 30], hydrant: [34, 46], hobo: [100, 100], drone: [50, 50] };
+        const size = { news: [40, 40], bone: [36, 30], hydrant: [34, 46], hobo: [100, 100], drone: [50, 50], rat: [58, 34], guard: [60, 74], turret: [50, 46], jumper: [44, 52], tip: [50, 250] };
         const entities = this.entities.map(e => {
             const [width, height] = size[e.type];
             const x = X(e.c) + (e.type === 'hobo' ? 0 : (TILE - width) / 2);
             const lift = e.type === 'news' || e.type === 'bone' ? 10 : 0;
             const made = { type: e.type, x, y: Y(e.h) - height - lift, width, height };
             if (e.type === 'drone') Object.assign(made, { home: [made.x, made.y], path: path(e), vx: 0, vy: 0, stunned: 0, wasStunned: false });
+            if (['rat', 'guard', 'turret', 'jumper'].includes(e.type)) Object.assign(made, { home: [made.x, made.y], vx: 0, vy: 0, stunned: 0, wasStunned: false, left: true, mood: 0, turning: 0, aim: 0, angle: Math.PI, perch: Y(e.h) });
+            if (e.type === 'jumper') Object.assign(made, { home: [made.x, Y(e.h) + 6], y: Y(e.h) + 6, tall: e.tall * TILE, time: e.time, phase: e.phase, hidden: true });
+            if (e.type === 'tip') made.text = e.text;
             return made;
         });
         entities.filter(e => e.type === 'bone').forEach((bone, i) => { bone.index = i; });
+        const ring = this.ring;
+        const arena = ring && { kind: ring.kind, left: X(ring.c + 1), right: X(ring.c + ring.w - 1), floor: Y(ring.h), gates: [ring.c, ring.c + ring.w - 1], pools: ring.pools.map(c => X(ring.c + c)) };
         return {
-            theme, cols, rows, grid, entities,
+            arena, theme, cols, rows, grid, entities,
             width: cols * TILE, height: rows * TILE, base: Y(0),
             floor: Y(Math.min(...tops)),
             start: { x: X(this.start.c), y: Y(this.start.h) },
@@ -116,5 +132,7 @@ export class Builder {
     }
 }
 
-export const cellAt = (level, c, r) => c < 0 || c >= level.cols ? SOLID : r < 0 || r >= level.rows ? AIR : level.grid[r * level.cols + c];
-export const isSolid = type => type >= SOLID && type <= BELT_LEFT;
+export const cellAt = (level, c, r) => c < 0 || c >= level.cols ? SOLID : r >= level.rows ? AIR : r < 0 ? above(level.grid[c]) : level.grid[r * level.cols + c];
+// Whatever closes the top row goes on for ever, so nobody climbs over it.
+const above = type => isSolid(type) ? type : AIR;
+export const isSolid = type => (type >= SOLID && type <= BELT_LEFT) || type === CRATE || type === GATE;

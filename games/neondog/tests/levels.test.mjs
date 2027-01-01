@@ -16,17 +16,18 @@ const seeded = seed => () => {
 
 if (!isMainThread) {
     const { level, seed } = workerData;
-    const { found, full, traps } = explore(level !== undefined ? LEVELS[level].make() : endlessStreet(seeded(seed), seed % 8));
-    parentPort.postMessage({ found: Object.keys(found).sort(), full, traps });
+    const { found, full, traps, crates } = explore(level !== undefined ? LEVELS[level].make() : endlessStreet(seeded(seed), seed % 8));
+    parentPort.postMessage({ found: Object.keys(found).sort(), full, traps, crates });
 } else {
     const explored = what => new Promise((resolve, reject) => {
         new Worker(new URL(import.meta.url), { workerData: what }).once('message', resolve).once('error', reject);
     });
     test('levels', { concurrency: Math.min(4, availableParallelism()) }, async t => {
-        await Promise.all(LEVELS.map(({ name }, i) => t.test(`${i + 1}. ${name}: everything can be reached and nothing traps the dog`, async () => {
-            const { found, full, traps } = await explored({ level: i });
+        await Promise.all(LEVELS.map(({ name, boss }, i) => t.test(`${i + 1}. ${name}: everything can be reached and nothing traps the dog`, async () => {
+            const { found, full, traps, crates } = await explored({ level: i });
+            assert.equal(crates, 0, 'every crate can be broken');
             assert.ok(!full, 'the whole level was searched');
-            assert.deepEqual(found, ['bone0', 'bone1', 'bone2', 'hobo', 'hydrant', 'news']);
+            assert.deepEqual(found, boss ? ['hobo', 'hydrant'] : ['bone0', 'bone1', 'bone2', 'hobo', 'hydrant', 'news']);
             assert.deepEqual(traps, []);
         })));
     });
