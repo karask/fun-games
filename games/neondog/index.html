@@ -12,7 +12,7 @@
             document.head.appendChild(base);
         }
     </script>
-    <link rel="stylesheet" href="style.css?v=moves-1">
+    <link rel="stylesheet" href="style.css?v=story-1">
     <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&display=swap" rel="stylesheet">
 </head>
 
@@ -29,6 +29,7 @@
                 <div class="life-ball" id="life-2"></div>
             </div>
             <span id="news-status">FIND NEWS</span>
+            <span id="clock" class="hidden" aria-label="Time"></span>
             <button id="pause-button" aria-label="Pause" onclick="window.togglePause()"><span></span><span></span></button>
         </div>
 
@@ -57,7 +58,8 @@
                 <button class="btn btn-secondary" onclick="window.showMap()">LEVELS</button>
                 <button class="btn btn-secondary" onclick="window.playEndless()">ENDLESS RUN</button>
             </div>
-            <p class="how-to">Find the newspaper and bring it to Kostas. Bark to stun enemies, and hold the bark to break crates. Three bones are hidden in every level, and a boss waits at the end of every district.</p>
+            <div class="sound-buttons" data-sound></div>
+            <p class="how-to">Find the stolen newspaper and bring it to its reader. Bark to stun enemies, and hold the bark to break crates. Three bones are hidden in every level, and a boss waits at the end of every district.</p>
             <div class="controls-grid">
                 <span class="ctrl-key">A / D or ← / →</span><span>Move</span>
                 <span class="ctrl-key">W, ↑ or SPACE</span><span>Jump (hold to go higher)</span>
@@ -65,6 +67,7 @@
                 <span class="ctrl-key">X or Q</span><span>Dash, also in the air</span>
                 <span class="ctrl-key">E or B</span><span>Bark (hold for a strong bark)</span>
                 <span class="ctrl-key">P or ESC</span><span>Pause</span>
+                <span class="ctrl-key">M</span><span>Sound on or off</span>
                 <span class="ctrl-key">F</span><span>Full screen</span>
             </div>
         </div>
@@ -80,11 +83,24 @@
 
         <div class="overlay hidden" id="pause-screen">
             <div class="big-title rainbow">PAUSED</div>
+            <div id="pause-goal"></div>
             <div class="menu-buttons">
                 <button class="btn btn-primary" onclick="window.togglePause()">CONTINUE</button>
                 <button class="btn btn-secondary" onclick="window.playAgain()">START AGAIN</button>
                 <button class="btn btn-secondary" onclick="window.showMap()">LEVELS</button>
                 <button class="btn btn-secondary" onclick="window.showMenu()">MAIN MENU</button>
+            </div>
+            <div class="sound-buttons" data-sound></div>
+        </div>
+
+        <div class="overlay hidden" id="story-screen">
+            <div class="talk">
+                <canvas class="portrait" id="story-face" width="264" height="264" aria-hidden="true"></canvas>
+                <div class="speech"><b id="story-name"></b><p id="story-text" aria-live="polite"></p></div>
+            </div>
+            <div class="menu-buttons side">
+                <button class="btn btn-secondary" id="story-skip" onclick="window.skipStory()">SKIP</button>
+                <button class="btn btn-primary" id="story-next" onclick="window.nextLine()">NEXT</button>
             </div>
         </div>
 
@@ -110,10 +126,15 @@
 
         <div class="overlay hidden" id="victory-screen">
             <div class="big-title gold">DELIVERED!</div>
-            <div class="subtitle" id="win-text"></div>
-            <div class="win-row"><span id="win-bones"></span><span id="win-time"></span></div>
+            <div class="talk">
+                <canvas class="portrait" id="win-face" width="264" height="264" aria-hidden="true"></canvas>
+                <div class="speech"><b id="win-name"></b><p id="win-text"></p></div>
+            </div>
+            <div class="win-row"><span id="win-bones"></span><span id="win-medal"></span><span id="win-time"></span></div>
+            <div id="win-goal"></div>
             <div class="menu-buttons">
                 <button class="btn btn-primary" id="win-next" onclick="window.playAfter()">NEXT LEVEL</button>
+                <button class="btn btn-primary hidden" id="win-end" onclick="window.showEnding()">LOOK UP</button>
                 <button class="btn btn-secondary" onclick="window.playAgain()">PLAY AGAIN</button>
                 <button class="btn btn-secondary" onclick="window.showMap()">LEVELS</button>
             </div>

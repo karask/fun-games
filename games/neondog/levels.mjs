@@ -2,11 +2,14 @@
 // builder.mjs for what each word places.
 // Each level teaches one idea safely, builds on it, and ends with a test.
 // The newspaper lies off the straight road, and three bones are hidden.
-import { Builder } from './builder.mjs?v=4';
+import { Builder } from './builder.mjs?v=5';
 
-let numbered = 0, bosses = 0;
+// Who waits at the end of each level, in order. people.mjs draws them.
+const READERS = ['eleni', 'manolis', 'dina', 'kostas', 'aris', 'sofia', 'thanasis', 'kostas', 'irini', 'yiannis', 'petros', 'kostas', 'roula', 'unit7', 'maya', 'kostas'];
+
+let made = 0, numbered = 0, bosses = 0;
 const level = (name, theme, hint, lay, options = {}) => ({
-    name, theme, hint, boss: Boolean(options.boss),
+    name, theme, hint, who: READERS[made++], boss: Boolean(options.boss),
     // Saved progress goes by these, so new levels must not change old ids.
     id: options.boss ? `b${bosses++}` : String(numbered++),
     make() {
@@ -194,7 +197,7 @@ export const LEVELS = [
         .lid(0, 18, 5).tip(0, 'These never go out. DASH straight through.').laser(6, 0, 5, { on: 2 }).laser(13, 0, 5, { on: 2 }).g(18).lid(0, 11, 6).guard(6).g(11)
         .lid(0, 14, 6).kostas(4).g(14)),
 
-    level('Heart of the Machine', 'factory', 'Everything at once. Kostas is waiting.', b => b
+    level('Heart of the Machine', 'factory', 'Everything at once. Maya is waiting.', b => b
         .lid(0, 8, 7).begin().g(8).lid(0, 16, 6).belt(4).gap(3).belt(3).laser(1, 0, 6, { time: 3, on: 1.2 }).g(6)
         .lid(0, 14, 7).plank(1, 0, 2).plank(4, 1, 2).plank(7, 2, 2).drone(5, 4, { x: 3 }).gap(10).up(2).g(4)
         .lid(0, 12, 5).press(1, 5, { time: 3 }).press(5, 5, { time: 3, phase: 0.33 }).press(9, 5, { time: 3, phase: 0.66 }).belt(12)

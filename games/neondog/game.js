@@ -1,14 +1,18 @@
 import { isHighScore, saveHighScore, generateLeaderboardHTML } from '../../assets/highscore.js';
 import { TouchControls } from '../slimetales/touch.mjs';
 import { FixedStepClock } from '../slimetales/physics-clock.mjs';
-import { TILE, AIR, PUDDLE, WIRE, GOO, SECRET, cellAt, isSolid } from './builder.mjs?v=4';
-import { CHARGE, createRun, endlessStreet, nextStreet, retry, step, goalDirection } from './run.mjs?v=4';
-import { LEVELS, DISTRICTS } from './levels.mjs?v=4';
-import { Progress, clockText } from './progress.mjs?v=4';
-import { fitView, cameraTarget } from './view.mjs?v=4';
-import { Scenery } from './scenery.mjs?v=4';
-import { drawBoss, drawGuard, drawJumper, drawRat, drawShot, drawTurret } from './creatures.mjs?v=4';
-import { light, sprites, AMBER, CYAN, PAPER, RED } from './art.mjs?v=4';
+import { TILE, AIR, PUDDLE, WIRE, GOO, SECRET, cellAt, isSolid } from './builder.mjs?v=5';
+import { CHARGE, laserPower, pressState, createRun, endlessStreet, nextStreet, retry, step, goalDirection } from './run.mjs?v=5';
+import { LEVELS, DISTRICTS } from './levels.mjs?v=5';
+import { Progress, clockText } from './progress.mjs?v=5';
+import { MEDALS, medalFor, medalTimes } from './medals.mjs?v=5';
+import { CHAPTERS, ENDING, THANKS, STREET_READERS } from './story.mjs?v=5';
+import { PEOPLE, person, WIDE, TALL } from './people.mjs?v=5';
+import { DISTRICT_SONGS, makeSound } from './sound.mjs?v=5';
+import { fitView, cameraTarget } from './view.mjs?v=5';
+import { Scenery } from './scenery.mjs?v=5';
+import { drawBoss, drawGuard, drawJumper, drawRat, drawShot, drawTurret } from './creatures.mjs?v=5';
+import { light, neonSign, sprites, AMBER, CYAN, PAPER, RED } from './art.mjs?v=5';
 
 const $ = id => document.getElementById(id);
 const canvas = $('gameCanvas');
@@ -19,7 +23,7 @@ const scenery = new Scenery($('cityImg'), $('streetImg'));
 
 // ── State ───────────────────────────────────────────────────────
 
-let gameState = 'start'; // start, map, playing, paused, gameover, victory
+let gameState = 'start'; // start, map, story, ending, playing, paused, gameover, victory
 let levelIndex = null;    // null in the endless run
 let run = createRun(LEVELS[0].make());
 let view = fitView(800, 560);
@@ -34,17 +38,23 @@ let sceneTime = 0; // rain, signs and fire never stop
 
 const clock = new FixedStepClock();
 
-const progress = new Progress((() => { try { return window.localStorage; } catch { return null; } })(), LEVELS.map(l => l.id));
+const storage = (() => { try { return window.localStorage; } catch { return null; } })();
+const sound = makeSound(storage);
+const TIMES = LEVELS.map(l => medalTimes(l.make()));
+const progress = new Progress(storage, LEVELS.map(l => l.id));
 const fighting = () => run.boss && !['asleep', 'gone'].includes(run.boss.state) ? run.boss : null;
 const aim = () => cameraTarget(run.dog, view, run.level, fighting());
 
-const SCREENS = { start: 'start-screen', map: 'map-screen', paused: 'pause-screen', gameover: 'gameover-screen', victory: 'victory-screen' };
+const SCREENS = { start: 'start-screen', story: 'story-screen', map: 'map-screen', paused: 'pause-screen', gameover: 'gameover-screen', victory: 'victory-screen' };
 
 function setState(next) {
     gameState = next;
     for (const [state, id] of Object.entries(SCREENS)) $(id).classList.toggle('hidden', state !== next);
     clearInput();
     clock.reset();
+    sound.hush(next === 'paused' || next === 'gameover');
+    if (next === 'start' || next === 'map') sound.song('title');
+    if (next === 'paused') $('pause-goal').innerHTML = run.endless ? '' : goals(levelIndex);
     if (next === 'start') showStart();
     if (next === 'map') buildMap();
     if (next === 'playing') document.activeElement?.blur();
@@ -62,16 +72,77 @@ function begin(next) {
 
 const label = index => LEVELS[index].boss ? `Boss: ${LEVELS[index].name}` : `${Number(LEVELS[index].id) + 1}. ${LEVELS[index].name}`;
 
+// The first time in a district, Kostas explains where Hermes is going.
+const told = new Set();
 window.playLevel = index => {
-    levelIndex = index;
-    begin(createRun(LEVELS[index].make()));
-    announce(label(index), LEVELS[index].hint);
+    const chapter = index / 4, start = () => {
+        levelIndex = index;
+        const made = LEVELS[index].make();
+        begin(createRun(made));
+        run.kostas.who = LEVELS[index].who;
+        sound.song(DISTRICT_SONGS[Math.floor(index / 4)]);
+        announce(label(index), LEVELS[index].hint);
+    };
+    if (CHAPTERS[chapter] && !progress.of(index).done && !told.has(chapter)) {
+        told.add(chapter);
+        levelIndex = index;
+        run = createRun(LEVELS[index].make()); // its streets show behind the words
+        Object.assign(camera, aim());
+        sound.song('title');
+        return tell(CHAPTERS[chapter], start);
+    }
+    start();
 };
+
+// ── The story ───────────────────────────────────────────────────
+
+let tale = null; // { lines, at, then, ending, since }
+
+function tell(lines, then, ending = false) {
+    tale = { lines, at: -1, then, ending, since: sceneTime };
+    setState('story');
+    face($('story-face'), 'kostas');
+    $('story-name').textContent = PEOPLE.kostas;
+    window.nextLine();
+}
+window.nextLine = () => {
+    tale.at++;
+    const { lines, at } = tale;
+    if (at >= lines.length) return window.skipStory();
+    $('story-text').textContent = lines[at];
+    $('story-next').textContent = at < lines.length - 1 ? 'NEXT' : tale.ending ? 'THE END' : 'GO!';
+    $('story-skip').classList.toggle('hidden', at === lines.length - 1);
+    if (tale.ending && at === 1) tale.sunrise = sceneTime;
+    sound.effect('talk');
+};
+window.skipStory = () => {
+    const { then } = tale;
+    tale = null;
+    then();
+};
+window.showEnding = () => {
+    sound.song('dawn');
+    tell(ENDING, () => setState('map'), true);
+};
+
+// A close look at somebody, for the speech boxes.
+function face(canvas, who) {
+    const c = canvas.getContext('2d'), size = canvas.width;
+    c.clearRect(0, 0, size, size);
+    c.imageSmoothingEnabled = who === 'kostas';
+    if (who === 'kostas') c.drawImage(imgs.kostas, 130, 0, 180, 180, 0, size * 0.04, size, size);
+    else c.drawImage(person(who), 15, 0, 44, 44, 0, 0, size, size);
+}
+
+const medal = (kind, label = kind) => `<i class="medal ${kind}" role="img" aria-label="${label} medal"></i>`;
+const goals = index => MEDALS.map(m => `<span>${medal(m)} ${clockText(TIMES[index][m])}</span>`).join('');
 window.playNext = () => window.playLevel(progress.next());
 window.playAfter = () => window.playLevel(Math.min(levelIndex + 1, LEVELS.length - 1));
 window.playEndless = () => {
     levelIndex = null;
     begin(createRun(endlessStreet(), { endless: true }));
+    run.kostas.who = STREET_READERS[0];
+    sound.song('street');
     announce('Endless run', 'Deliver on street after street. Three lives.');
 };
 window.playAgain = () => levelIndex === null ? window.playEndless() : window.playLevel(levelIndex);
@@ -79,6 +150,7 @@ window.backToHydrant = () => {
     retry(run);
     Object.assign(camera, aim());
     setState('playing');
+    sound.song(DISTRICT_SONGS[Math.floor(levelIndex / 4)]);
     updateHud();
 };
 window.showMenu = () => setState('start');
@@ -103,12 +175,13 @@ function showStart() {
 }
 
 function buildMap() {
-    $('map-bones').innerHTML = `${boneIcons(1, 1)} ${progress.bones()} / ${LEVELS.filter(l => !l.boss).length * 3}`;
+    const golds = LEVELS.filter((_, i) => medalFor(TIMES[i], progress.of(i).time) === 'gold').length;
+    $('map-bones').innerHTML = `${medal('gold')} ${golds} / ${LEVELS.length} &nbsp; ${boneIcons(1, 1)} ${progress.bones()} / ${LEVELS.filter(l => !l.boss).length * 3}`;
     $('map-levels').innerHTML = DISTRICTS.map((district, d) => `<section class="district d${d}"><h3>${district}</h3><div class="cards">${[0, 1, 2, 3].map(n => {
         const i = d * 4 + n, { boss, id, name } = LEVELS[i], done = progress.of(i), open = progress.isOpen(i);
         return `<button class="card${done.done ? ' done' : ''}${boss ? ' boss' : ''}" ${open ? '' : 'disabled'} onclick="window.playLevel(${i})">
             <b>${boss ? '!' : Number(id) + 1}</b><span>${open ? name : boss ? 'Boss' : 'Locked'}</span>
-            <small>${open ? `${boss ? (done.done ? 'Beaten' : 'Boss fight') : `<span class="bones" role="img" aria-label="${done.bones.length} of 3 bones">${boneIcons(done.bones.length)}</span>`}${done.done ? clockText(done.time) : ''}` : 'Deliver the one before'}</small>
+            <small>${open ? `${boss ? (done.done ? 'Beaten' : 'Boss fight') : `<span class="bones" role="img" aria-label="${done.bones.length} of 3 bones">${boneIcons(done.bones.length)}</span>`}${done.done ? `${medalFor(TIMES[i], done.time) ? medal(medalFor(TIMES[i], done.time)) : ''}${clockText(done.time)}` : ''}` : 'Deliver the one before'}</small>
         </button>`;
     }).join('')}</div></section>`).join('');
 }
@@ -121,6 +194,23 @@ function announce(title, text) {
     clearTimeout(bannerTimer);
     bannerTimer = setTimeout(() => $('banner').classList.remove('shown'), 3800);
 }
+
+// ── Sound ───────────────────────────────────────────────────────
+
+for (const place of document.querySelectorAll('[data-sound]')) for (const [key, text] of [['music', 'MUSIC'], ['effects', 'SOUNDS']]) {
+    const button = Object.assign(document.createElement('button'), { className: 'btn btn-secondary', textContent: text });
+    button.dataset.key = key;
+    button.addEventListener('click', () => setSound(key, !sound.settings[key]));
+    place.append(button);
+}
+function setSound(key, on) {
+    if (key) sound.set(key, on);
+    for (const button of document.querySelectorAll('[data-key]')) button.setAttribute('aria-pressed', sound.settings[button.dataset.key]);
+}
+setSound();
+for (const type of ['pointerup', 'keydown']) window.addEventListener(type, () => sound.unlock(), true);
+document.addEventListener('click', e => { if (e.target.closest?.('button')) sound.effect('click'); });
+document.addEventListener('visibilitychange', () => sound.sleep(document.hidden));
 
 // ── Input: keyboard and touch buttons press the same codes ──────
 
@@ -153,9 +243,14 @@ document.addEventListener('keydown', e => {
     if (e.target.tagName === 'INPUT' || e.ctrlKey || e.metaKey || e.altKey) return;
     if (ACTIONS[e.code]) setTouchMode(false);
     if (e.code === 'KeyF' && !e.repeat) return window.toggleFullScreen();
+    if (e.code === 'KeyM' && !e.repeat) {
+        const on = !(sound.settings.music || sound.settings.effects);
+        for (const key of ['music', 'effects']) setSound(key, on);
+        return;
+    }
     if ((e.code === 'KeyP' || e.code === 'Escape') && !e.repeat) return window.togglePause();
     if (gameState !== 'playing') {
-        if (e.code !== 'Enter' || e.repeat || e.target.tagName === 'BUTTON') return;
+        if ((e.code !== 'Enter' && !(e.code === 'Space' && gameState === 'story')) || e.repeat || e.target.tagName === 'BUTTON') return;
         const button = [...document.querySelectorAll('.overlay:not(.hidden) .btn-primary')].find(b => b.offsetParent);
         e.preventDefault();
         return button?.click();
@@ -195,6 +290,7 @@ function tick() {
     animTime += DT;
     const wasGrounded = pose.grounded;
     updatePose();
+    hear(wasGrounded);
     for (const event of run.events.splice(0)) effect(event);
     if (pose.grounded && !wasGrounded) dust(8);
     else if (run.dog.state === 'run' && Math.random() < 0.16) dust(1);
@@ -219,14 +315,28 @@ function tick() {
     if (run.outcome) finish(run.outcome);
 }
 
+// Sounds of what the rules do not report: paws, and the machines nearby.
+let machines = new Map();
+function hear(wasGrounded) {
+    const { dog } = run;
+    if (wasGrounded && !dog.grounded && dog.vy < -300 && dog.knockback <= 0) sound.effect('jump');
+    if (!wasGrounded && dog.grounded) sound.effect('land');
+    for (const g of run.level.gadgets) {
+        if ((g.kind !== 'laser' && g.kind !== 'press') || Math.abs(g.x - dog.x) > 420) continue;
+        const on = g.kind === 'laser' ? laserPower(g, run.time) === 1 : pressState(g, run.time).down === 1;
+        if (on && machines.get(g) === false) sound.effect(g.kind);
+        machines.set(g, on);
+    }
+}
+
 const ARROWS = [['↖', '←', '↙'], ['↑', '', '↓'], ['↗', '→', '↘']];
 
 let hudText = '';
 function updateHud() {
     const [dx, dy] = goalDirection(run), arrow = ARROWS[dx + 1][dy + 1];
-    const text = run.hasNewspaper ? 'DELIVER TO KOSTAS' : run.news ? 'FIND NEWS' : 'BEAT THE BOSS';
+    const text = run.hasNewspaper ? `DELIVER TO ${PEOPLE[run.kostas.who ?? 'kostas'].toUpperCase()}` : run.news ? 'FIND NEWS' : 'BEAT THE BOSS';
     const label = dx < 0 ? `${arrow} ${text}` : `${text} ${arrow}`;
-    const key = `${run.score}|${run.lives}|${label}|${run.bones.size}|${run.endless}|${run.boss?.hp}|${Boolean(fighting())}`;
+    const key = `${run.score}|${run.lives}|${label}|${run.bones.size}|${run.endless}|${run.boss?.hp}|${Boolean(fighting())}|${Math.floor(run.time)}`;
     if (key === hudText) return;
     hudText = key;
     $('score').classList.toggle('hidden', !run.endless);
@@ -237,6 +347,8 @@ function updateHud() {
         $('boss-name').textContent = boss.name;
         $('boss-hp').innerHTML = Array.from({ length: boss.full }, (_, i) => `<i${i < boss.hp ? '' : ' class="lost"'}></i>`).join('');
     }
+    $('clock').classList.toggle('hidden', run.endless);
+    $('clock').textContent = clockText(run.time);
     $('bones').innerHTML = boneIcons(run.bones.size);
     $('score-val').textContent = run.score;
     $('news-status').textContent = label;
@@ -248,11 +360,15 @@ function finish(type) {
     if (run.endless) {
         if (type === 'victory') { // on to the next street
             const streets = run.streets + 1;
+            sound.effect('win');
             begin(nextStreet(run, endlessStreet(Math.random, streets)));
+            run.kostas.who = STREET_READERS[streets % STREET_READERS.length];
+            if (streets % 3 === 0) sound.song(DISTRICT_SONGS[streets / 3 % 4]);
             announce(`Street ${streets + 1}`, 'Delivered! +500');
             return;
         }
         setState('gameover');
+        sound.effect('over');
         $('go-title').textContent = 'WASTED';
         $('go-text').innerHTML = `Score: <span>${run.score}</span>`;
         $('go-retry').classList.add('hidden');
@@ -261,6 +377,7 @@ function finish(type) {
     }
     setState(type);
     if (type === 'gameover') {
+        sound.effect('over');
         $('go-title').textContent = 'OUCH!';
         $('go-text').textContent = run.hydrant ? 'Hermes needs a moment by the hydrant.' : 'Hermes needs a moment.';
         $('go-hs-input').classList.add('hidden');
@@ -274,9 +391,17 @@ function finish(type) {
     const { best } = progress.record(levelIndex, { bones: [...run.bones], time: run.time });
     const { boss } = LEVELS[levelIndex];
     $('win-bones').classList.toggle('hidden', boss);
-    $('win-text').textContent = last ? 'The last paper of the night. Good boy Hermes!' : 'Good boy Hermes! Kostas is happy.';
+    const { id, who } = LEVELS[levelIndex], won = medalFor(TIMES[levelIndex], run.time), better = MEDALS[(won ? MEDALS.indexOf(won) : 3) - 1];
+    sound.effect('win');
+    if (won) setTimeout(() => sound.effect('medal'), 700);
+    face($('win-face'), who);
+    $('win-name').textContent = PEOPLE[who];
+    $('win-text').textContent = THANKS[id];
     $('win-bones').innerHTML = boneIcons(run.bones.size);
+    $('win-medal').innerHTML = won ? medal(won) : '';
     $('win-time').textContent = `${clockText(run.time)}${best ? '  New best!' : ''}`;
+    $('win-goal').innerHTML = better ? `<span>${medal(better)} for ${clockText(TIMES[levelIndex][better])} or faster</span>` : '';
+    $('win-end').classList.toggle('hidden', !last);
     $('win-next').classList.toggle('hidden', last);
 }
 
@@ -314,6 +439,10 @@ function burst(count, x, y, speed, color, size, life, lift = 0) {
 
 function effect({ type, x, y, bonus, width = 0, text, weak, kind }) {
     const fall = (count, colors, size, speed = 320) => { for (let i = 0; i < count; i++) particles.push({ x: x + spread(30), y: y + spread(30), vx: spread(speed), vy: -Math.random() * speed * 0.8, gravity: 900, life: 0.5 + Math.random() * 0.5, color: colors[i % colors.length], size: size * (0.6 + Math.random() * 0.8) }); };
+    const noise = type === 'shot' ? { bolt: 'bolt', wave: 'wave' }[kind] ?? 'throw' : type === 'splash' && kind === 'wave' ? null : type;
+    if (noise) sound.effect(noise);
+    if (type === 'bigboom') sound.song(DISTRICT_SONGS[Math.floor(levelIndex / 4)]);
+    if (type === 'wake') sound.song('boss');
     if (type === 'tip') announce('Tip', text);
     if (type === 'break') fall(12, ['#8a6242', '#b48a5e', '#4e3524'], 9);
     if (type === 'smash') { fall(16, ['#8b98b0', '#56637e', '#ffd45e', '#ff7a4a'], 7, 420); shake = Math.max(shake, 5); }
@@ -589,23 +718,43 @@ function drawNews(e) {
     ctx.drawImage(imgs.news, x - 29, y - 29, 58, 58);
 }
 
-function drawKostas(e) {
-    const { barrel, flames, kostasSign } = sprites();
+// Stands at 0, 0; `hop` lifts somebody who sees the paper coming.
+function drawPerson(who, breath = 1, hop = 0) {
+    if (who === 'kostas') {
+        ctx.scale(-1, breath);
+        ctx.drawImage(imgs.kostas, -62, -124, 124, 124);
+        return;
+    }
+    const scale = 1.28;
+    ctx.scale(1, breath);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(person(who), -(WIDE + 2) / 2 * scale, -(TALL + 6) * scale - hop, (WIDE + 2) * scale, (TALL + 6) * scale);
+    ctx.imageSmoothingEnabled = true;
+}
+
+const nameSigns = new Map();
+function nameSign(who) {
+    if (!nameSigns.has(who)) nameSigns.set(who, neonSign(PEOPLE[who].toUpperCase(), CYAN));
+    return nameSigns.get(who);
+}
+
+// Whoever waits for the paper, by a fire, under a sign with the name.
+function drawReader(e) {
+    const who = e.who ?? 'kostas', { barrel, flames } = sprites(), sign = nameSign(who);
     const floor = e.y + e.height;
     const x = e.x, glow = 0.75 + Math.sin(sceneTime * 11) * 0.05 + Math.sin(sceneTime * 17) * 0.05;
     light(ctx, x + 108, floor - 50, 170, 130, AMBER, glow * 0.55);
     ctx.fillStyle = '#39435a';
     ctx.fillRect(x + 20, floor - 160, 4, 160);
     ctx.fillRect(x + 82, floor - 160, 4, 160);
-    ctx.drawImage(kostasSign.canvas, x + 53 - kostasSign.w / 2, floor - 176 - kostasSign.pad, kostasSign.w, kostasSign.h);
-    // He breathes, and his coffee steams.
+    ctx.drawImage(sign.canvas, x + 53 - sign.w / 2, floor - 176 - sign.pad, sign.w, sign.h);
+    // Everybody breathes, and the coffee of Kostas steams.
     const breath = 1 + Math.sin(sceneTime * 1.8) * 0.01;
     ctx.save();
     ctx.translate(x + 50, floor + 5);
-    ctx.scale(-1, breath);
-    ctx.drawImage(imgs.kostas, -62, -124, 124, 124);
+    drawPerson(who, breath, run.hasNewspaper && Math.abs(run.dog.x - x) < 500 ? Math.abs(Math.sin(sceneTime * 7)) * 5 : 0);
     ctx.restore();
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; who === 'kostas' && i < 3; i++) {
         const age = (sceneTime * 0.5 + i / 3) % 1;
         light(ctx, x + 36 + Math.sin(age * 6 + i) * 4, floor - 58 - age * 30, 6 + age * 6, 8 + age * 6, '200, 215, 235', 0.35 * (1 - age));
     }
@@ -629,10 +778,65 @@ function drawKostas(e) {
     }
 }
 
-const PAINTERS = { drone: drawDrone, news: drawNews, bone: drawBone, hydrant: drawHydrant, hobo: drawKostas };
+const PAINTERS = { drone: drawDrone, news: drawNews, bone: drawBone, hydrant: drawHydrant, hobo: drawReader };
 const CREATURES = { rat: drawRat, guard: drawGuard, turret: drawTurret, jumper: drawJumper };
 
+// The last picture: the smoke is gone and the sun comes up over the city.
+function drawEnding() {
+    const { width: w, height: h } = view, t = tale.sunrise === undefined ? 0 : Math.min(1, (sceneTime - tale.sunrise) / 5), ease = t * t * (3 - 2 * t);
+    const roof = h * (w < h ? 0.5 : w / h > 2.3 ? 0.48 : 0.42), sky = ctx.createLinearGradient(0, 0, 0, roof);
+    const blend = (a, b) => `rgb(${a.map((v, i) => Math.round(v + (b[i] - v) * ease)).join()})`;
+    sky.addColorStop(0, blend([14, 14, 34], [64, 110, 176]));
+    sky.addColorStop(0.55, blend([30, 24, 54], [240, 160, 138]));
+    sky.addColorStop(1, blend([50, 34, 66], [255, 214, 130]));
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, w, h);
+    const sunX = w * 0.62, sunY = roof - 30 - ease * h * 0.2;
+    light(ctx, sunX, sunY, h * 0.75, h * 0.6, '255, 180, 90', ease * 0.5);
+    ctx.fillStyle = `rgba(255, 252, 236, ${ease})`;
+    ctx.beginPath(); ctx.arc(sunX, sunY, 40, 0, Math.PI * 2); ctx.fill();
+    for (let i = 0; i < 7; i++) { // what is left of the smoke drifts off
+        const x = (i * 0.19 + 0.05) * w + ease * (i % 2 ? 260 : -260);
+        ctx.globalAlpha = (1 - ease) * 0.5;
+        ctx.fillStyle = '#0b0a18';
+        ctx.beginPath(); ctx.ellipse(x, h * (0.12 + (i % 3) * 0.09), 150, 34, 0, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    for (const [layer, base, step] of [[0, 0.17, 74], [1, 0.1, 98]]) { // the skyline
+        ctx.fillStyle = layer ? blend([16, 14, 34], [96, 62, 92]) : blend([26, 22, 48], [176, 112, 122]);
+        for (let i = 0; i * step < w + step; i++) {
+            const tall = h * base * (0.55 + ((i * 37 + layer * 11) % 10) / 10), x = i * step;
+            ctx.fillRect(x, roof - tall, step * 0.84, tall + 40);
+            ctx.fillRect(x + step * 0.3, roof - tall - 14, 4, 16);
+            if (layer) for (let n = 0; n < 6; n++) if ((i * 7 + n * 5) % 4 === 0) { ctx.save(); ctx.fillStyle = `rgba(255, 214, 120, ${0.9 - ease * 0.3})`; ctx.fillRect(x + 12 + (n % 3) * 20, roof - tall + 16 + Math.floor(n / 3) * 24, 8, 11); ctx.restore(); }
+        }
+    }
+    ctx.fillStyle = blend([30, 26, 48], [92, 66, 84]);
+    ctx.fillRect(0, roof, w, h - roof);
+    ctx.fillStyle = blend([72, 64, 100], [255, 206, 150]);
+    ctx.fillRect(0, roof, w, 3);
+    // Everybody is there, in two rows.
+    const all = STREET_READERS.slice(1), rows = w < 900 ? 2 : 1, each = all.length / rows;
+    all.forEach((who, i) => {
+        const row = Math.floor(i / each), x = w * (0.5 + ((i % each) + 0.5 - each / 2) / each * (rows === 1 ? 0.92 : 0.94)), scale = rows === 1 ? 0.8 : 0.66;
+        ctx.save();
+        ctx.translate(x, roof + 6 + row * 74);
+        ctx.scale(scale * (i % each < each / 2 ? -1 : 1), scale);
+        drawPerson(who, 1, ease > 0.5 ? Math.abs(Math.sin(sceneTime * 5 + i)) * 8 : 0);
+        ctx.restore();
+    });
+    const front = roof + (rows === 1 ? 78 : 168);
+    ctx.save(); ctx.translate(w / 2 + 62, front); drawPerson('kostas'); ctx.restore();
+    const [left, top, right, bottom] = POSES.idle.frames[Math.floor(sceneTime * 4) % 5], dw = (right - left) * DOG_SCALE, dh = (bottom - top) * DOG_SCALE;
+    ctx.drawImage(imgs.dog, left, top, right - left, bottom - top, w / 2 - 70, front - dh, dw, dh);
+    ctx.globalCompositeOperation = 'soft-light'; // warm light on everybody
+    ctx.fillStyle = `rgba(255, 190, 110, ${ease * 0.45})`;
+    ctx.fillRect(0, roof - 90, w, h);
+    ctx.globalCompositeOperation = 'source-over';
+}
+
 function draw() {
+    if (tale?.ending) return drawEnding();
     scenery.drawBehind(ctx, camera, view, sceneTime, run.level);
     ctx.save();
     const quake = calm.matches ? 0 : shake;

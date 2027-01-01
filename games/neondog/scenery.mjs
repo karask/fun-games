@@ -1,8 +1,8 @@
 // The world around Hermes, from the far city to the rain in front of it.
-import { TILE, AIR, SOLID, PUDDLE, WIRE, BELT_RIGHT, BELT_LEFT, GOO, SECRET, cellAt, CRATE, GATE, isSolid as solid } from './builder.mjs?v=4';
-import { laserPower, pressState, dripAt, ventOn, PRESS_HEAD } from './run.mjs?v=4';
-import { piece, light, signs, sprites, CYAN, PINK, AMBER, GREEN, RED } from './art.mjs?v=4';
-import { drawCrate, drawGate } from './creatures.mjs?v=4';
+import { TILE, AIR, SOLID, PUDDLE, WIRE, BELT_RIGHT, BELT_LEFT, GOO, SECRET, cellAt, CRATE, GATE, isSolid as solid } from './builder.mjs?v=5';
+import { laserPower, pressState, dripAt, ventOn, PRESS_HEAD } from './run.mjs?v=5';
+import { piece, light, signs, sprites, CYAN, PINK, AMBER, GREEN, RED } from './art.mjs?v=5';
+import { drawCrate, drawGate } from './creatures.mjs?v=5';
 
 // The same number for the same place every time, so nothing jumps about.
 export const pick = (n, salt = 0) => {

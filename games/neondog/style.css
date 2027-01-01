@@ -118,6 +118,31 @@ body {
 .win-row { display: flex; gap: 22px; align-items: center; font-size: 20px; color: #ffd32a; }
 .win-row .bone { width: 2em; height: 2em; }
 
+/* ── People who speak ────────────────────────────────────────── */
+
+.talk { display: flex; align-items: center; gap: 16px; width: 100%; max-width: 560px; padding: 14px 16px; text-align: left; background: rgba(14, 16, 32, 0.94); border: 2px solid rgba(0, 210, 211, 0.55); border-radius: 12px; }
+.portrait { flex: none; width: 104px; height: 104px; background: radial-gradient(circle at 50% 35%, #3a4a78, #141830); border-radius: 10px; image-rendering: pixelated; }
+.speech b { display: block; margin-bottom: 6px; font-size: 15px; letter-spacing: 1px; color: #ffd32a; }
+.speech p { font: 17px/1.45 system-ui, sans-serif; }
+#story-screen { justify-content: flex-end; padding-bottom: max(7vh, 24px); background: linear-gradient(rgba(5, 5, 12, 0.1) 40%, rgba(5, 5, 12, 0.75)); }
+#story-screen .speech { min-height: 102px; }
+.menu-buttons.side { flex-direction: row; }
+
+/* ── Medals, the clock and sound ─────────────────────────────── */
+
+.medal, .medal.gold { font-size: 1em; }
+.medal { display: inline-block; width: 1.35em; height: 1.35em; vertical-align: middle; border-radius: 50%; border: 0.16em solid; border-color: var(--rim); box-shadow: inset 0.12em 0.12em 0 rgba(255, 255, 255, 0.55); }
+.medal.gold { --face: #ffc933; --rim: #b87a0e; }
+.medal.gold, .medal.silver, .medal.bronze { background: var(--face); }
+.medal.silver { --face: #cfd8e6; --rim: #75839c; }
+.medal.bronze { --face: #d98a4e; --rim: #854620; }
+#win-goal, #pause-goal { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px 16px; font: 600 15px system-ui, sans-serif; color: #d4d4e0; }
+#win-goal:empty, #pause-goal:empty { display: none; }
+#clock { padding: 5px 10px; background: rgba(8, 9, 18, 0.72); border-radius: 8px; font-variant-numeric: tabular-nums; color: #ffe9b8; }
+.sound-buttons { display: flex; gap: 10px; }
+.sound-buttons .btn { min-height: 44px; padding: 8px 16px; font-size: 13px; letter-spacing: 1px; }
+.sound-buttons .btn[aria-pressed="false"] { color: #9a9cae; text-decoration: line-through; }
+
 /* ── Level map ───────────────────────────────────────────────── */
 
 #map-screen { justify-content: flex-start; background: rgba(5, 5, 12, 0.86); }
@@ -150,6 +175,7 @@ body {
 @media (max-width: 560px) {
     .cards { grid-template-columns: 1fr; }
     .card { min-height: 64px; }
+    .map-bar h2 { display: none; }
 }
 
 /* ── Short messages during play ──────────────────────────────── */
@@ -210,16 +236,26 @@ body {
 
 /* Sideways there is no room to stack them over the picture. */
 @media (orientation: landscape) and (max-height: 600px) {
+    #story-screen { flex-direction: row; justify-content: center; align-items: flex-end; }
     .pad-group.actions { display: flex; }
 }
 
 @media (max-width: 480px) {
     #hud { font-size: 12px; gap: 5px; }
     #score, #bones, .lives-display, #news-status { padding: 5px 7px; }
+    #clock { position: absolute; top: calc(56px + env(safe-area-inset-top)); left: 14px; padding: 4px 8px; }
+    #hud:has(~ #boss:not(.hidden)) #clock { visibility: hidden; }
+    .talk { gap: 12px; padding: 12px; }
+    .portrait { width: 84px; height: 84px; }
+    .speech p { font-size: 16px; }
 }
 @media (max-height: 480px) {
     .overlay { gap: 9px; padding: 12px; }
     .big-title { font-size: 34px; }
+    .talk { padding: 8px 12px; }
+    .portrait { width: 72px; height: 72px; }
+    #story-screen .speech { min-height: 76px; }
+    .speech p { font-size: 15px; }
     .menu-buttons { flex-direction: row; flex-wrap: wrap; justify-content: center; }
 }
 /* Large monitors */
