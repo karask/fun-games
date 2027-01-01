@@ -2,9 +2,11 @@ import { LEVELS, WORLDS } from './levels.js';
 import { LOOKS } from './looks.js';
 import { paintSurroundings } from './scene.js';
 import { paintPortrait } from './boss-art.js';
+import { starsOf } from './progress.js';
 import { createTerrain } from './terrain.js';
 
 const time = ms => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`;
+export const starText = stars => stars.filter(Boolean).map(() => '★').join('').padEnd(3, '☆');
 export const hearts = count => '♥'.repeat(count) + '♡'.repeat(3 - count);
 
 // A tiny plan of the level, so levels can be told apart at a glance; a boss shows its face.
@@ -51,9 +53,9 @@ export function createLevelMenu(container, progress, onPick) {
                 const open = progress.isOpen(level.index), best = progress.result(level.id);
                 button.disabled = !open;
                 button.classList.toggle('next', open && !best);
-                result.textContent = best ? hearts(best.hearts) : open ? 'Play' : 'Locked';
-                button.setAttribute('aria-label', (level.boss ? `Boss, ${level.name}. ` : `Level ${level.index + 1 - Math.floor(level.index / 5)}, ${level.name}. `) + (best ? `Finished with ${best.hearts} of 3 hearts, best time ${time(best.ms)}` : open ? 'Not finished yet' : 'Locked'));
-                button.title = level.name + (best ? ' · ' + time(best.ms) : '');
+                result.textContent = best ? starText(starsOf(best, level)) : open ? 'Play' : 'Locked';
+                button.setAttribute('aria-label', (level.boss ? `Boss, ${level.name}. ` : `Level ${level.index + 1 - Math.floor(level.index / 5)}, ${level.name}. `) + (best ? `${starsOf(best, level).filter(Boolean).length} of 3 stars, best time ${time(best.ms)}` : open ? 'Not finished yet' : 'Locked'));
+                button.title = level.name + (best ? ' · ' + time(best.ms) + ' · best combo ' + best.combo : '');
             }
             // Banners are painted one at a time after the screen is up.
             const paint = () => {

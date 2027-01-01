@@ -16,6 +16,8 @@ export const WORLDS = [
     { id: 'void', name: 'Star Void', note: 'The edges join up' },
 ];
 
+// The longest run of quick bites each level asks for, for its third star.
+const COMBOS = [4, 4, 5, 6, 4, 6, 6, 6, 7, 4, 4, 4, 4, 4, 5, 6, 6, 5, 5, 6, 7, 8, 7, 8, 7];
 export const LEVELS = [
     { id: 'first-bite', name: 'First Bite', apples: 8, step: 155, start: [6, 10], exit: [22, 5], hint: 'Eat all the apples, then slip into the burrow.' },
     { id: 'fallen-logs', name: 'Fallen Logs', apples: 10, step: 150, start: [5, 10], exit: [24, 10], hint: 'Walls hurt. Plan your way around them.', walls: upDown([6, 5, 16, 1]) },
@@ -46,4 +48,4 @@ export const LEVELS = [
     { id: 'event-horizon', name: 'Event Horizon', apples: 16, step: 134, start: [2, 9], exit: [14, 9], wrap: true, walls: both([8, 2, 1, 16]), gates: [[8, 7, 1, 6, 0], [19, 7, 1, 6, 1]], portals: [[[14, 4], [14, 15]]], rivals: [{ at: [25, 15], facing: 'left' }] },
     { id: 'serpent-star', name: 'The Serpent Star', apples: 20, step: 130, start: [2, 7], exit: [13, 9], wrap: true, walls: all([9, 5, 4, 1], [9, 5, 1, 4]), gates: [[13, 5, 2, 1, 0], [13, 14, 2, 1, 1]], portals: [[[4, 3], [23, 16]]], movers: [{ at: [6, 2], size: [3, 1], axis: 'x', reach: 13, ms: 240 }, { at: [6, 17], size: [3, 1], axis: 'x', reach: 13, start: 13, ms: 240 }] },
     { id: 'boss-serpent', name: 'The Void Serpent', apples: 16, step: 136, start: [4, 16], exit: [13, 9], hint: 'It hunts you. Keep turning, and never let it cut you off.', wrap: true, walls: all([8, 6, 2, 2]), boss: { kind: 'serpent', at: [22, 2], facing: 'left', length: 14 } },
-].map((level, index) => ({ ...level, index, world: WORLDS[Math.floor(index / 5)].id, number: index % 5 + 1 }));
+].map((level, index) => ({ ...level, index, combo: COMBOS[index], world: WORLDS[Math.floor(index / 5)].id, number: index % 5 + 1 }));

@@ -77,6 +77,22 @@ small { display: block; }
 .level-row button.next { border-color: var(--green); box-shadow: 0 0 14px #8dff4a66; }.level-row button.next small { color: var(--green); }
 .in-level .player-score strong { white-space: nowrap; font-size: 22px; }
 .in-level #speed-label { font-size: 17px; line-height: 1; letter-spacing: 2px; color: #ff6b95; }
+.level-row button:not(:disabled):not(.next) small { color: var(--gold); letter-spacing: 1px; }
+.play-actions small { font-size: 12px; color: var(--muted); }#levels-btn small { color: inherit; }
+.cards-screen { padding: 20px 0; }.cards-screen > .hint { font-size: 13px; padding: 10px 14px; background: #0a1030d9; border-radius: 12px; }
+.card-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }#opponent-list { grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); }
+.snake-card { -webkit-tap-highlight-color: transparent; display: grid; justify-items: center; gap: 4px; padding: 12px; background: #0a1030e6; border-radius: 14px; }
+.snake-card canvas { width: 100%; max-width: 210px; height: auto; }.snake-card strong { font-size: 15px; }.snake-card small { font-size: 12px; color: var(--muted); }
+.snake-card:disabled { opacity: 1; }.snake-card:disabled canvas { filter: brightness(.28) saturate(.5); }.snake-card:disabled small { color: var(--gold); }
+.snake-card[aria-pressed="true"] { border-color: var(--green); box-shadow: 0 0 14px #8dff4a66; }.snake-card[aria-pressed="true"] small { color: var(--green); }
+#result-stars { display: flex; justify-content: center; gap: 18px; margin: 4px 0 14px; }#result-stars > div { width: 88px; }
+#result-stars b { display: block; font-size: 52px; line-height: 1; color: #44517f; }#result-stars small { font-size: 12px; color: var(--muted); margin-top: 4px; }
+#result-stars .lit b { color: #ffd34d; text-shadow: 0 0 18px #ffb52e99; }#result-stars .lit small { color: var(--text); }
+#result-stars .new b { animation: pop .45s var(--wait) backwards cubic-bezier(.2, 1.8, .5, 1); }
+@keyframes pop { from { transform: scale(0) rotate(-120deg); opacity: 0; } }
+.reduced-effects #result-stars b { animation: none; }
+#result-skin { display: flex; align-items: center; gap: 12px; padding: 8px 14px; margin-bottom: 14px; border: 1px solid var(--gold); border-radius: 12px; background: #0a1030; }
+#result-skin canvas { width: 84px; height: auto; }#result-skin p { margin: 0; font-weight: 650; }
 .hint { color: var(--muted); font-size: 11px; line-height: 1.6; }
 .touch-hint { display: none; }
 .menu-main .hint { width: fit-content; margin: 8px 0; padding: 4px 10px; border-radius: 8px; background: #0a1030c9; }
@@ -156,8 +172,9 @@ canvas:focus-visible { outline: none; }
     .round-info { margin: 0; }.game-footer { display: none; }
     #touch-controls { grid-template-columns: repeat(3, 56px); padding: 0; }
     .overlay { padding: 12px 24px; }.overlay .eyebrow { margin-bottom: 4px; }.overlay h2 { margin-bottom: 4px; }
+    #result-stars { margin: 0 0 6px; }#result-stars b { font-size: 34px; }#result-skin { padding: 4px 12px; margin-bottom: 6px; }
     .overlay > p { margin-bottom: 8px; }.countdown strong { font-size: 64px; }
 }
 @media (max-width: 360px) { #app { padding-inline: 12px; }.difficulty-options span { padding: 12px 8px; }.difficulty-options small { font-size: 9px; }.hud { gap: 8px; }.round-info small { font-size: 9px; } }
-@media (prefers-reduced-motion: reduce) { button:active { transform: none; } }
+@media (prefers-reduced-motion: reduce) { #result-stars b { animation: none !important; } button:active { transform: none; } }
 .reduced-effects button:active { transform: none; }
