@@ -1,5 +1,5 @@
-import { light, dark, fade, gradient, radial, surface, glow } from './paint.mjs?v=stage-3';
-import { COURT } from './engine.mjs?v=stage-3';
+import { light, dark, fade, gradient, radial, surface, glow } from './paint.mjs?v=stage-4';
+import { COURT } from './engine.mjs?v=stage-4';
 
 export const SIDES = ['#ff3d8f', '#25d9ff'];
 const K = 4, PAD = 14, WIDE = COURT.paddleWidth;

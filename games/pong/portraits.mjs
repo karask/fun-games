@@ -1,4 +1,4 @@
-import { light, dark, fade, mix, gradient, radial, random, surface, glow } from './paint.mjs?v=stage-3';
+import { light, dark, fade, mix, gradient, radial, random, surface, glow } from './paint.mjs?v=stage-4';
 
 // Faces of the championship. Every portrait is drawn in a 200 x 200 square.
 // `mood` is 'calm', 'happy' (it won) or 'sad' (you won).
@@ -167,8 +167,47 @@ const FACES = {
         g.beginPath(); for (let i = 0; i < 10; i++) { const a = -1.571 + i * .6283, q = i % 2 ? 9 : 22; g.lineTo(100 + Math.cos(a) * q, 46 + Math.sin(a) * q); } g.closePath(); form(g, '#ffc928', [100, 42, 20]); add(g, () => glow(g, 100, 46, 34, '#ffc928', .6));
         both(s => { path(g, [[at(s, 50), 88], [at(s, 78), 54], [at(s, 58), 116]]); g.closePath(); form(g, '#ffc928', [at(s, 60), 86, 20]); eye(g, at(s, 20), 108, 12, '#1f8fff', m, { skin: '#a56c4c', brow: .4, lid: .26 }); g.strokeStyle = '#5a3320'; g.lineWidth = 4; path(g, [[at(s, 9), m === 'sad' ? 88 : 96], [at(s, 33), m === 'sad' ? 96 : 89]]); g.stroke(); }); mouth(g, 100, 140, 18, m, { teeth: 'flat' });
     },
+    overseer(g, c, m) { // Boss: an air-control machine with one great eye.
+        both(s => { for (const [y, w] of [[64, 92], [104, 99], [144, 88]]) { path(g, [[at(s, 40), y - 10], [at(s, w), y - 20], [at(s, w + 4), y + 2], [at(s, 40), y + 14]]); g.closePath(); form(g, '#59627f', [at(s, 70), y - 6, 34], c); add(g, () => glow(g, at(s, w - 6), y - 8, 14, c, 1)); } path(g, [[at(s, 30), 44], [at(s, 52), 2], [at(s, 50), 54]]); g.closePath(); form(g, '#8b94b4', [at(s, 44), 34, 24], c); });
+        g.beginPath(); for (let i = 0; i < 8; i++) g.lineTo(100 + Math.cos(i * .7854 + .3927) * 72, 102 + Math.sin(i * .7854 + .3927) * 72); g.closePath(); form(g, '#8a93b5', [100, 92, 72], c, 3);
+        g.strokeStyle = '#2b3148'; g.lineWidth = 2.5; for (let i = 0; i < 8; i++) { g.beginPath(); g.moveTo(100 + Math.cos(i * .7854) * 48, 102 + Math.sin(i * .7854) * 48); g.lineTo(100 + Math.cos(i * .7854) * 66, 102 + Math.sin(i * .7854) * 66); g.stroke(); }
+        oval(g, 100, 102, 46); g.fillStyle = '#0a0a16'; g.fill(); oval(g, 100, 102 + (m === 'sad' ? 8 : 0), 32, m === 'sad' ? 15 : m === 'happy' ? 24 : 32); g.fillStyle = radial(g, 100, 102, 34, [0, '#fff4d8'], [.3, '#ffb04a'], [.7, '#ff3d2e'], [1, '#5a0812']); g.fill(); oval(g, 100, 102 + (m === 'sad' ? 8 : 0), 8, 13); g.fillStyle = '#12040a'; g.fill();
+        add(g, () => glow(g, 100, 102, 70, c, .7)); path(g, [[54, m === 'sad' ? 62 : 74], [100, m === 'sad' ? 74 : 86], [146, m === 'sad' ? 62 : 74], [138, 54], [100, 62], [62, 54]]); g.closePath(); form(g, '#4a5270', [100, 68, 46], c); g.fillStyle = '#ffcf3d'; for (let i = 0; i < 5; i++) g.fillRect(70 + i * 13, 158, 8, 6); shine(g, 84, 84, 10, 5);
+    },
+    krakka(g, c, m) { // Boss: the octopus queen.
+        for (let i = 0; i < 7; i++) { const s = (i - 3) / 3, x = 100 + s * 50, e = 100 + s * 92, curl = i % 2 ? 1 : -1; g.lineCap = 'round'; for (const [w, tone] of [[21, dark('#b8324f', .6)], [16, '#c93f5c'], [6, light('#e0607a', .2)]]) { g.strokeStyle = tone; g.lineWidth = w; path(g, [[x, 122], [x + s * 20, 160, e, 156], [e + curl * 14, 166, e + curl * 4, 190]]); g.stroke(); } g.fillStyle = '#ffd0c0'; for (let k = 0; k < 3; k++) { oval(g, x + (e - x) * (.4 + k * .28), 146 + k * 7, 3); g.fill(); } }
+        path(g, [[42, 120], [18, 70, 46, 40], [70, 12, 100, 14], [130, 12, 154, 40], [182, 70, 158, 120], [130, 150, 100, 148], [70, 150, 42, 120]]); form(g, '#d9486a', [100, 76, 76], c, 3); for (const [x, y, r] of [[52, 62, 7], [64, 42, 5], [146, 58, 8], [134, 38, 5], [156, 84, 5], [44, 88, 5]]) { oval(g, x, y, r); g.fillStyle = '#8a1f4a88'; g.fill(); }
+        path(g, [[62, 34], [56, 2], [78, 18], [100, -8], [122, 18], [144, 2], [138, 34], [100, 24, 62, 34]]); form(g, '#ffd34d', [100, 16, 38]); for (const [x, t] of [[78, '#4fe3ff'], [100, '#ff4fa8'], [122, '#4fe3ff']]) { oval(g, x, 22, 4.5); form(g, t, [x, 22, 4]); }
+        both(s => { eye(g, at(s, 29), 86, 20, '#ffd23f', m, { slit: true, skin: '#a82c50', brow: .55, lid: .24 }); g.strokeStyle = '#5a0f30'; g.lineWidth = 3; path(g, [[at(s, 48), 78], [at(s, 60), 68]]); g.stroke(); }); mouth(g, 100, 122, 22, m, { teeth: 'sharp', open: true });
+    },
+    pyrax(g, c, m) { // Boss: a fire dragon.
+        add(g, () => glow(g, 100, 120, 110, '#ff5a14', .7)); both(s => { path(g, [[at(s, 34), 54], [at(s, 46), 10, at(s, 92), -4], [at(s, 84), 30, at(s, 60), 74]]); form(g, '#f0d9a8', [at(s, 58), 34, 36], '#ff8a3a'); for (let i = 0; i < 3; i++) { path(g, [[at(s, 56), 80 + i * 20], [at(s, 98 - i * 6), 76 + i * 28], [at(s, 54), 100 + i * 18]]); g.closePath(); form(g, '#a82418', [at(s, 72), 88 + i * 22, 22], c); } });
+        path(g, [[100, 28], [152, 34, 156, 84], [154, 112, 134, 126], [138, 176, 100, 180], [62, 176, 66, 126], [46, 112, 44, 84], [48, 34, 100, 28]]); form(g, '#d8392a', [100, 88, 70], '#ffc04a', 3);
+        for (let i = 0; i < 4; i++) { path(g, [[100 - 13 + i * 2, 46 + i * 17], [100, 32 + i * 17], [113 - i * 2, 46 + i * 17], [100, 56 + i * 17]]); g.closePath(); form(g, '#ff8a2e', [100, 44 + i * 17, 12]); }
+        both(s => { eye(g, at(s, 30), 84, 15, '#ffe14f', m, { slit: true, skin: '#8f1c18', brow: .65, lid: .22, white: '#fff0a0' }); path(g, [[at(s, 8), 70], [at(s, 54), 54], [at(s, 52), 66], [at(s, 12), 82]]); g.closePath(); form(g, '#7a1512', [at(s, 32), 68, 24]); oval(g, at(s, 13), 128, 6, 4); g.fillStyle = '#3a0608'; g.fill(); add(g, () => glow(g, at(s, 13), 126, 14, '#ffb02e', m === 'sad' ? .3 : 1)); }); mouth(g, 100, 146, 28, m, { teeth: 'sharp', open: true, color: '#ff7a1c' });
+    },
+    rime(g, c, m) { // Boss: the ice empress.
+        add(g, () => glow(g, 100, 70, 112, '#7fd6ff', .6)); for (let i = 0; i < 9; i++) { const a = -2.75 + i * .295, far = i % 2 ? 70 : 104; path(g, [[100 + Math.cos(a - .1) * 44, 92 + Math.sin(a - .1) * 44], [100 + Math.cos(a) * far, 92 + Math.sin(a) * far], [100 + Math.cos(a + .1) * 44, 92 + Math.sin(a + .1) * 44]]); g.closePath(); form(g, '#9fe4ff', [100 + Math.cos(a) * 66, 92 + Math.sin(a) * 66, 22], '#ffffff', 1.6); }
+        both(s => { path(g, [[at(s, 30), 52], [at(s, 78), 76, at(s, 62), 130], [at(s, 72), 170, at(s, 54), 196], [at(s, 28), 180, at(s, 34), 120]]); form(g, '#e8f4ff', [at(s, 52), 112, 46], '#8f9bff'); }); path(g, [[56, 88], [58, 46, 100, 44], [142, 46, 144, 88], [144, 128, 100, 166], [56, 128, 56, 88]]); form(g, '#b9dcf5', [100, 98, 54], '#8f6bff');
+        path(g, [[54, 82], [60, 42, 100, 40], [140, 42, 146, 82], [120, 60, 100, 74], [80, 60, 54, 82]]); form(g, '#f4faff', [100, 56, 46], '#8f9bff'); oval(g, 100, 64, 6, 9); form(g, '#b46bff', [100, 64, 8]); add(g, () => glow(g, 100, 64, 22, '#b46bff', .9));
+        both(s => { eye(g, at(s, 21), 100, 13, '#6a5bff', m, { skin: '#6f9fd8', lid: .34, brow: .5 }); g.strokeStyle = '#3a4f9a'; g.lineWidth = 3; path(g, [[at(s, 34), 96], [at(s, 45), 87]]); g.stroke(); path(g, [[at(s, 20), 122], [at(s, 27), 130], [at(s, 20), 140], [at(s, 15), 130]]); g.closePath(); g.fillStyle = '#e8fbff99'; g.fill(); }); mouth(g, 100, 138, 14, m, { color: '#3a2a7a' });
+    },
+    maw(g, c, m) { // Boss: a star that has collapsed and learned to grin.
+        add(g, () => { glow(g, 100, 100, 130, '#8f4bff', .9); g.save(); g.translate(100, 100); for (let i = 0; i < 5; i++) { g.rotate(1.2566); g.strokeStyle = fade(['#ff8f4f', '#d9a6ff', '#ffcf7a', '#8f6bff', '#ff5fa8'][i], .75); g.lineWidth = 7; g.lineCap = 'round'; g.beginPath(); for (let q = 0; q < 24; q++) { const d = 54 + q * 2.3; g.lineTo(Math.cos(q * .085) * d, Math.sin(q * .085) * d); } g.stroke(); } g.restore(); });
+        for (const [half, tone] of [[false, 1], [true, 0]]) { if (half) { oval(g, 100, 100, 58); g.fillStyle = radial(g, 100, 100, 60, [0, '#000000'], [.78, '#07020f'], [.93, '#4a1f8a'], [1, '#ffd9a0']); g.fill(); add(g, () => { g.strokeStyle = '#ffe3b0'; g.lineWidth = 3; g.stroke(); }); } g.save(); g.translate(100, 112); g.rotate(-.18); g.beginPath(); g.rect(-120, half ? 0 : -60, 240, 60); g.clip(); add(g, () => { for (let k = 0; k < 9; k++) { g.strokeStyle = fade(mix('#ff7a3a', '#fff0c8', 1 - k / 9), .85 - k * .07); g.lineWidth = 3; oval(g, 0, 0, 68 + k * 3.6, 15 + k * 1.5); g.stroke(); } }); g.restore(); }
+        add(g, () => both(s => { const y = m === 'sad' ? 86 : 80; glow(g, at(s, 23), y, 26, '#ffb04a', 1); path(g, m === 'sad' ? [[at(s, 36), y + 7], [at(s, 23), y - 8, at(s, 10), y - 3], [at(s, 22), y + 8, at(s, 36), y + 7]] : [[at(s, 38), y - 11], [at(s, 22), y - 6, at(s, 9), y + 6], [at(s, 28), y + 12, at(s, 38), y - 11]]); g.fillStyle = '#fff3cf'; g.fill(); }));
+        g.fillStyle = '#fff3cf'; add(g, () => { for (let i = -4; i < 4; i++) { const bend = m === 'sad' ? -1 : 1, y = 112 - bend * (i + .5) ** 2 * .8; path(g, [[100 + i * 8, y - 5], [104 + i * 8, y + 7], [108 + i * 8, y - 5]]); g.fill(); } glow(g, 100, 110, 34, '#ffb04a', .5); });
+    },
 };
 const BACK = { skyline: ['#5a2a9a', '#120a34'], lagoon: ['#1595a8', '#04263f'], magma: ['#a83214', '#220608'], aurora: ['#3a78c0', '#071a3c'], orbit: ['#6a2f9f', '#0a0624'] };
+
+// Only the face, without its backdrop: a boss looms under the glass with this.
+const figures = new Map();
+export function figure(foe, mood = 'calm') {
+    const key = `${foe.id}/${mood}`;
+    if (!figures.has(key)) { const canvas = surface(480, 480), g = canvas.getContext('2d'); g.scale(2.4, 2.4); g.translate(100, 104); g.scale(.9, .9); g.translate(-100, -100); g.lineJoin = 'round'; FACES[foe.id](g, foe.color, mood); figures.set(key, canvas); }
+    return figures.get(key);
+}
 
 const made = new Map();
 export function portrait(foe, size = 200, mood = 'calm') {

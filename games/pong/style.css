@@ -240,7 +240,7 @@ h1, .menu h2, .centered h2, .primary { font-style: italic; }
 /* Tour. */
 .mode-options strong { font-size: 18px; margin-bottom: 2px; }
 .mode-options span { padding: 12px; }
-.foe-options { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.foe-options { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
 .foe-options label { position: relative; cursor: pointer; }
 .foe-options input { position: absolute; opacity: 0; }
 .foe-options .foe-options span, .foe-options label > span { display: block; text-align: center; font-size: 12px; font-weight: 600; color: #c6cde0; background: none !important; }
@@ -269,7 +269,7 @@ h1, .menu h2, .centered h2, .primary { font-style: italic; }
     .mode-options span { padding: 8px 10px; }
     .mode-options small { font-size: 11px; }
     #foe-face { width: 34px; height: 34px; }
-    .scoreboard .player.cyan > span { overflow: hidden; text-overflow: ellipsis; max-width: 84px; }
+    .scoreboard .player.cyan > span { overflow: hidden; text-overflow: ellipsis; max-width: 27vw; }
     .centered { gap: 12px; }
 }
 @media (max-height: 560px) {
@@ -322,3 +322,35 @@ h1, .menu h2, .centered h2, .primary { font-style: italic; }
     .foe-options { max-width: 300px; }
     .foe-about { margin-bottom: 8px; }
 }
+
+/* Smashes, powers and bosses. */
+.match-footer { position: relative; }
+.smash { position: relative; overflow: hidden; flex: none; width: 190px; height: 46px; border: 2px solid #ffffff3d; border-radius: 14px; background: #0c0f20d9; color: #ffffffb0; font-size: 18px; font-style: italic; font-weight: 900; letter-spacing: .5px; touch-action: none; user-select: none; -webkit-user-select: none; }
+.smash i { position: absolute; inset: 0; transform-origin: left; transform: scaleX(var(--charge, 0)); background: linear-gradient(100deg, #7a2bd6, #ff3d8f); opacity: .6; transition: transform .2s; }
+.smash b { position: relative; text-shadow: 0 1px 4px #000a; }
+.smash[data-state="full"] { color: #fff; border-color: #ffe08a; animation: ready .7s ease-in-out infinite alternate; }
+.smash[data-state="full"] i { background: linear-gradient(100deg, #ff3d2e, #ff9a1c, #ffd84f); opacity: 1; }
+.smash[data-state="armed"] { color: #ffe9b0; border-color: #ff6a2e; }
+.smash[data-state="armed"] i { background: #8f1c18; opacity: 1; }
+@keyframes ready { from { box-shadow: 0 0 6px #ff9a1c99; } to { box-shadow: 0 0 26px #ff9a1c; } }
+.toast { position: absolute; left: 50%; top: 27%; translate: -50% 0; width: max-content; max-width: 94%; padding: 7px 16px; border-radius: 12px; background: #070616d1; border: 1.5px solid var(--tone); color: #fff; font-size: 17px; font-weight: 800; font-style: italic; text-align: center; pointer-events: none; animation: pop .18s ease-out; }
+@keyframes pop { from { opacity: 0; scale: .8; } }
+[data-court="upright"] .toast { top: 56%; }
+.foe-options .boss canvas { border-color: #ffcf5a99; }
+.foe-options .boss > span { color: #ffdf8f; }
+.foe-options label > span { line-height: 1.2; overflow-wrap: anywhere; }
+@media (pointer: coarse) {
+    [data-court="upright"] .match-footer { flex-wrap: nowrap; }
+    [data-court="upright"] .match-footer:has(#controls-hint:not([hidden])) { flex-wrap: wrap; }
+    [data-court="upright"] .smash { height: 56px; flex: 1 1 auto; max-width: 210px; min-width: 0; }
+    [data-court="upright"] .speed-track, [data-court="upright"] #speed-label { display: none; }
+}
+@media (max-height: 560px) {
+    .match-footer { display: contents; }
+    .match-footer > :not(.smash) { display: none; }
+    .smash { position: fixed; z-index: 1; right: 8px; bottom: 14px; width: 84px; height: 84px; border-radius: 50%; font-size: 15px; }
+    .smash i { transform-origin: bottom; transform: scaleY(var(--charge, 0)); }
+    .toast { top: 12%; font-size: 15px; }
+}
+@media (prefers-reduced-motion: reduce) { .smash, .toast { animation: none !important; } }
+@media (max-width: 620px) and (max-height: 700px) { .difficulty-options span { padding: 6px 4px; } legend { margin-bottom: 4px; } #arena-options canvas { aspect-ratio: 800 / 300; } }

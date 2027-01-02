@@ -1,4 +1,4 @@
-import { COURT } from './court.mjs?v=stage-3';
+import { COURT } from './court.mjs?v=stage-4';
 
 // Things that stand on a championship court. `x` is in court units and `y` is a
 // share of the distance between the walls, so a court works at any shape.
@@ -7,6 +7,7 @@ import { COURT } from './court.mjs?v=stage-3';
 //   block   a bar that shatters when hit and grows back for the next serve
 //   flow    a current that carries the ball sideways
 //   boost   a pad that speeds the ball up
+//   well    gravity that bends the ball towards its middle
 //   portal  a pair of holes: in through one, out through the other, once per shot
 const R = COURT.radius;
 const SLOWEST = .34; // Least share of its speed that the ball keeps towards a goal.
@@ -29,6 +30,14 @@ function steady(ball, vx, vy) {
     ball.vx = vx; ball.vy = vy;
 }
 
+// A swung paddle leaves the ball curving for a moment.
+export function drift(ball, step) {
+    if (!ball.curve) return;
+    steady(ball, ball.vx, ball.vy + ball.curve * step);
+    ball.curve *= 1 - step / .55;
+    if (Math.abs(ball.curve) < 12) ball.curve = 0;
+}
+
 // Applies every obstacle to the ball for one step. `gone` holds the shattered blocks.
 // The same function moves the real ball and looks ahead, so both always agree.
 export function touch(ball, things, time, height, step, gone, tell) {
@@ -39,10 +48,15 @@ export function touch(ball, things, time, height, step, gone, tell) {
             if (Math.abs(ball.x - thing.x) < thing.w / 2 && Math.abs(ball.y - thing.y * height) < thing.h * height / 2) steady(ball, ball.vx, ball.vy + thing.push * step);
             continue;
         }
+        if (thing.kind === 'well') {
+            const dx = thing.x - ball.x, dy = thing.y * height - ball.y, away = Math.hypot(dx, dy);
+            if (away > 1 && away < thing.r) { const pull = thing.pull * Math.sin(away / thing.r * Math.PI) * step; steady(ball, ball.vx + dx / away * pull, ball.vy + dy / away * pull); }
+            continue;
+        }
         if (thing.kind === 'boost') {
             const inside = Math.hypot(ball.x - thing.x, ball.y - thing.y * height) < thing.r + R * .5;
             if (inside && ball.pad !== i) {
-                ball.pad = i; ball.speed = Math.min(COURT.maxBallSpeed, ball.speed + 110); steady(ball, ball.vx, ball.vy);
+                ball.pad = i; ball.speed = Math.max(ball.speed, Math.min(COURT.maxBallSpeed, ball.speed + 110)); steady(ball, ball.vx, ball.vy);
                 tell?.({ type: 'boost', x: ball.x, y: ball.y, i });
             } else if (!inside && ball.pad === i) ball.pad = null;
             continue;

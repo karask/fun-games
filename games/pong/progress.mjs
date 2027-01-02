@@ -1,4 +1,4 @@
-import { FOES } from './foes.mjs?v=stage-3';
+import { FOES } from './foes.mjs?v=stage-4';
 
 const KEY = 'fun_games_pong_tour';
 

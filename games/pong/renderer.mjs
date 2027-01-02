@@ -1,8 +1,11 @@
-import { COURT, STEP } from './engine.mjs?v=stage-3';
-import { ARENAS, H as ARENA_H, paintArena } from './arenas.mjs?v=stage-3';
-import { SIDES, drawBat, drawBall } from './sprites.mjs?v=stage-3';
-import { drawZones, drawThings } from './obstacle-art.mjs?v=stage-3';
-import { light, fade, gradient, surface, glow } from './paint.mjs?v=stage-3';
+import { COURT, STEP, heatOf } from './engine.mjs?v=stage-4';
+import { POWERS } from './powers.mjs?v=stage-4';
+import { drawPowers, drawClouds, drawShots } from './power-art.mjs?v=stage-4';
+import { figure } from './portraits.mjs?v=stage-4';
+import { ARENAS, H as ARENA_H, paintArena } from './arenas.mjs?v=stage-4';
+import { SIDES, drawBat, drawBall } from './sprites.mjs?v=stage-4';
+import { drawZones, drawThings } from './obstacle-art.mjs?v=stage-4';
+import { light, fade, gradient, surface, glow } from './paint.mjs?v=stage-4';
 
 const L = COURT.width;
 
@@ -41,16 +44,18 @@ export class CourtRenderer {
         if (this.canvas.width !== width || this.canvas.height !== height || this.across !== across) this.stale = true;
         if (this.canvas.width !== width) this.canvas.width = width;
         if (this.canvas.height !== height) this.canvas.height = height;
-        this.across = across;
+        this.across = across; this.upright = upright;
         this.view = upright
             ? [0, -height / L, width / across, 0, 0, height]
             : [width / L, 0, 0, height / across, 0, 0];
     }
 
     reset() {
-        this.trail = []; this.sparks = []; this.rings = []; this.pulse = [0, 0];
-        this.goal = null; this.shake = 0; this.glowing = {}; this.color = '#ffffff';
+        this.trails = new Map(); this.loom = 0; this.sparks = []; this.rings = []; this.pulse = [0, 0];
+        this.goal = null; this.shake = 0; this.glowing = {}; this.glide = null;
     }
+
+    toneOf(ball) { return ball.owner === null || ball.owner === undefined ? this.arena.line : this.colors[ball.owner]; }
 
     burst(x, y, color, count, speed, life, toward = null) {
         for (let i = 0; i < count; i++) {
@@ -68,23 +73,41 @@ export class CourtRenderer {
         for (const i in this.glowing) this.glowing[i] = Math.max(0, this.glowing[i] - STEP * 4);
         match.glowing = this.glowing;
         if (this.goal && (this.goal.life -= STEP * 1.1) <= 0) this.goal = null;
-        if (match.phase === 'playing' && !calm) {
-            this.trail.push(match.ball.x, match.ball.y);
-            if (this.trail.length > 64) this.trail.splice(0, 2);
-        } else if (this.trail.length) this.trail.splice(0, 2);
-        const heat = (match.ball.speed - COURT.ballSpeed) / (COURT.maxBallSpeed - COURT.ballSpeed);
+        this.loom = Math.max(0, this.loom - STEP * .9);
+        if (match.boss.casting) this.loom = Math.min(1, this.loom + STEP * 3.5);
+        for (const ball of this.trails.keys()) if (!match.balls.includes(ball)) this.trails.delete(ball);
+        for (const ball of match.balls) {
+            if (!this.trails.has(ball)) this.trails.set(ball, []);
+            const trail = this.trails.get(ball);
+            if (match.phase === 'playing' && !calm) {
+                trail.push(ball.x, ball.y);
+                if (trail.length > 64) trail.splice(0, 2);
+                if (ball.base && Math.random() < .5) this.burst(ball.x, ball.y, Math.random() < .5 ? '#ffcf3d' : '#ff5a1c', 1, 110, .4);
+            } else if (trail.length) trail.splice(0, 2);
+        }
+        const heat = Math.min(1.3, heatOf(match.ball));
         for (const event of match.events) {
-            if (event.type === 'serve') this.color = '#ffffff';
             if (event.type === 'hit') {
-                this.pulse[event.side] = 1; this.color = this.colors[event.side];
-                this.rings.push({ x: event.x, y: event.y, color: this.color, life: 1, size: 34 + heat * 46 });
-                if (!calm) { this.burst(event.x, event.y, light(this.color, .4), 12 + Math.round(heat * 16), 150 + heat * 190, .45, event.side ? Math.PI : 0); this.shake = Math.max(this.shake, heat * .22); }
+                const color = this.colors[event.side];
+                this.pulse[event.side] = 1;
+                this.rings.push({ x: event.x, y: event.y, color, life: 1, size: 34 + heat * 46 });
+                if (!calm) { this.burst(event.x, event.y, light(color, .4), 12 + Math.round(heat * 16), 150 + heat * 190, .45, event.side ? Math.PI : 0); this.shake = Math.max(this.shake, heat * .22); }
+                if (event.smash) {
+                    for (const size of [80, 150]) this.rings.push({ x: event.x, y: event.y, color: '#ffb02e', life: 1, size });
+                    if (!calm) { this.burst(event.x, event.y, '#ffcf3d', 46, 420, .7, event.side ? Math.PI : 0); this.shake = .85; }
+                }
+            }
+            if (['power', 'struck', 'shield', 'split', 'armed', 'cast'].includes(event.type)) {
+                const tone = event.type === 'power' ? POWERS[event.kind].color : event.type === 'struck' ? (event.effect === 'freeze' ? '#8fe9ff' : '#ff6a2e') : event.type === 'shield' ? '#ffd84f' : event.type === 'armed' ? '#ff7a2e' : this.colors[1];
+                const side = event.side ?? 1, bat = match.paddles[side], x = event.x ?? bat.x + 6, y = event.y ?? bat.y + bat.height / 2;
+                for (const size of event.type === 'armed' ? [60] : [60, 120]) this.rings.push({ x, y, color: tone, life: 1, size });
+                if (!calm) { this.burst(x, y, light(tone, .3), 26, 240, .6); if (event.type === 'struck') this.shake = .8; }
             }
             if (['bump', 'shatter', 'boost', 'portal'].includes(event.type)) {
                 this.glowing[event.i] = 1;
                 const tone = { bump: this.arena.line, shatter: '#c8f6ff', boost: '#ffb84f', portal: '#c9a0ff' }[event.type];
                 this.rings.push({ x: event.x, y: event.y, color: tone, life: 1, size: event.type === 'bump' ? 30 : 60 });
-                if (event.type === 'portal') { this.trail = []; this.rings.push({ x: event.toX, y: event.toY, color: tone, life: 1, size: 60 }); if (!calm) this.burst(event.toX, event.toY, tone, 16, 170, .5); }
+                if (event.type === 'portal') { this.trails.clear(); this.rings.push({ x: event.toX, y: event.toY, color: tone, life: 1, size: 60 }); if (!calm) this.burst(event.toX, event.toY, tone, 16, 170, .5); }
                 if (!calm) this.burst(event.x, event.y, tone, event.type === 'shatter' ? 34 : 10, event.type === 'shatter' ? 250 : 150, event.type === 'shatter' ? .7 : .4);
             }
             if (event.type === 'wall') {
@@ -92,8 +115,8 @@ export class CourtRenderer {
                 if (!calm) this.burst(event.x, event.y, this.arena.line, 7, 130, .35, event.y < this.across / 2 ? Math.PI / 2 : -Math.PI / 2);
             }
             if (event.type === 'point') {
-                const end = event.side ? 0 : L, y = this.trail.at(-1) ?? this.across / 2;
-                this.trail = [];
+                const end = event.side ? 0 : L, y = event.y;
+                this.trails.clear();
                 this.goal = { end, y, color: this.colors[event.side], life: 1 };
                 for (const size of [90, 170, 260]) this.rings.push({ x: end, y, color: this.colors[event.side], life: 1, size });
                 if (!calm) { this.burst(end, y, light(this.colors[event.side], .35), 70, 460, .95, end ? Math.PI : 0); this.shake = 1; }
@@ -171,6 +194,7 @@ export class CourtRenderer {
         ctx.save(); ctx.translate(0, (across - ARENA_H) / 2); arena.live(ctx, t); ctx.restore();
         ctx.setTransform(1, 0, 0, 1, 0, 0);
         ctx.drawImage(this.overlay, 0, 0);
+        if (match.foe?.boss) this.drawBoss(ctx, match, t);
         const jolt = this.shake ** 2 * 9;
         ctx.setTransform(...this.view); ctx.translate(Math.sin(t * 71) * jolt, Math.cos(t * 57) * jolt);
         ctx.globalCompositeOperation = 'lighter';
@@ -192,10 +216,11 @@ export class CourtRenderer {
             if (ring.wall) { ctx.save(); ctx.translate(ring.x, ring.y); ctx.scale(1, .22); glow(ctx, 0, 0, 90, ring.color, ring.life); ctx.restore(); }
         }
         if (match.things.length) { ctx.globalCompositeOperation = 'source-over'; drawZones(ctx, match, arena.id, t); drawThings(ctx, match, arena.id, t); ctx.globalCompositeOperation = 'lighter'; }
-        const ball = match.ball, heat = (ball.speed - COURT.ballSpeed) / (COURT.maxBallSpeed - COURT.ballSpeed);
-        this.drawTrail(ctx, heat);
+        const ball = match.ball;
+        for (const one of match.balls) this.drawTrail(ctx, one);
         ctx.globalCompositeOperation = 'source-over';
         for (const side of [0, 1]) drawBat(ctx, side, match.paddles[side], this.colors[side], this.pulse[side], t);
+        drawPowers(ctx, match, this.colors, this.upright ? Math.PI / 2 : 0, t);
         ctx.globalCompositeOperation = 'lighter';
         ctx.lineCap = 'round';
         for (const spark of this.sparks) {
@@ -212,14 +237,26 @@ export class CourtRenderer {
             ctx.restore();
         }
         ctx.globalCompositeOperation = 'source-over';
-        if (match.phase !== 'over') drawBall(ctx, ball.x, ball.y, this.color === '#ffffff' ? arena.line : this.color, heat, t);
+        if (match.phase !== 'over') for (const one of match.balls) drawBall(ctx, one.x, one.y, one.base ? '#ff8a1c' : this.toneOf(one), Math.min(1.3, heatOf(one)), t);
+        // Ink covers the ball; shots stay in sight.
+        if (match.boss.clouds.length) drawClouds(ctx, match, t);
+        if (match.boss.shots.length) drawShots(ctx, match, t);
     }
 
-    drawTrail(g, heat) {
-        const points = this.trail, count = points.length / 2;
+    // A boss looms under its half of the glass and flares up before each move.
+    drawBoss(g, match, t) {
+        const size = 250 + this.loom * 26, angry = match.boss.angry;
+        g.save(); g.setTransform(...this.view); g.translate(this.upright ? 628 : 640, this.across / 2); g.rotate(this.upright ? Math.PI / 2 : 0);
+        // The view stretches nothing, so a plain quarter turn keeps the face upright.
+        g.globalAlpha = .4 + this.loom * .32; g.globalCompositeOperation = 'lighter'; glow(g, 0, 0, size * .8, angry ? '#ff3d2e' : match.foe.color, .5 + this.loom * .5); g.globalCompositeOperation = 'source-over';
+        g.drawImage(figure(match.foe, match.winner === 0 ? 'sad' : 'calm'), -size / 2, -size / 2 + Math.sin(t * 1.4) * 5, size, size); g.restore();
+    }
+
+    drawTrail(g, ball) {
+        const points = this.trails.get(ball) || [], count = points.length / 2, heat = Math.min(1.3, heatOf(ball));
         if (count < 3) return;
-        const color = this.color === '#ffffff' ? this.arena.line : this.color;
-        for (const [wide, tone, alpha] of [[COURT.radius * (1.5 + heat), color, .3], [COURT.radius, light(color, .3), .55], [COURT.radius * .45, '#ffffff', .8]]) {
+        const color = ball.base ? '#ff5a1c' : this.toneOf(ball), wider = ball.base ? 1.7 : 1;
+        for (const [wide, tone, alpha] of [[COURT.radius * (1.5 + heat) * wider, color, .3], [COURT.radius * wider, light(color, .3), .55], [COURT.radius * .45 * wider, ball.base ? '#ffe9a0' : '#ffffff', .8]]) {
             g.lineCap = 'round';
             for (let i = 2; i < count; i += 2) {
                 const at = i / count;
