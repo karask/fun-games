@@ -19,6 +19,12 @@ first-to-five match against the CPU or another player on the same device.
   increases to a cap, with a minimum horizontal speed to avoid vertical stalls.
 - A short serve countdown, first to five, pause/resume, automatic pause on lost
   focus, full match reset, immediate rematch, and optional record entry.
+- Five courts to choose from (Skyline, Lagoon, Magma, Aurora, Orbit). Each is seen
+  from straight above through a sheet of glass, so it has no "up" and can be turned.
+  All art is painted in code: `arenas.mjs` (what lies below), `sprites.mjs` (paddles
+  and ball), `paint.mjs` (helpers). The choice is saved in `fun_games_pong_court`.
+- Still pictures are painted once and kept; only small moving parts are drawn each
+  frame. Reduced motion stops the movement, sparks, shake and the menu's demo rally.
 - Distinct pink/cyan sides, visible rally and speed indicators, restrained
   hit/trail effects, optional synthesized sound, and reduced motion.
 - Preserve the existing `pong` longest-rally leaderboard and Arcade Hub launch.

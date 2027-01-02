@@ -1,7 +1,8 @@
 import { getHighScores, saveHighScore } from '../../assets/highscore.js';
-import { PongMatch, FrameClock, COURT } from './engine.mjs?v=stage-1';
-import { courtFor, acrossAt, sideAt } from './layout.mjs?v=stage-1';
-import { CourtRenderer } from './renderer.mjs?v=stage-1';
+import { PongMatch, FrameClock, COURT } from './engine.mjs?v=stage-2';
+import { courtFor, acrossAt, sideAt } from './layout.mjs?v=stage-2';
+import { ARENAS, arenaById, paintArena } from './arenas.mjs?v=stage-2';
+import { CourtRenderer } from './renderer.mjs?v=stage-2';
 
 const $ = id => document.getElementById(id);
 const canvas = $('gameCanvas');
@@ -35,7 +36,7 @@ function renderRecords() {
     const scores = records();
     if (!scores.length) {
         const empty = document.createElement('li');
-        empty.className = 'empty'; empty.textContent = 'A clean slate. How long can you keep it alive?';
+        empty.className = 'empty'; empty.textContent = 'No records yet. How long can you keep the ball alive?';
         list.append(empty);
     }
     scores.forEach((entry, index) => {
@@ -74,8 +75,8 @@ function tone(type) {
     oscillator.onended = () => { oscillator.disconnect(); gain.disconnect(); };
 }
 function updateSoundButton() {
-    write('sound-btn', sound ? 'Sound on' : 'Sound off');
     $('sound-btn').setAttribute('aria-pressed', String(sound));
+    $('sound-btn').title = sound ? 'Sound on' : 'Sound off';
 }
 $('sound-btn').addEventListener('click', () => {
     sound = !sound; prepareAudio(); updateSoundButton();
@@ -84,6 +85,48 @@ $('sound-btn').addEventListener('click', () => {
     if (['playing', 'serving'].includes(match.phase)) canvas.focus({ preventScroll: true });
 });
 
+// Court picker. The small pictures are painted after the menu is on screen.
+const ARENA_KEY = 'fun_games_pong_court';
+let savedArena = null;
+try { savedArena = localStorage.getItem(ARENA_KEY); } catch { /* The first court is fine. */ }
+for (const arena of ARENAS) {
+    const label = document.createElement('label'), radio = document.createElement('input'), card = document.createElement('span');
+    Object.assign(radio, { type: 'radio', name: 'arena', value: arena.id, checked: arena === arenaById(savedArena) });
+    card.textContent = arena.name; label.append(radio, card); $('arena-options').append(label);
+    radio.addEventListener('change', () => {
+        renderer.setArena(arena); tintPage(arena);
+        try { localStorage.setItem(ARENA_KEY, arena.id); } catch { /* Lasts for this visit. */ }
+    });
+}
+function tintPage(arena) {
+    $('game-container').style.setProperty('--line', arena.line);
+    document.body.style.backgroundColor = arena.glass;
+}
+function paintThumbnails(index = 0) {
+    if (index === ARENAS.length) return;
+    const picture = paintArena(ARENAS[index], .25);
+    $('arena-options').children[index].lastChild.prepend(picture);
+    setTimeout(paintThumbnails, 30, index + 1);
+}
+renderer.setArena(arenaById(savedArena)); tintPage(arenaById(savedArena));
+setTimeout(paintThumbnails, 120);
+
+// Behind the menu, two computer players keep a rally going.
+const demo = new PongMatch(), demoAim = [0, 0];
+function startDemo() {
+    demo.start({ mode: 'versus' }); demo.resize(match.height); demo.serveTime = .3; renderer.reset();
+}
+function stepDemo() {
+    demo.step([0, 1].map(side => {
+        const coming = demo.phase === 'playing' && (side ? demo.ball.vx > 0 : demo.ball.vx < 0);
+        const goal = coming ? demo.arrival(side).y + demoAim[side] : demo.height / 2, centre = demo.paddles[side].y + COURT.paddleHeight / 2;
+        return { target: centre + Math.max(-3.2, Math.min(3.2, goal - centre)) };
+    }));
+    for (const event of demo.events) if (event.type === 'hit') demoAim[event.side] = (Math.random() - .5) * 74;
+    if (demo.rally > 22 || demo.phase === 'over') startDemo();
+    renderer.step(demo);
+}
+
 function startMatch() {
     clearInput(); prepareAudio(); renderer.reset();
     match.start(options());
@@ -91,7 +134,7 @@ function startMatch() {
     write('announcer', `Match started. ${match.mode === 'solo' ? 'You versus CPU' : 'Two players'}. First to five.`);
 }
 function showMenu() {
-    clearInput(); renderer.reset(); match.start(options()); match.phase = 'menu';
+    clearInput(); match.start(options()); match.phase = 'menu'; startDemo();
     renderRecords(); syncUI(); $('start-btn').focus({ preventScroll: true });
 }
 function pause(reason = 'Your rally will be right here.') {
@@ -134,7 +177,7 @@ $('main-menu-btn').addEventListener('click', showMenu);
 $('pause-menu-btn').addEventListener('click', showMenu);
 $('pause-btn').addEventListener('click', () => pause());
 $('resume-btn').addEventListener('click', resume);
-for (const radio of document.querySelectorAll('input[type="radio"]')) radio.addEventListener('change', () => {
+for (const radio of document.querySelectorAll('.match-setup input[type="radio"]')) radio.addEventListener('change', () => {
     const choice = options();
     $('difficulty-field').disabled = choice.mode === 'versus';
     match.mode = choice.mode; match.difficulty = choice.difficulty; updateHints(); syncUI();
@@ -170,8 +213,8 @@ function syncUI() {
         write('serve-label', match.lastScorer === null ? 'GET READY' : `${playerName(match.lastScorer).toUpperCase()} ${match.mode === 'solo' && match.lastScorer === 0 ? 'SCORE' : 'SCORES'}`);
         write('serve-count', Math.ceil(match.serveTime));
         write('serve-direction', upright
-            ? (match.ball.vx > 0 ? 'SERVING UP ↑' : 'SERVING DOWN ↓')
-            : (match.ball.vx > 0 ? 'SERVING RIGHT →' : '← SERVING LEFT'));
+            ? (match.ball.vx > 0 ? 'Serving up ↑' : 'Serving down ↓')
+            : (match.ball.vx > 0 ? 'Serving right →' : '← Serving left'));
     }
 }
 
@@ -182,7 +225,7 @@ function fitCourt() {
     if (!stage.width || !stage.height) return;
     const court = courtFor(stage.width, stage.height), turned = court.upright !== upright;
     upright = court.upright;
-    match.resize(court.across);
+    match.resize(court.across); demo.resize(court.across);
     $('game-container').dataset.court = upright ? 'upright' : 'wide';
     $('court').style.width = `${court.width}px`;
     $('court').style.height = `${court.height}px`;
@@ -268,15 +311,16 @@ document.addEventListener('contextmenu', event => { if (live()) event.preventDef
 
 function gameLoop(timestamp) {
     clock.advance(timestamp, () => {
+        if (match.phase === 'menu') { if (!renderer.motion.matches) stepDemo(); return; }
         match.step(input());
-        if (match.phase === 'playing' || match.phase === 'serving' || match.events.length) renderer.step(match);
+        if (match.phase !== 'paused') renderer.step(match);
         for (const event of match.events) {
             tone(event.type);
             if (event.type === 'point') write('announcer', `${playerName(event.side)} scored. ${match.scores[0]} to ${match.scores[1]}.`);
         }
     });
-    syncUI(); renderer.draw(match);
+    syncUI(); renderer.draw(match.phase === 'menu' ? demo : match);
     requestAnimationFrame(gameLoop);
 }
-renderRecords(); updateSoundButton(); fitCourt(); syncUI();
+renderRecords(); updateSoundButton(); fitCourt(); startDemo(); syncUI();
 requestAnimationFrame(gameLoop);
