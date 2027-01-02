@@ -1,8 +1,11 @@
 import { getHighScores, saveHighScore } from '../../assets/highscore.js';
-import { PongMatch, FrameClock, COURT } from './engine.mjs?v=stage-2';
-import { courtFor, acrossAt, sideAt } from './layout.mjs?v=stage-2';
-import { ARENAS, arenaById, paintArena } from './arenas.mjs?v=stage-2';
-import { CourtRenderer } from './renderer.mjs?v=stage-2';
+import { PongMatch, FrameClock, COURT } from './engine.mjs?v=stage-3';
+import { FOES, foesOf } from './foes.mjs?v=stage-3';
+import { portrait } from './portraits.mjs?v=stage-3';
+import { Tour } from './progress.mjs?v=stage-3';
+import { courtFor, acrossAt, sideAt } from './layout.mjs?v=stage-3';
+import { ARENAS, arenaById, paintArena } from './arenas.mjs?v=stage-3';
+import { CourtRenderer } from './renderer.mjs?v=stage-3';
 
 const $ = id => document.getElementById(id);
 const canvas = $('gameCanvas');
@@ -19,11 +22,17 @@ function write(id, value) {
     const element = $(id), text = String(value);
     if (element.textContent !== text) element.textContent = text;
 }
+let storage = null;
+try { storage = localStorage; } catch { /* Progress lasts for this visit. */ }
+const tour = new Tour(storage);
+let foe = tour.next();
+const chosenMode = () => document.querySelector('input[name="mode"]:checked').value;
+// A tour match is a solo match against a named opponent.
 function options() {
-    return { mode: document.querySelector('input[name="mode"]:checked').value,
-        difficulty: document.querySelector('input[name="difficulty"]:checked').value };
+    const mode = chosenMode(), difficulty = document.querySelector('input[name="difficulty"]:checked').value;
+    return mode === 'tour' ? { mode: 'solo', difficulty, foe, relief: tour.relief(foe) } : { mode, difficulty };
 }
-function playerName(side) { return match.mode === 'solo' ? (side === 0 ? 'You' : 'CPU') : `Player ${side + 1}`; }
+function playerName(side) { return match.mode === 'solo' ? (side === 0 ? 'You' : match.foe?.name || 'CPU') : `Player ${side + 1}`; }
 function records() {
     try {
         return getHighScores('pong').filter(entry => entry && typeof entry.name === 'string' &&
@@ -92,9 +101,15 @@ try { savedArena = localStorage.getItem(ARENA_KEY); } catch { /* The first court
 for (const arena of ARENAS) {
     const label = document.createElement('label'), radio = document.createElement('input'), card = document.createElement('span');
     Object.assign(radio, { type: 'radio', name: 'arena', value: arena.id, checked: arena === arenaById(savedArena) });
-    card.textContent = arena.name; label.append(radio, card); $('arena-options').append(label);
+    const picture = document.createElement('canvas'); picture.width = 200; picture.height = 145;
+    card.append(picture, arena.name); label.append(radio, card); $('arena-options').append(label);
     radio.addEventListener('change', () => {
-        renderer.setArena(arena); tintPage(arena);
+        if (chosenMode() === 'tour') {
+            const here = foesOf(arena.id);
+            chooseFoe(here.find(one => tour.isOpen(one) && !tour.beaten.has(one.id)) || here.filter(one => tour.isOpen(one)).at(-1));
+            return;
+        }
+        savedArena = arena.id; renderer.setArena(arena); tintPage(arena);
         try { localStorage.setItem(ARENA_KEY, arena.id); } catch { /* Lasts for this visit. */ }
     });
 }
@@ -104,12 +119,41 @@ function tintPage(arena) {
 }
 function paintThumbnails(index = 0) {
     if (index === ARENAS.length) return;
-    const picture = paintArena(ARENAS[index], .25);
-    $('arena-options').children[index].lastChild.prepend(picture);
+    $('arena-options').children[index].querySelector('canvas').getContext('2d').drawImage(paintArena(ARENAS[index], .25), 0, 0);
     setTimeout(paintThumbnails, 30, index + 1);
 }
-renderer.setArena(arenaById(savedArena)); tintPage(arenaById(savedArena));
 setTimeout(paintThumbnails, 120);
+
+// The tour: worlds on the left, the four opponents of the chosen world beside them.
+function paintFace(canvas, one, mood = 'calm') {
+    canvas.getContext('2d').drawImage(portrait(one, canvas.width, mood), 0, 0);
+}
+function chooseFoe(one) { foe = one; refreshPicker(); }
+function refreshPicker() {
+    const mode = chosenMode(), touring = mode === 'tour', arena = touring ? arenaById(foe.world) : arenaById(savedArena);
+    $('foe-field').hidden = !touring; $('difficulty-field').hidden = mode !== 'solo';
+    write('arena-legend', touring ? `World · ${tour.beaten.size} of ${FOES.length} beaten` : 'Court');
+    for (const radio of document.querySelectorAll('input[name="arena"]')) {
+        radio.checked = radio.value === arena.id;
+        radio.disabled = touring && !tour.isOpen(foesOf(radio.value)[0]);
+        radio.parentElement.classList.toggle('locked', radio.disabled);
+    }
+    renderer.setArena(arena); tintPage(arena); renderer.setFoe(touring ? foe : null);
+    if (!touring) return;
+    write('foe-legend', `${arena.name} opponents`);
+    $('foe-options').replaceChildren(...foesOf(foe.world).map(one => {
+        const label = document.createElement('label'), radio = document.createElement('input'), card = document.createElement('span'), face = document.createElement('canvas');
+        const open = tour.isOpen(one), won = tour.beaten.has(one.id);
+        Object.assign(radio, { type: 'radio', name: 'foe', value: one.id, checked: one === foe, disabled: !open });
+        radio.setAttribute('aria-label', `${one.name}${won ? ', beaten' : open ? '' : ', locked'}`);
+        face.width = face.height = 160; paintFace(face, one, won ? 'sad' : 'calm');
+        label.className = won ? 'won' : open ? '' : 'locked';
+        card.append(face, one.name); label.append(radio, card);
+        radio.addEventListener('change', () => { chooseFoe(one); document.querySelector('input[name="foe"]:checked').focus({ preventScroll: true }); });
+        return label;
+    }));
+    write('foe-about', `${foe.about}${tour.relief(foe) ? ` ${foe.name} is getting tired.` : ''}`);
+}
 
 // Behind the menu, two computer players keep a rally going.
 const demo = new PongMatch(), demoAim = [0, 0];
@@ -128,14 +172,20 @@ function stepDemo() {
 }
 
 function startMatch() {
-    clearInput(); prepareAudio(); renderer.reset();
+    clearInput(); prepareAudio(); refreshPicker(); renderer.reset();
     match.start(options());
+    if (match.foe) {
+        // Time to meet the opponent before the first serve.
+        match.serveTime = 2.6;
+        paintFace($('foe-card-face'), foe); paintFace($('foe-face'), foe);
+        write('foe-card-name', foe.name); write('foe-card-says', foe.says);
+    }
     updateHints(); syncUI(); canvas.focus({ preventScroll: true });
-    write('announcer', `Match started. ${match.mode === 'solo' ? 'You versus CPU' : 'Two players'}. First to five.`);
+    write('announcer', `Match started. ${match.mode === 'solo' ? `You versus ${playerName(1)}` : 'Two players'}. First to five.`);
 }
 function showMenu() {
     clearInput(); match.start(options()); match.phase = 'menu'; startDemo();
-    renderRecords(); syncUI(); $('start-btn').focus({ preventScroll: true });
+    refreshPicker(); renderRecords(); syncUI(); $('start-btn').focus({ preventScroll: true });
 }
 function pause(reason = 'Your rally will be right here.') {
     if (!['playing', 'serving'].includes(match.phase)) return;
@@ -148,9 +198,27 @@ function resume() {
     clearInput(); prepareAudio(); match.resume(); syncUI(); canvas.focus({ preventScroll: true });
     write('announcer', 'Match resumed.');
 }
+function finishTour() {
+    const one = match.foe, won = match.winner === 0;
+    $('result-face').hidden = $('result-note').hidden = !one; $('next-btn').hidden = !(one && won);
+    $('rematch-btn').className = one && won ? 'quiet' : 'primary';
+    write('rematch-btn', one && !won ? 'TRY AGAIN' : one ? 'Replay' : 'PLAY AGAIN');
+    if (!one) return;
+    const first = won && !tour.beaten.has(one.id), before = tour.finished;
+    tour.record(one, won);
+    paintFace($('result-face'), one, won ? 'sad' : 'happy');
+    const next = FOES[FOES.indexOf(one) + 1];
+    foe = won && next ? next : one;
+    $('next-btn').hidden = !won || !next;
+    if ($('next-btn').hidden) $('rematch-btn').className = 'primary';
+    write('result-note', tour.finished && !before ? 'You beat all 20 opponents. You are the Cyber Pong champion!'
+        : won ? (first && next ? (next.world === one.world ? `${next.name} is next.` : `${arenaById(next.world).name} is open. ${next.name} is waiting.`) : `${one.name} loses again.`)
+            : tour.relief(one) ? `${one.name} is getting tired. Try once more.` : one.about);
+}
 function finishMatch() {
     clearInput();
-    const title = match.mode === 'solo' ? (match.winner === 0 ? 'YOU WIN.' : 'CPU WINS.') : `PLAYER ${match.winner + 1} WINS.`;
+    const title = match.mode === 'solo' ? (match.winner === 0 ? 'YOU WIN' : `${playerName(1).toUpperCase()} WINS`) : `PLAYER ${match.winner + 1} WINS`;
+    finishTour();
     write('winner-text', title);
     $('winner-text').className = match.winner === 0 ? 'pink' : 'cyan';
     write('final-score', `${match.scores[0]} — ${match.scores[1]}`);
@@ -158,7 +226,7 @@ function finishMatch() {
     const scores = records();
     $('record-form').hidden = !(match.bestRally > 0 && (scores.length < 5 || match.bestRally > scores.at(-1).score));
     $('record-form').reset(); write('record-status', '');
-    $('rematch-btn').focus({ preventScroll: true });
+    $($('next-btn').hidden ? 'rematch-btn' : 'next-btn').focus({ preventScroll: true });
     write('announcer', `${title} ${match.scores[0]} to ${match.scores[1]}. Longest rally: ${match.bestRally}.`);
 }
 $('record-form').addEventListener('submit', event => {
@@ -172,15 +240,15 @@ $('record-form').addEventListener('submit', event => {
     } catch { write('record-status', 'Could not save on this device. You can still play again.'); }
 });
 $('start-btn').addEventListener('click', startMatch);
-$('rematch-btn').addEventListener('click', startMatch);
+$('next-btn').addEventListener('click', startMatch);
+$('rematch-btn').addEventListener('click', () => { if (match.foe) foe = match.foe; startMatch(); });
 $('main-menu-btn').addEventListener('click', showMenu);
 $('pause-menu-btn').addEventListener('click', showMenu);
 $('pause-btn').addEventListener('click', () => pause());
 $('resume-btn').addEventListener('click', resume);
-for (const radio of document.querySelectorAll('.match-setup input[type="radio"]')) radio.addEventListener('change', () => {
+for (const radio of document.querySelectorAll('input[name="mode"], input[name="difficulty"]')) radio.addEventListener('change', () => {
     const choice = options();
-    $('difficulty-field').disabled = choice.mode === 'versus';
-    match.mode = choice.mode; match.difficulty = choice.difficulty; updateHints(); syncUI();
+    match.mode = choice.mode; match.difficulty = choice.difficulty; refreshPicker(); updateHints(); syncUI();
 });
 
 for (const id of ['pips-p1', 'pips-p2']) {
@@ -193,7 +261,6 @@ function syncUI() {
         $('start-screen').hidden = phase !== 'menu';
         $('pause-screen').hidden = phase !== 'paused';
         $('game-over').hidden = phase !== 'over';
-        $('serve-notice').hidden = phase !== 'serving';
         $('pause-btn').disabled = !['playing', 'serving'].includes(phase);
         canvas.tabIndex = ['playing', 'serving'].includes(phase) ? 0 : -1;
         shownPhase = phase;
@@ -201,14 +268,18 @@ function syncUI() {
     }
     for (let side = 0; side < 2; side++) {
         write(`score-p${side + 1}`, match.scores[side]);
-        write(`label-p${side + 1}`, playerName(side).toUpperCase());
+        write(`label-p${side + 1}`, match.foe ? playerName(side) : playerName(side).toUpperCase());
         Array.from($(`pips-p${side + 1}`).children).forEach((pip, i) => pip.classList.toggle('on', i < match.scores[side]));
     }
-    write('match-mode', match.mode === 'solo' ? `SOLO / ${match.difficulty.toUpperCase()}` : 'LOCAL VERSUS');
+    write('match-mode', match.foe ? `${arenaById(match.foe.world).name} ${foesOf(match.foe.world).indexOf(match.foe) + 1} of 4` : match.mode === 'solo' ? `SOLO / ${match.difficulty.toUpperCase()}` : 'LOCAL VERSUS');
     write('rally-count', String(match.rally).padStart(2, '0'));
     write('best-rally', String(match.bestRally).padStart(2, '0'));
     write('speed-label', (match.ball.speed / COURT.ballSpeed).toFixed(1) + '×');
     $('speed-fill').style.width = `${(match.ball.speed - COURT.ballSpeed) / (COURT.maxBallSpeed - COURT.ballSpeed) * 100}%`;
+    const meeting = phase === 'serving' && Boolean(match.foe) && match.lastScorer === null && match.serveTime > .7;
+    if ($('foe-card').hidden === meeting) $('foe-card').hidden = !meeting;
+    $('serve-notice').hidden = phase !== 'serving' || meeting;
+    $('foe-face').hidden = !match.foe || phase === 'menu';
     if (phase === 'serving') {
         write('serve-label', match.lastScorer === null ? 'GET READY' : `${playerName(match.lastScorer).toUpperCase()} ${match.mode === 'solo' && match.lastScorer === 0 ? 'SCORE' : 'SCORES'}`);
         write('serve-count', Math.ceil(match.serveTime));
@@ -322,5 +393,5 @@ function gameLoop(timestamp) {
     syncUI(); renderer.draw(match.phase === 'menu' ? demo : match);
     requestAnimationFrame(gameLoop);
 }
-renderRecords(); updateSoundButton(); fitCourt(); startDemo(); syncUI();
+renderRecords(); updateSoundButton(); fitCourt(); startDemo(); refreshPicker(); syncUI();
 requestAnimationFrame(gameLoop);

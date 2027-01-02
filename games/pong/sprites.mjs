@@ -1,11 +1,11 @@
-import { light, dark, fade, gradient, radial, surface, glow } from './paint.mjs?v=stage-2';
-import { COURT } from './engine.mjs?v=stage-2';
+import { light, dark, fade, gradient, radial, surface, glow } from './paint.mjs?v=stage-3';
+import { COURT } from './engine.mjs?v=stage-3';
 
 export const SIDES = ['#ff3d8f', '#25d9ff'];
-const K = 4, PAD = 14, LONG = COURT.paddleHeight, WIDE = COURT.paddleWidth;
+const K = 4, PAD = 14, WIDE = COURT.paddleWidth;
 
 // A hover bat, drawn for the left side: an armoured shell behind, a charged bar in front.
-function paintBat(color) {
+function paintBat(color, LONG) {
     const canvas = surface((WIDE + PAD * 2) * K, (LONG + PAD * 2) * K), g = canvas.getContext('2d');
     g.scale(K, K); g.translate(PAD, PAD);
     const shell = () => {
@@ -33,9 +33,9 @@ function paintBat(color) {
     return canvas;
 }
 const bats = new Map();
-export function drawBat(g, side, paddle, pulse, t) {
-    const color = SIDES[side];
-    if (!bats.has(color)) bats.set(color, paintBat(color));
+export function drawBat(g, side, paddle, color, pulse, t) {
+    const LONG = paddle.height, key = `${color}/${LONG}`;
+    if (!bats.has(key)) bats.set(key, paintBat(color, LONG));
     const middle = paddle.y + LONG / 2, away = side ? 1 : -1;
     g.save();
     g.translate(paddle.x + WIDE / 2 + away * pulse * 5, middle);
@@ -45,7 +45,7 @@ export function drawBat(g, side, paddle, pulse, t) {
     g.save(); g.scale(.42, 1); glow(g, 10, 0, LONG * .95, color, .5 + pulse * .5); g.restore();
     for (const y of [-7, 0, 7]) glow(g, -16 - Math.sin(t * 31 + y) * 1.5, y, 8, color, .7);
     g.globalCompositeOperation = 'source-over';
-    g.drawImage(bats.get(color), -WIDE / 2 - PAD, -LONG / 2 - PAD, WIDE + PAD * 2, LONG + PAD * 2);
+    g.drawImage(bats.get(key), -WIDE / 2 - PAD, -LONG / 2 - PAD, WIDE + PAD * 2, LONG + PAD * 2);
     if (pulse > 0) { g.globalCompositeOperation = 'lighter'; g.fillStyle = fade('#ffffff', pulse * .8); g.beginPath(); g.roundRect(WIDE / 2 - 6, -LONG / 2 - 1, 7, LONG + 2, 3); g.fill(); }
     g.restore();
 }
