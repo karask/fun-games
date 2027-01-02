@@ -19,6 +19,13 @@ first-to-five match against the CPU or another player on the same device.
   increases to a cap, with a minimum horizontal speed to avoid vertical stalls.
 - A short serve countdown, first to five, pause/resume, automatic pause on lost
   focus, full match reset, immediate rematch, and optional record entry.
+- Tour: 20 opponents, four in each world, opened in order. `foes.mjs` holds how each
+  one plays (speed, reading errors, aim, paddle size, power) and its court.
+  `obstacles.mjs` moves bumpers, sliding bars, ice blocks, currents, speed pads and
+  portals; the same code moves the ball and looks ahead for the CPU. Faces are in
+  `portraits.mjs`, obstacle art in `obstacle-art.mjs`. Progress is saved in
+  `fun_games_pong_tour` (`progress.mjs`). After two losses in a row an opponent errs
+  10% more per further loss, up to 40%, and the game says it is getting tired.
 - Five courts to choose from (Skyline, Lagoon, Magma, Aurora, Orbit). Each is seen
   from straight above through a sheet of glass, so it has no "up" and can be turned.
   All art is painted in code: `arenas.mjs` (what lies below), `sprites.mjs` (paddles

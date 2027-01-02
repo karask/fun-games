@@ -42,7 +42,7 @@ kbd { font: 10px Consolas, monospace; color: var(--muted); margin-left: 8px; bor
 .score-pips i.on { opacity: 1; }
 .stage { position: relative; display: grid; place-items: center; min-height: 0; }
 .court { position: relative; }
-canvas { display: block; width: 100%; height: 100%; position: absolute; inset: 0; touch-action: none; }
+#gameCanvas { display: block; width: 100%; height: 100%; position: absolute; inset: 0; touch-action: none; }
 .overlay { position: absolute; inset: 0; background: rgba(10, 16, 26, .97); z-index: 2; overflow: auto; }
 .menu { background: none; display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 24px 44px; align-content: safe center; width: min(100%, 940px); margin: auto; padding: 8px 24px; }
 [data-phase="menu"] .court, [data-phase="menu"] .scoreboard, [data-phase="menu"] .match-footer { visibility: hidden; }
@@ -173,7 +173,6 @@ h1, .menu h2, .centered h2, .primary { font-style: italic; }
 .score-pips i { width: 6px; }
 .score-pips i.on { box-shadow: 0 0 9px currentColor; }
 .court { border: 1px solid color-mix(in srgb, var(--line) 60%, transparent); border-radius: 10px; box-shadow: 0 0 46px color-mix(in srgb, var(--line) 24%, transparent); }
-.court canvas { border-radius: 9px; }
 .icon { width: 44px; height: 44px; padding: 0 !important; display: grid; place-items: center; border-radius: 10px; }
 .icon svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 .icon .solid { fill: currentColor; stroke: none; }
@@ -201,11 +200,10 @@ h1, .menu h2, .centered h2, .primary { font-style: italic; }
 #arena-options canvas { position: static; display: block; width: 100%; height: auto; aspect-ratio: 800 / 580; border-radius: 8px; margin-bottom: 5px; border: 2px solid #ffffff26; touch-action: auto; }
 #arena-options input:checked + span { background: none; color: #fff; }
 #arena-options input:checked + span canvas { border-color: #fff; box-shadow: 0 0 16px var(--line); }
-#arena-options span:not(:has(canvas))::before { content: ''; display: block; aspect-ratio: 800 / 580; border-radius: 8px; margin-bottom: 5px; border: 2px solid #ffffff14; }
 .mode-options span, .difficulty-options span { background: #ffffff0d; border-color: #ffffff24; border-radius: 10px; }
 .mode-options small { font: 12px 'Inter', 'Segoe UI', sans-serif; letter-spacing: 0; }
 .difficulty-options span { font-size: 14px; font-weight: 600; }
-.match-setup input:checked + span { background: #1fb6ff2e; border-color: var(--cyan); }
+.modes input:checked + span, .difficulty-options input:checked + span { background: #1fb6ff2e; border-color: var(--cyan); }
 .setup-hint { color: #c6cde0; }
 .records { border-color: #ffffff1f; }
 .records ol, .result-stats strong, .result-stats span, #speed-label, .rally-meter strong, .best-label strong { font-family: 'Inter', 'Segoe UI', sans-serif; font-variant-numeric: tabular-nums; letter-spacing: 0; }
@@ -238,3 +236,89 @@ h1, .menu h2, .centered h2, .primary { font-style: italic; }
 }
 .records .eyebrow, .match-info .eyebrow { font-size: 13px; }
 [data-phase="menu"] .brand h1 { display: none; }
+
+/* Tour. */
+.mode-options strong { font-size: 18px; margin-bottom: 2px; }
+.mode-options span { padding: 12px; }
+.foe-options { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.foe-options label { position: relative; cursor: pointer; }
+.foe-options input { position: absolute; opacity: 0; }
+.foe-options .foe-options span, .foe-options label > span { display: block; text-align: center; font-size: 12px; font-weight: 600; color: #c6cde0; background: none !important; }
+.foe-options canvas { display: block; position: static; width: 100%; height: auto; aspect-ratio: 1; border-radius: 12px; border: 2px solid #ffffff26; margin-bottom: 4px; touch-action: auto; }
+.foe-options input:checked + span { color: #fff; }
+.foe-options input:checked + span canvas { border-color: #fff; box-shadow: 0 0 18px var(--line); }
+.foe-options input:focus-visible + span, #arena-options input:focus-visible + span { outline: 2px solid #fff; outline-offset: 3px; border-radius: 10px; }
+.locked { cursor: default !important; }
+.locked canvas { filter: grayscale(1) brightness(.34); }
+.locked > span::after { content: ''; position: absolute; left: calc(50% - 8px); top: calc(50% - 18px); width: 16px; height: 13px; border-radius: 3px; background: #dfe4f5; box-shadow: 0 -7px 0 -4px #dfe4f5; }
+.locked > span::before { content: ''; position: absolute; z-index: 1; left: calc(50% - 6px); top: calc(50% - 27px); width: 12px; height: 12px; border: 2.5px solid #dfe4f5; border-bottom: 0; border-radius: 6px 6px 0 0; }
+.won > span::after { content: '✓'; position: absolute; right: -4px; top: -6px; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: #2fd07a; color: #04210f; font-weight: 900; font-size: 13px; }
+.foe-about { font-size: 13px; line-height: 1.5; color: #c6cde0; margin-top: 10px; min-height: 2.9em; }
+#foe-field { margin-bottom: 8px; }
+#foe-face { position: static; width: 40px; height: 40px; border-radius: 10px; border: 2px solid #ffffff4d; }
+.foe-card { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; text-align: center; background: #070616b8; border-radius: 9px; pointer-events: none; animation: meet .3s ease-out; }
+.foe-card canvas { position: static; width: min(190px, 44%); height: auto; aspect-ratio: 1; border-radius: 24px; border: 3px solid #fff; box-shadow: 0 0 50px var(--line); }
+.foe-card strong { display: block; font-size: clamp(30px, 6vw, 54px); font-weight: 900; font-style: italic; letter-spacing: -1px; }
+.foe-card q { display: block; margin-top: 6px; font-size: 16px; color: #dfe4f5; padding: 0 16px; }
+@keyframes meet { from { opacity: 0; transform: scale(1.12); } }
+.result-face { position: static; width: clamp(90px, 17vh, 170px); height: auto; aspect-ratio: 1; border-radius: 22px; border: 3px solid #ffffff99; flex: none; }
+#result-note { font-size: 15px; color: #dfe4f5; max-width: 44ch; }
+.result-actions .quiet { text-transform: none; }
+.court > canvas { border-radius: 9px; }
+@media (max-width: 620px) {
+    .mode-options span { padding: 8px 10px; }
+    .mode-options small { font-size: 11px; }
+    #foe-face { width: 34px; height: 34px; }
+    .scoreboard .player.cyan > span { overflow: hidden; text-overflow: ellipsis; max-width: 84px; }
+    .centered { gap: 12px; }
+}
+@media (max-height: 560px) {
+    .foe-card { flex-direction: row; text-align: left; }
+    .foe-card canvas { width: 130px; }
+    .foe-options { max-width: 340px; }
+    .foe-about { min-height: 0; margin-top: 6px; }
+    .mode-options span { padding: 6px 12px; }
+    .mode-options small { display: none; }
+    #foe-face { width: 32px; height: 32px; }
+    #game-over { display: grid; grid-template-columns: auto auto; justify-content: center; align-content: center; gap: 6px 26px; }
+    #game-over[hidden] { display: none; }
+    #game-over > * { grid-column: 2; }
+    #game-over > .result-face { grid-column: 1; grid-row: 1 / span 6; align-self: center; width: 130px; }
+    #game-over .result-actions { width: auto; min-width: 320px; }
+    #record-form label { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .foe-card { animation: none; } }
+
+.arenas { margin: 0 0 18px !important; }
+.modes { margin: 22px 0 0; }
+#game-over { gap: 12px; padding: 12px; }
+.result-actions { position: sticky; bottom: 0; }
+.result-actions button { white-space: nowrap; }
+@media (min-width: 621px) { .menu .intro-copy { margin-bottom: 0; } }
+@media (max-width: 620px) {
+    .modes { margin: 10px 0 0; }
+    .arenas { margin: 0 0 12px !important; }
+    .menu { gap: 12px; }
+    .foe-about { min-height: 0; }
+}
+@media (max-width: 620px) and (max-height: 700px) {
+    .mode-options small, .setup-hint { display: none; }
+    .menu { padding: 10px 14px; }
+    .menu h2 { font-size: 34px; }
+    fieldset { margin-bottom: 8px; }
+    .foe-about { margin: 6px 0 10px; }
+    .arenas canvas, #arena-options canvas { aspect-ratio: 800 / 420; }
+    #game-over { gap: 8px; }
+    .result-face { width: 76px; }
+    .result-stats strong { font-size: 28px; }
+    #record-form label { display: none; }
+}
+@media (max-height: 560px) {
+    .modes { margin: 14px 0 0; }
+    .arenas { margin: 0 0 8px !important; }
+    #arena-options { max-width: 360px; }
+    #arena-options canvas { aspect-ratio: 800 / 420; }
+    .setup-hint { display: none; }
+    .foe-options { max-width: 300px; }
+    .foe-about { margin-bottom: 8px; }
+}
