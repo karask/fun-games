@@ -1,7 +1,7 @@
 :root {
     color-scheme: dark;
     --bg: #090e16; --surface: #0e1621; --line: #253344; --text: #edf5fa;
-    --muted: #9eafbe; --pink: #ff80b0; --cyan: #6be7dc;
+    --muted: #9eafbe; --pink: #ff5c9f; --cyan: #3fdcff;
     font-family: 'Inter', 'Segoe UI', sans-serif;
     color: var(--text); background: var(--bg);
 }
@@ -162,3 +162,79 @@ fieldset:disabled label { cursor: default; }
     .result-stats strong { font-size: 24px; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; } }
+
+/* Look of stage 2: the arena fills the page and panels are dark glass over it. */
+body { background: #080620; background-image: radial-gradient(ellipse at 50% 30%, #ffffff12, transparent 65%); transition: background-color .4s; }
+.eyebrow, legend, .shortcut, .match-info, .player > span, .best-label { font: 600 12px/1.4 'Inter', 'Segoe UI', sans-serif; letter-spacing: .2px; }
+.brand-mark { border-width: 4px; }
+h1 b { color: var(--cyan); font-weight: inherit; }
+h1, .menu h2, .centered h2, .primary { font-style: italic; }
+.player strong { font: italic 900 38px/1 'Inter', 'Segoe UI', sans-serif; font-variant-numeric: tabular-nums; text-shadow: 0 0 18px currentColor; }
+.score-pips i { width: 6px; }
+.score-pips i.on { box-shadow: 0 0 9px currentColor; }
+.court { border: 1px solid color-mix(in srgb, var(--line) 60%, transparent); border-radius: 10px; box-shadow: 0 0 46px color-mix(in srgb, var(--line) 24%, transparent); }
+.court canvas { border-radius: 9px; }
+.icon { width: 44px; height: 44px; padding: 0 !important; display: grid; place-items: center; border-radius: 10px; }
+.icon svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.icon .solid { fill: currentColor; stroke: none; }
+.icon[aria-pressed="false"] .waves, .icon[aria-pressed="true"] .mute { display: none; }
+.quiet { background: #0c0f20d9; border-color: #ffffff2e; border-radius: 10px; }
+.primary { justify-content: center; border: 0; border-radius: 12px; font-size: 19px; letter-spacing: .5px; color: #fff; background: linear-gradient(100deg, #ff2f86, #a63bff 55%, #1fb6ff); box-shadow: 0 6px 26px #c03bff66; text-shadow: 0 1px 3px #0006; }
+.primary:hover { background: linear-gradient(100deg, #ff4c97, #b65cff 55%, #45c6ff); }
+.primary:focus-visible { outline-color: #fff; }
+.overlay { border-radius: 10px; background: radial-gradient(ellipse at center, #070616e8, #070616a8); }
+.serve-notice { background: none; padding-bottom: 42%; }
+.serve-notice span { font: 700 14px 'Inter', 'Segoe UI', sans-serif; letter-spacing: 0; border-radius: 8px; }
+.serve-notice strong { display: none; }
+[data-court="wide"] .serve-notice { padding-bottom: 24%; }
+.menu { background: #070616d9; border: 1px solid #ffffff1f; height: fit-content; max-height: 100%; padding: 26px 30px; box-shadow: 0 20px 70px #0009; }
+[data-phase="menu"] .court { visibility: visible; }
+.menu h2 { display: flex; flex-direction: column; font-size: clamp(52px, 6vw, 84px); line-height: .86; letter-spacing: -3px; margin: 0; }
+.menu h2 span { color: #ffe3f0; text-shadow: 0 0 6px #ff3d8f, 0 0 26px #ff3d8f, 0 0 60px #ff3d8f99; }
+.menu h2 em { color: #e2faff; margin-left: .42em; text-shadow: 0 0 6px #25d9ff, 0 0 26px #25d9ff, 0 0 60px #25d9ff99; }
+.intro-copy { margin-top: 18px; max-width: 42ch; color: #c6cde0; }
+.arenas { margin: 20px 0 0; }
+#arena-options { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+#arena-options label { position: relative; cursor: pointer; }
+#arena-options input { position: absolute; opacity: 0; }
+#arena-options span { display: block; text-align: center; font-size: 12px; font-weight: 600; color: #c6cde0; }
+#arena-options canvas { position: static; display: block; width: 100%; height: auto; aspect-ratio: 800 / 580; border-radius: 8px; margin-bottom: 5px; border: 2px solid #ffffff26; touch-action: auto; }
+#arena-options input:checked + span { background: none; color: #fff; }
+#arena-options input:checked + span canvas { border-color: #fff; box-shadow: 0 0 16px var(--line); }
+#arena-options span:not(:has(canvas))::before { content: ''; display: block; aspect-ratio: 800 / 580; border-radius: 8px; margin-bottom: 5px; border: 2px solid #ffffff14; }
+.mode-options span, .difficulty-options span { background: #ffffff0d; border-color: #ffffff24; border-radius: 10px; }
+.mode-options small { font: 12px 'Inter', 'Segoe UI', sans-serif; letter-spacing: 0; }
+.difficulty-options span { font-size: 14px; font-weight: 600; }
+.match-setup input:checked + span { background: #1fb6ff2e; border-color: var(--cyan); }
+.setup-hint { color: #c6cde0; }
+.records { border-color: #ffffff1f; }
+.records ol, .result-stats strong, .result-stats span, #speed-label, .rally-meter strong, .best-label strong { font-family: 'Inter', 'Segoe UI', sans-serif; font-variant-numeric: tabular-nums; letter-spacing: 0; }
+.records ol { font-size: 14px; }
+.records .empty { font-size: 13px; }
+.result-stats strong { font-size: 40px; font-weight: 900; font-style: italic; }
+.result-stats span { font-size: 13px; }
+.centered h2 { font-size: clamp(38px, 7vw, 76px); font-weight: 900; text-shadow: 0 0 30px currentColor; }
+.speed-track { width: 90px; height: 5px; border-radius: 3px; overflow: hidden; background: #ffffff24; }
+.speed-track i { background: linear-gradient(90deg, var(--cyan), var(--pink)); }
+#controls-hint { font-size: 12px; }
+@media (max-width: 620px) {
+    .menu { padding: 16px; gap: 16px; }
+    .menu h2 { flex-direction: row; gap: .22em; font-size: clamp(38px, 12.5vw, 56px); letter-spacing: -2px; margin: 4px 0; }
+    .menu h2 em { margin: 0; }
+    .arenas { margin-top: 14px; }
+    fieldset { margin-bottom: 14px; }
+    .mode-options span { padding: 10px 12px; }
+    .player strong { font-size: 30px; }
+    #start-btn { position: sticky; bottom: 0; }
+}
+@media (max-height: 560px) {
+    .icon { width: 38px; height: 38px; min-height: 0; }
+    .menu { padding: 12px 18px; }
+    .menu h2 { flex-direction: row; gap: .2em; font-size: 40px; letter-spacing: -2px; margin: 0; }
+    .menu h2 em { margin: 0; }
+    .arenas { margin: 12px 0 0 !important; }
+    .primary { padding: 11px; }
+    #start-btn { position: sticky; bottom: 0; }
+}
+.records .eyebrow, .match-info .eyebrow { font-size: 13px; }
+[data-phase="menu"] .brand h1 { display: none; }

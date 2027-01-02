@@ -1,14 +1,27 @@
-import { COURT, STEP } from './engine.mjs?v=stage-1';
+import { COURT, STEP } from './engine.mjs?v=stage-2';
+import { ARENAS, H as ARENA_H, paintArena } from './arenas.mjs?v=stage-2';
+import { SIDES, drawBat, drawBall } from './sprites.mjs?v=stage-2';
+import { light, fade, gradient, surface, glow } from './paint.mjs?v=stage-2';
 
-const COLORS = ['#ff80b0', '#6be7dc'];
+const L = COURT.width;
 
 export class CourtRenderer {
     constructor(canvas) {
         this.canvas = canvas;
         this.ctx = canvas.getContext('2d');
         this.motion = matchMedia('(prefers-reduced-motion: reduce)');
+        this.arena = ARENAS[0];
+        this.floor = surface(1, 1);
+        this.time = 0;
         this.reset();
         this.resize(false, COURT.height);
+    }
+
+    setArena(arena) {
+        if (arena === this.arena && this.still) return;
+        this.arena = arena;
+        this.still = null;
+        this.stale = true;
     }
 
     // `across` is the distance between the walls. An upright court is the same
@@ -17,91 +30,185 @@ export class CourtRenderer {
         const rect = this.canvas.getBoundingClientRect();
         const density = Math.min(devicePixelRatio || 1, 2);
         const width = Math.round(rect.width * density), height = Math.round(rect.height * density);
+        if (this.canvas.width !== width || this.canvas.height !== height || this.across !== across) this.stale = true;
         if (this.canvas.width !== width) this.canvas.width = width;
         if (this.canvas.height !== height) this.canvas.height = height;
         this.across = across;
-        if (upright) this.ctx.setTransform(0, -height / COURT.width, width / across, 0, 0, height);
-        else this.ctx.setTransform(width / COURT.width, 0, 0, height / across, 0, 0);
+        this.view = upright
+            ? [0, -height / L, width / across, 0, 0, height]
+            : [width / L, 0, 0, height / across, 0, 0];
     }
 
-    reset() { this.trail = []; this.sparks = []; this.pulse = [0, 0]; }
+    reset() {
+        this.trail = []; this.sparks = []; this.rings = []; this.pulse = [0, 0];
+        this.goal = null; this.shake = 0; this.color = '#ffffff';
+    }
+
+    burst(x, y, color, count, speed, life, toward = null) {
+        for (let i = 0; i < count; i++) {
+            const angle = toward === null ? Math.random() * Math.PI * 2 : toward + (Math.random() - .5) * 2.4, v = speed * (.25 + Math.random() * .9);
+            this.sparks.push({ x, y, vx: Math.cos(angle) * v, vy: Math.sin(angle) * v, life, full: life, size: 1 + Math.random() * 1.6, color });
+        }
+        if (this.sparks.length > 160) this.sparks.splice(0, this.sparks.length - 160);
+    }
 
     step(match) {
-        this.pulse = this.pulse.map(value => Math.max(0, value - STEP * 4));
-        if (match.phase === 'playing' && !this.motion.matches) {
-            this.trail.push({ x: match.ball.x, y: match.ball.y });
-            if (this.trail.length > 18) this.trail.shift();
-        } else this.trail = [];
+        const calm = this.motion.matches;
+        if (!calm) this.time += STEP;
+        this.pulse = this.pulse.map(value => Math.max(0, value - STEP * 5));
+        this.shake = Math.max(0, this.shake - STEP * 2.6);
+        if (this.goal && (this.goal.life -= STEP * 1.1) <= 0) this.goal = null;
+        if (match.phase === 'playing' && !calm) {
+            this.trail.push(match.ball.x, match.ball.y);
+            if (this.trail.length > 64) this.trail.splice(0, 2);
+        } else if (this.trail.length) this.trail.splice(0, 2);
+        const heat = (match.ball.speed - COURT.ballSpeed) / (COURT.maxBallSpeed - COURT.ballSpeed);
         for (const event of match.events) {
-            if (event.type === 'point') { this.reset(); continue; }
-            if (event.type === 'hit') this.pulse[event.side] = 1;
-            if (this.motion.matches || !['hit', 'wall'].includes(event.type)) continue;
-            for (let i = 0; i < (event.type === 'hit' ? 10 : 4); i++) {
-                const angle = Math.random() * Math.PI * 2, speed = 35 + Math.random() * 130;
-                this.sparks.push({ x: event.x, y: event.y, vx: Math.cos(angle) * speed,
-                    vy: Math.sin(angle) * speed, life: .35, color: COLORS[event.side] || '#9bb6cd' });
+            if (event.type === 'serve') this.color = '#ffffff';
+            if (event.type === 'hit') {
+                this.pulse[event.side] = 1; this.color = SIDES[event.side];
+                this.rings.push({ x: event.x, y: event.y, color: this.color, life: 1, size: 34 + heat * 46 });
+                if (!calm) { this.burst(event.x, event.y, light(this.color, .4), 12 + Math.round(heat * 16), 150 + heat * 190, .45, event.side ? Math.PI : 0); this.shake = Math.max(this.shake, heat * .22); }
+            }
+            if (event.type === 'wall') {
+                this.rings.push({ x: event.x, y: event.y < this.across / 2 ? 0 : this.across, color: this.arena.line, life: 1, size: 46, wall: true });
+                if (!calm) this.burst(event.x, event.y, this.arena.line, 7, 130, .35, event.y < this.across / 2 ? Math.PI / 2 : -Math.PI / 2);
+            }
+            if (event.type === 'point') {
+                const end = event.side ? 0 : L, y = this.trail.at(-1) ?? this.across / 2;
+                this.trail = [];
+                this.goal = { end, y, color: SIDES[event.side], life: 1 };
+                for (const size of [90, 170, 260]) this.rings.push({ x: end, y, color: SIDES[event.side], life: 1, size });
+                if (!calm) { this.burst(end, y, light(SIDES[event.side], .35), 70, 460, .95, end ? Math.PI : 0); this.shake = 1; }
             }
         }
-        this.sparks = this.sparks.filter(spark => spark.life > 0).slice(-60);
-        for (const spark of this.sparks) { spark.x += spark.vx * STEP; spark.y += spark.vy * STEP; spark.life -= STEP; }
+        this.rings = this.rings.filter(ring => (ring.life -= STEP * 2.4) > 0);
+        this.sparks = this.sparks.filter(spark => (spark.life -= STEP) > 0);
+        for (const spark of this.sparks) { spark.x += spark.vx * STEP; spark.y += spark.vy * STEP; spark.vx *= .985; spark.vy *= .985; }
+    }
+
+    // The arena, the glass over it and the painted lines: redrawn only when they change.
+    layFloor() {
+        this.stale = false;
+        const { width, height } = this.canvas, { arena, across } = this, pixels = Math.max(width, height) / L;
+        if (!width || !height) return;
+        const scale = Math.max(.5, Math.min(2, Math.ceil(pixels * 2) / 2));
+        if (!this.still || this.stillScale < scale) { this.still = paintArena(arena, scale); this.stillScale = scale; }
+        this.floor.width = width; this.floor.height = height;
+        const g = this.floor.getContext('2d');
+        g.setTransform(...this.view);
+        g.drawImage(this.still, 0, (across - ARENA_H) / 2, L, ARENA_H);
+        this.overlay = surface(width, height);
+        const o = this.overlay.getContext('2d');
+        o.setTransform(...this.view);
+        this.glass(o);
+    }
+
+    glass(g) {
+        const { arena, across } = this, middle = across / 2, line = arena.line;
+        g.fillStyle = fade(arena.glass, arena.dim); g.fillRect(0, 0, L, across);
+        g.fillStyle = gradient(g, 0, 0, 0, across, [0, fade(arena.glass, .6)], [.16, fade(arena.glass, 0)], [.84, fade(arena.glass, 0)], [1, fade(arena.glass, .6)]); g.fillRect(0, 0, L, across);
+        // Reflections across the sheet.
+        for (const [x, w] of [[130, 70], [225, 22], [520, 110], [660, 16]]) {
+            g.fillStyle = gradient(g, x, 0, x + w, 0, [0, '#ffffff00'], [.5, '#ffffff0e'], [1, '#ffffff00']);
+            g.beginPath(); g.moveTo(x, 0); g.lineTo(x + w, 0); g.lineTo(x + w - across * .35, across); g.lineTo(x - across * .35, across); g.fill();
+        }
+        for (const side of [0, 1]) {
+            const x = side ? L : 0, into = side ? -1 : 1, color = SIDES[side];
+            g.fillStyle = gradient(g, x, 0, x + into * 150, 0, [0, fade(color, .5)], [.2, fade(color, .2)], [1, fade(color, 0)]); g.fillRect(side ? L - 150 : 0, 0, 150, across);
+            // Chevrons that point at each goal.
+            g.strokeStyle = fade(color, .28); g.lineWidth = 3; g.lineJoin = 'miter';
+            for (let k = 0; k < 3; k++) { const c = x + into * (96 + k * 15); g.globalAlpha = 1 - k * .28; g.beginPath(); g.moveTo(c, middle - 26); g.lineTo(c - into * 13, middle); g.lineTo(c, middle + 26); g.stroke(); }
+            g.globalAlpha = 1;
+        }
+        const neon = draw => {
+            g.save(); g.globalCompositeOperation = 'lighter';
+            for (const [width, alpha] of [[11, .07], [6, .13], [2, .85]]) { g.lineWidth = width; g.strokeStyle = fade(line, alpha); g.beginPath(); draw(); g.stroke(); }
+            g.restore();
+        };
+        neon(() => { g.moveTo(L / 2, 0); g.lineTo(L / 2, middle - 66); g.moveTo(L / 2, middle + 66); g.lineTo(L / 2, across); });
+        neon(() => g.arc(L / 2, middle, 66, 0, 7));
+        g.save(); g.translate(L / 2, middle);
+        g.fillStyle = fade(arena.glass, .45); g.beginPath(); g.arc(0, 0, 58, 0, 7); g.fill();
+        g.strokeStyle = fade(line, .5); g.lineWidth = 1.2;
+        for (let i = 0; i < 48; i++) { const a = i / 48 * Math.PI * 2, r = i % 4 ? 55 : 51; g.beginPath(); g.moveTo(Math.cos(a) * r, Math.sin(a) * r); g.lineTo(Math.cos(a) * 59, Math.sin(a) * 59); g.stroke(); }
+        // Two bats and a ball: the emblem reads the same from both ends.
+        for (const side of [0, 1]) { g.save(); if (side) g.rotate(Math.PI); g.fillStyle = fade(SIDES[side], .75); g.beginPath(); g.moveTo(-30, -20); g.lineTo(-22, -26); g.lineTo(-22, 14); g.lineTo(-30, 20); g.fill(); g.restore(); }
+        g.restore();
+        for (const q of [.25, .75]) for (const y of [across * .2, across * .8]) { g.strokeStyle = fade(line, .4); g.lineWidth = 1.4; g.beginPath(); g.moveTo(L * q - 7, y); g.lineTo(L * q + 7, y); g.moveTo(L * q, y - 7); g.lineTo(L * q, y + 7); g.stroke(); }
+        // Side rails.
+        for (const y of [0, across]) {
+            const into = y ? -1 : 1;
+            g.fillStyle = gradient(g, 0, y, 0, y + into * 26, [0, fade(line, .38)], [1, fade(line, 0)]); g.fillRect(0, y ? across - 26 : 0, L, 26);
+            g.fillStyle = light(line, .35); g.fillRect(0, y ? across - 2.4 : 0, L, 2.4);
+        }
     }
 
     draw(match) {
-        const ctx = this.ctx, across = this.across, middle = across / 2;
-        ctx.fillStyle = '#0a101a';
-        ctx.fillRect(0, 0, COURT.width, across);
-        ctx.lineWidth = 1;
-        ctx.strokeStyle = '#152231';
-        ctx.beginPath();
-        for (let x = 40; x < COURT.width; x += 40) { ctx.moveTo(x, 0); ctx.lineTo(x, across); }
-        for (let y = middle % 40; y < across; y += 40) { ctx.moveTo(0, y); ctx.lineTo(COURT.width, y); }
-        ctx.stroke();
-        ctx.strokeStyle = '#2b4054';
-        ctx.setLineDash([5, 12]);
-        ctx.beginPath(); ctx.moveTo(400, 0); ctx.lineTo(400, across); ctx.stroke();
-        ctx.setLineDash([]);
-        ctx.strokeStyle = '#203245';
-        ctx.beginPath(); ctx.arc(400, middle, 62, 0, Math.PI * 2); ctx.stroke();
-        ctx.beginPath(); ctx.arc(400, middle, 4, 0, Math.PI * 2); ctx.stroke();
-        // Subtle goal lanes and corner brackets keep the ball's bounds legible.
-        for (let side = 0; side < 2; side++) {
-            const x = side === 0 ? 0 : 778;
-            ctx.fillStyle = COLORS[side] + '09'; ctx.fillRect(x, 0, 22, across);
-            ctx.strokeStyle = COLORS[side] + '80'; ctx.lineWidth = 2;
-            for (const y of [1, across - 1]) {
-                ctx.beginPath(); ctx.moveTo(side ? 770 : 30, y); ctx.lineTo(side ? 799 : 1, y);
-                ctx.lineTo(side ? 799 : 1, y === 1 ? 24 : across - 24); ctx.stroke();
+        if (this.stale || !this.still) this.layFloor();
+        const { ctx, across, time: t, arena } = this, { width, height } = this.canvas;
+        if (!width || !height) return;
+        ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+        ctx.drawImage(this.floor, 0, 0);
+        ctx.setTransform(...this.view);
+        ctx.save(); ctx.translate(0, (across - ARENA_H) / 2); arena.live(ctx, t); ctx.restore();
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.drawImage(this.overlay, 0, 0);
+        const jolt = this.shake ** 2 * 9;
+        ctx.setTransform(...this.view); ctx.translate(Math.sin(t * 71) * jolt, Math.cos(t * 57) * jolt);
+        ctx.globalCompositeOperation = 'lighter';
+        // Lights that run along the rails, and the energy field in each goal.
+        for (let i = 0; i < 6; i++) for (const y of [0, across]) { const x = ((i * L / 6 + t * 70) % L); glow(ctx, y ? L - x : x, y, 16, arena.line, .8); }
+        for (const side of [0, 1]) {
+            const x = side ? L : 0;
+            for (let y = 10; y < across; y += 20) { const a = .22 + .2 * Math.sin(y * .05 + t * 3 * (side ? 1 : -1)); glow(ctx, x, y, 20, SIDES[side], a); }
+        }
+        if (this.goal) {
+            const { end, color, life, y } = this.goal, far = end ? L - 420 : 0;
+            ctx.fillStyle = gradient(ctx, end, 0, end ? L - 420 : 420, 0, [0, fade(color, .75 * life ** 2)], [1, fade(color, 0)]); ctx.fillRect(far, 0, 420, across);
+            glow(ctx, end, y, 190 * (1.3 - life * .3), '#ffffff', life ** 3 * .9);
+        }
+        for (const ring of this.rings) {
+            const grow = 1 - ring.life ** 2;
+            ctx.strokeStyle = fade(ring.color, ring.life * .9); ctx.lineWidth = 1 + ring.life * 3.4;
+            ctx.beginPath(); ctx.arc(ring.x, ring.y, 6 + ring.size * grow, 0, 7); ctx.stroke();
+            if (ring.wall) { ctx.save(); ctx.translate(ring.x, ring.y); ctx.scale(1, .22); glow(ctx, 0, 0, 90, ring.color, ring.life); ctx.restore(); }
+        }
+        const ball = match.ball, heat = (ball.speed - COURT.ballSpeed) / (COURT.maxBallSpeed - COURT.ballSpeed);
+        this.drawTrail(ctx, heat);
+        ctx.globalCompositeOperation = 'source-over';
+        for (const side of [0, 1]) drawBat(ctx, side, match.paddles[side], this.pulse[side], t);
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.lineCap = 'round';
+        for (const spark of this.sparks) {
+            ctx.strokeStyle = fade(spark.color, spark.life / spark.full); ctx.lineWidth = spark.size;
+            ctx.beginPath(); ctx.moveTo(spark.x, spark.y); ctx.lineTo(spark.x - spark.vx * .03, spark.y - spark.vy * .03); ctx.stroke();
+        }
+        ctx.lineCap = 'butt';
+        if (match.phase === 'serving' || match.beforePause === 'serving' && match.phase === 'paused') {
+            // The serve charges up, and an arrow shows which way it will go.
+            const wait = match.serveTime / 1.4, turn = Math.atan2(ball.vy, ball.vx);
+            ctx.strokeStyle = fade(arena.line, .9); ctx.lineWidth = 2.4; ctx.beginPath(); ctx.arc(ball.x, ball.y, 24, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (1 - wait)); ctx.stroke();
+            ctx.save(); ctx.translate(ball.x, ball.y); ctx.rotate(turn); ctx.fillStyle = '#ffffff';
+            for (let i = 0; i < 3; i++) { ctx.globalAlpha = .25 + .75 * (Math.floor(t * 7) % 3 === i); const x = 34 + i * 11; ctx.beginPath(); ctx.moveTo(x, -6); ctx.lineTo(x + 8, 0); ctx.lineTo(x, 6); ctx.lineTo(x + 3, 0); ctx.fill(); }
+            ctx.restore();
+        }
+        ctx.globalCompositeOperation = 'source-over';
+        if (match.phase !== 'over') drawBall(ctx, ball.x, ball.y, this.color === '#ffffff' ? arena.line : this.color, heat, t);
+    }
+
+    drawTrail(g, heat) {
+        const points = this.trail, count = points.length / 2;
+        if (count < 3) return;
+        const color = this.color === '#ffffff' ? this.arena.line : this.color;
+        for (const [wide, tone, alpha] of [[COURT.radius * (1.5 + heat), color, .3], [COURT.radius, light(color, .3), .55], [COURT.radius * .45, '#ffffff', .8]]) {
+            g.lineCap = 'round';
+            for (let i = 2; i < count; i += 2) {
+                const at = i / count;
+                g.strokeStyle = fade(tone, alpha * at ** 1.6); g.lineWidth = wide * 2 * at;
+                g.beginPath(); g.moveTo(points[i * 2 - 4], points[i * 2 - 3]); g.lineTo(points[i * 2], points[i * 2 + 1]); g.stroke();
             }
         }
-        for (let i = 0; i < this.trail.length; i++) {
-            const point = this.trail[i], fraction = (i + 1) / this.trail.length;
-            ctx.globalAlpha = fraction * .24;
-            ctx.fillStyle = match.ball.vx > 0 ? COLORS[0] : COLORS[1];
-            ctx.beginPath(); ctx.arc(point.x, point.y, COURT.radius * fraction, 0, Math.PI * 2); ctx.fill();
-        }
-        ctx.globalAlpha = 1;
-        for (let side = 0; side < 2; side++) {
-            const paddle = match.paddles[side];
-            ctx.fillStyle = COLORS[side] + '12';
-            ctx.fillRect(paddle.x - 6, paddle.y - 6, COURT.paddleWidth + 12, COURT.paddleHeight + 12);
-            ctx.shadowColor = COLORS[side];
-            ctx.shadowBlur = this.motion.matches ? 0 : 10 + this.pulse[side] * 16;
-            ctx.fillStyle = COLORS[side];
-            ctx.beginPath(); ctx.roundRect(paddle.x, paddle.y, COURT.paddleWidth, COURT.paddleHeight, 3); ctx.fill();
-            ctx.shadowBlur = 0;
-            ctx.fillStyle = '#ffffffb0';
-            ctx.fillRect(paddle.x + (side === 0 ? 8 : 2), paddle.y + 4, 2, COURT.paddleHeight - 8);
-            ctx.fillStyle = '#09202066';
-            ctx.fillRect(paddle.x + 3, paddle.y + COURT.paddleHeight / 2 - 1, 6, 2);
-        }
-        for (const spark of this.sparks) {
-            ctx.globalAlpha = Math.max(0, spark.life / .35);
-            ctx.fillStyle = spark.color; ctx.fillRect(spark.x - 1.5, spark.y - 1.5, 3, 3);
-        }
-        ctx.globalAlpha = 1;
-        ctx.fillStyle = '#f5fdff'; ctx.shadowColor = '#b7fff6';
-        ctx.shadowBlur = this.motion.matches ? 0 : 14;
-        ctx.beginPath(); ctx.arc(match.ball.x, match.ball.y, COURT.radius, 0, Math.PI * 2); ctx.fill();
-        ctx.shadowBlur = 0;
+        g.lineCap = 'butt';
     }
 }

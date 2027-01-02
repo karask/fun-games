@@ -1,4 +1,4 @@
-import { PongMatch, COURT, STEP } from './engine.mjs?v=stage-1';
+import { PongMatch, COURT, STEP } from './engine.mjs?v=stage-2';
 
 // Plays whole matches against the CPU, so difficulty can be measured. A player
 // has a steady hand (units of error) that gets shakier as the ball speeds up.
