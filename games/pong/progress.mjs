@@ -1,4 +1,5 @@
-import { FOES } from './foes.mjs?v=stage-4';
+import { FOES } from './foes.mjs?v=stage-5';
+import { countStars } from './combos.mjs?v=stage-5';
 
 const KEY = 'fun_games_pong_tour';
 
@@ -9,6 +10,7 @@ export class Tour {
         let saved = null;
         try { saved = JSON.parse(storage?.getItem(KEY)); } catch { /* Start afresh. */ }
         this.beaten = new Set(Array.isArray(saved?.beaten) ? saved.beaten.filter(id => FOES.some(foe => foe.id === id)) : []);
+        this.stars = saved?.stars && typeof saved.stars === 'object' ? saved.stars : {};
         this.losses = saved?.losses && typeof saved.losses === 'object' ? saved.losses : {};
     }
     isOpen(foe) {
@@ -20,8 +22,12 @@ export class Tour {
     get finished() { return FOES.every(foe => this.beaten.has(foe.id)); }
     // After two losses in a row an opponent tires, a little more with each loss.
     relief(foe) { return Math.min(.4, Math.max(0, (Number(this.losses[foe.id]) || 0) - 1) * .1); }
-    record(foe, won) {
+    // Stars stay once won. An opponent beaten before there were stars has the first one.
+    starsOf(foe) { return (Number(this.stars[foe.id]) & 7) | (this.beaten.has(foe.id) ? 1 : 0); }
+    get total() { return FOES.reduce((sum, foe) => sum + countStars(this.starsOf(foe)), 0); }
+    record(foe, won, stars = 0) {
+        this.stars[foe.id] = this.starsOf(foe) | stars;
         if (won) { this.beaten.add(foe.id); delete this.losses[foe.id]; } else this.losses[foe.id] = (Number(this.losses[foe.id]) || 0) + 1;
-        try { this.storage?.setItem(KEY, JSON.stringify({ beaten: [...this.beaten], losses: this.losses })); } catch { /* Lasts for this visit. */ }
+        try { this.storage?.setItem(KEY, JSON.stringify({ beaten: [...this.beaten], losses: this.losses, stars: this.stars })); } catch { /* Lasts for this visit. */ }
     }
 }

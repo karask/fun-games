@@ -1,4 +1,4 @@
-import { COURT, STEP } from './court.mjs?v=stage-4';
+import { COURT, STEP } from './court.mjs?v=stage-5';
 
 // Powers float on the court during a rally. A ball that passes through one wins
 // it for whoever hit that ball last.

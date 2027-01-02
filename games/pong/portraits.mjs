@@ -1,4 +1,4 @@
-import { light, dark, fade, mix, gradient, radial, random, surface, glow } from './paint.mjs?v=stage-4';
+import { light, dark, fade, mix, gradient, radial, random, surface, glow } from './paint.mjs?v=stage-5';
 
 // Faces of the championship. Every portrait is drawn in a 200 x 200 square.
 // `mood` is 'calm', 'happy' (it won) or 'sad' (you won).

@@ -1,6 +1,6 @@
-import { light, dark, fade, gradient, radial, surface, glow } from './paint.mjs?v=stage-4';
-import { POWERS, ENERGY_FULL } from './powers.mjs?v=stage-4';
-import { COURT } from './court.mjs?v=stage-4';
+import { light, dark, fade, gradient, radial, surface, glow } from './paint.mjs?v=stage-5';
+import { POWERS, ENERGY_FULL } from './powers.mjs?v=stage-5';
+import { COURT } from './court.mjs?v=stage-5';
 
 const TAU = Math.PI * 2;
 // Signs for the powers, drawn in a 24 x 24 square around the middle.

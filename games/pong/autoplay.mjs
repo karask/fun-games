@@ -1,4 +1,5 @@
-import { PongMatch, STEP, heatOf } from './engine.mjs?v=stage-4';
+import { Combos, starsFor } from './combos.mjs?v=stage-5';
+import { PongMatch, STEP, heatOf } from './engine.mjs?v=stage-5';
 
 // Plays whole matches against the CPU, so difficulty can be measured. A player
 // has a steady hand (units of error) that gets shakier as the ball speeds up.
@@ -18,7 +19,7 @@ export function seeded(seed) {
 }
 
 export function playMatch({ player, difficulty, foe, relief, powers, across, seed, maxSeconds = 900 }) {
-    const random = seeded(seed), match = new PongMatch(random);
+    const random = seeded(seed), match = new PongMatch(random), combos = new Combos();
     const normal = () => (random() + random() + random() + random() - 2) * 1.732;
     if (across) match.resize(across);
     match.start({ difficulty, foe, relief, powers });
@@ -45,6 +46,7 @@ export function playMatch({ player, difficulty, foe, relief, powers, across, see
         const reach = player.speed * STEP;
         centre += Math.max(-reach, Math.min(reach, goal - centre));
         match.step([{ target: centre, smash: true }]);
+        combos.read(match.events);
         for (const event of match.events) {
             if (event.type === 'hit') hits++;
             if (event.type === 'point') points++;
@@ -54,5 +56,5 @@ export function playMatch({ player, difficulty, foe, relief, powers, across, see
         seconds += STEP;
     }
     return { won: match.winner === 0, finished: match.phase === 'over', seconds, hits, points,
-        scores: match.scores, bestRally: match.bestRally };
+        combo: combos.best[0], stars: starsFor(match, combos), style: combos.points[0], scores: match.scores, bestRally: match.bestRally };
 }
