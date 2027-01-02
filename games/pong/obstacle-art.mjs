@@ -1,6 +1,6 @@
-import { light, dark, fade, mix, gradient, radial, random, surface, glow } from './paint.mjs?v=stage-4';
-import { drawWell } from './power-art.mjs?v=stage-4';
-import { place } from './obstacles.mjs?v=stage-4';
+import { light, dark, fade, mix, gradient, radial, random, surface, glow } from './paint.mjs?v=stage-5';
+import { drawWell } from './power-art.mjs?v=stage-5';
+import { place } from './obstacles.mjs?v=stage-5';
 
 // How obstacles look in each world. Bumpers and bars are painted once and kept.
 const TAU = Math.PI * 2, K = 4, kept = new Map();

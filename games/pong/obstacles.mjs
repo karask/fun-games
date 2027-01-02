@@ -1,4 +1,4 @@
-import { COURT } from './court.mjs?v=stage-4';
+import { COURT } from './court.mjs?v=stage-5';
 
 // Things that stand on a championship court. `x` is in court units and `y` is a
 // share of the distance between the walls, so a court works at any shape.

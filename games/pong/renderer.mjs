@@ -1,11 +1,12 @@
-import { COURT, STEP, heatOf } from './engine.mjs?v=stage-4';
-import { POWERS } from './powers.mjs?v=stage-4';
-import { drawPowers, drawClouds, drawShots } from './power-art.mjs?v=stage-4';
-import { figure } from './portraits.mjs?v=stage-4';
-import { ARENAS, H as ARENA_H, paintArena } from './arenas.mjs?v=stage-4';
-import { SIDES, drawBat, drawBall } from './sprites.mjs?v=stage-4';
-import { drawZones, drawThings } from './obstacle-art.mjs?v=stage-4';
-import { light, fade, gradient, surface, glow } from './paint.mjs?v=stage-4';
+import { COURT, STEP, heatOf } from './engine.mjs?v=stage-5';
+import { SKINS } from './skins.mjs?v=stage-5';
+import { POWERS } from './powers.mjs?v=stage-5';
+import { drawPowers, drawClouds, drawShots } from './power-art.mjs?v=stage-5';
+import { figure } from './portraits.mjs?v=stage-5';
+import { ARENAS, H as ARENA_H, paintArena } from './arenas.mjs?v=stage-5';
+import { SIDES, drawBat, drawBall } from './sprites.mjs?v=stage-5';
+import { drawZones, drawThings } from './obstacle-art.mjs?v=stage-5';
+import { light, fade, gradient, surface, glow } from './paint.mjs?v=stage-5';
 
 const L = COURT.width;
 
@@ -16,6 +17,7 @@ export class CourtRenderer {
         this.motion = matchMedia('(prefers-reduced-motion: reduce)');
         this.arena = ARENAS[0];
         this.colors = [...SIDES];
+        this.skins = [SKINS[0], SKINS[0]];
         this.floor = surface(1, 1);
         this.time = 0;
         this.reset();
@@ -23,9 +25,18 @@ export class CourtRenderer {
     }
 
     // The far side takes the colour of a championship opponent.
-    setFoe(foe) {
-        const color = foe?.color || SIDES[1];
-        if (color !== this.colors[1]) { this.colors[1] = color; this.stale = true; }
+    // A chosen paddle brings its own colour; the plain one keeps the colour of its side.
+    setSides(foe, mine, theirs = SKINS[0]) {
+        this.skins = [mine, foe ? SKINS[0] : theirs];
+        const same = mine === theirs;
+        const colors = [mine.color, foe?.color || (theirs === SKINS[0] || same ? SIDES[1] : theirs.color)];
+        if (colors.join() !== this.colors.join()) { this.colors = colors; this.stale = true; }
+    }
+
+    // A trick's name floats up from where it was played.
+    say({ x, y, text, gained, side }) {
+        this.words.push({ x: x + (side ? -44 : 44), y, text: gained ? `${text} +${gained}` : text, big: !gained, color: light(this.colors[side], .35), life: 1 });
+        if (this.words.length > 6) this.words.shift();
     }
 
     setArena(arena) {
@@ -51,7 +62,7 @@ export class CourtRenderer {
     }
 
     reset() {
-        this.trails = new Map(); this.loom = 0; this.sparks = []; this.rings = []; this.pulse = [0, 0];
+        this.trails = new Map(); this.loom = 0; this.sparks = []; this.rings = []; this.words = []; this.pulse = [0, 0];
         this.goal = null; this.shake = 0; this.glowing = {}; this.glide = null;
     }
 
@@ -122,6 +133,7 @@ export class CourtRenderer {
                 if (!calm) { this.burst(end, y, light(this.colors[event.side], .35), 70, 460, .95, end ? Math.PI : 0); this.shake = 1; }
             }
         }
+        this.words = this.words.filter(word => (word.life -= STEP * .9) > 0);
         this.rings = this.rings.filter(ring => (ring.life -= STEP * 2.4) > 0);
         this.sparks = this.sparks.filter(spark => (spark.life -= STEP) > 0);
         for (const spark of this.sparks) { spark.x += spark.vx * STEP; spark.y += spark.vy * STEP; spark.vx *= .985; spark.vy *= .985; }
@@ -219,7 +231,7 @@ export class CourtRenderer {
         const ball = match.ball;
         for (const one of match.balls) this.drawTrail(ctx, one);
         ctx.globalCompositeOperation = 'source-over';
-        for (const side of [0, 1]) drawBat(ctx, side, match.paddles[side], this.colors[side], this.pulse[side], t);
+        for (const side of [0, 1]) drawBat(ctx, side, match.paddles[side], this.colors[side], this.pulse[side], t, this.skins[side]);
         drawPowers(ctx, match, this.colors, this.upright ? Math.PI / 2 : 0, t);
         ctx.globalCompositeOperation = 'lighter';
         ctx.lineCap = 'round';
@@ -241,6 +253,19 @@ export class CourtRenderer {
         // Ink covers the ball; shots stay in sight.
         if (match.boss.clouds.length) drawClouds(ctx, match, t);
         if (match.boss.shots.length) drawShots(ctx, match, t);
+        this.drawWords(ctx);
+    }
+
+    drawWords(g) {
+        for (const word of this.words) {
+            const size = word.big ? 34 : 19, rise = (1 - word.life) * 34;
+            g.save(); g.translate(word.x, this.upright ? word.y : Math.max(62, word.y)); g.rotate(this.upright ? Math.PI / 2 : 0);
+            g.font = `italic 900 ${size}px Inter, 'Segoe UI', sans-serif`; g.textAlign = 'center'; g.lineJoin = 'round';
+            // Keep the words off the walls.
+            const half = g.measureText(word.text).width / 2 + 8, room = this.upright ? Math.max(half - word.y, 0) - Math.max(word.y + half - this.across, 0) : 0;
+            g.globalAlpha = Math.min(1, word.life * 2.5); g.lineWidth = 5; g.strokeStyle = '#070616cc'; g.fillStyle = word.color;
+            g.strokeText(word.text, room, -rise - (word.big ? 22 : 0)); g.fillText(word.text, room, -rise - (word.big ? 22 : 0)); g.restore();
+        }
     }
 
     // A boss looms under its half of the glass and flares up before each move.

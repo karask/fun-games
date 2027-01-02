@@ -1,7 +1,7 @@
-import { STEP, COURT } from './court.mjs?v=stage-4';
-import { touch, drift } from './obstacles.mjs?v=stage-4';
-import { Powers, SMASH_SPEED } from './powers.mjs?v=stage-4';
-import { BossMoves } from './boss-moves.mjs?v=stage-4';
+import { STEP, COURT } from './court.mjs?v=stage-5';
+import { touch, drift } from './obstacles.mjs?v=stage-5';
+import { Powers, SMASH_SPEED } from './powers.mjs?v=stage-5';
+import { BossMoves } from './boss-moves.mjs?v=stage-5';
 
 export { STEP, COURT };
 // The CPU reads each incoming shot once, and can read it wrong. `error` is how far
@@ -315,7 +315,7 @@ export class PongMatch {
         if (ball.turns !== undefined) ball.turns--;
         this.rally++;
         this.bestRally = Math.max(this.bestRally, this.rally);
-        this.events.push({ type: 'hit', side, x: ball.x, y: ball.y, smash, curve: ball.curve });
+        this.events.push({ type: 'hit', side, x: ball.x, y: ball.y, smash, curve: ball.curve, offset });
         if (this.powersOn && !smash) powers.charge(side);
         if (side && this.splitNext) { this.splitNext = false; this.split(ball, 1); }
     }

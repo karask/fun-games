@@ -1,4 +1,4 @@
-import { mix, light, dark, fade, random, gradient, radial, noise, cells, texture, rgb, glow, surface } from './paint.mjs?v=stage-4';
+import { mix, light, dark, fade, random, gradient, radial, noise, cells, texture, rgb, glow, surface } from './paint.mjs?v=stage-5';
 
 // The court is a sheet of glass and each arena is what lies below it, seen from
 // straight above. Nothing has an "up", so a turned court looks just as right.

@@ -27,8 +27,9 @@ first-to-five match against the CPU or another player on the same device.
   `fun_games_pong_tour` (`progress.mjs`). After two losses in a row an opponent errs
   10% more per further loss, up to 40%, and the game says it is getting tired.
 - Powers and smashes (`powers.mjs`) are on in the tour after the first opponent, and
-  optional in Solo; Versus stays plain. Six returns fill the smash: Space, a click,
-  the SMASH button or a double tap makes the next hit a very fast one. Swinging fast
+  optional in Solo and Versus. Six returns fill the smash: Space, a click,
+  the SMASH button or a double tap makes the next hit a very fast one. In Versus player 1 uses Space and
+  player 2 Enter, and on a touch screen each has a button. Swinging fast
   through the ball bends the shot back on its way. Powers float on the court and go
   to whoever hit the ball last: long paddle, shrink ray, freeze, shield, three balls,
   full charge. Missing any ball ends the point; extra balls leave after two hits.
@@ -36,6 +37,14 @@ first-to-five match against the CPU or another player on the same device.
   ink over the ball, fireballs that shrink and shards that freeze your paddle, and a
   ball that splits in three beside a black hole. They speed up at your third point.
   A ball nobody has hit for 5 s ignores obstacles, so no rally can hang.
+- Combos (`combos.mjs`): each return adds one until you lose a ball, and every four
+  raise what returns, tricks and points are worth, up to five times. A tour match has
+  three stars: win, concede two points at most, reach a combo of 10. Stars are kept.
+- Ten paddles (`skins.mjs`) open at 0 to 60 stars. They change looks, never strength.
+  The choice is saved in `fun_games_pong_paddles`, one for each player.
+- Music (`music.mjs`) is played note by note in the browser, one song for each world,
+  harder for a boss, fuller in a long rally. No audio files. Sound and music start on;
+  the toolbar turns them off (`fun_games_pong_sound`, `fun_games_pong_music`).
 - Five courts to choose from (Skyline, Lagoon, Magma, Aurora, Orbit). Each is seen
   from straight above through a sheet of glass, so it has no "up" and can be turned.
   All art is painted in code: `arenas.mjs` (what lies below), `sprites.mjs` (paddles
@@ -48,8 +57,8 @@ first-to-five match against the CPU or another player on the same device.
   Do not require a record submission to leave the results screen.
 
 Press **Space** to start and to smash, **P / Escape** to pause or resume, or use the on-screen
-buttons. Leaving the window pauses the match and clears held controls. Turn sound
-on with the toolbar button; the preference is saved locally. Rally records are
+buttons. Leaving the window pauses the match and clears held controls. Sound and
+music have toolbar buttons; the preference is saved locally. Rally records are
 shared across modes, following the existing leaderboard format.
 
 ## Implementation

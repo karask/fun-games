@@ -13,7 +13,7 @@
             document.head.appendChild(base);
         }
     </script>
-    <link rel="stylesheet" href="style.css?v=stage-4">
+    <link rel="stylesheet" href="style.css?v=stage-5">
 </head>
 <body>
     <main id="game-container" data-phase="menu">
@@ -25,6 +25,8 @@
                 <div class="player cyan"><strong id="score-p2">0</strong><div class="score-pips" id="pips-p2" aria-hidden="true"></div><canvas id="foe-face" width="88" height="88" aria-hidden="true" hidden></canvas><span id="label-p2">CPU</span></div>
             </section>
             <div class="toolbar">
+                <button id="paddles-btn" class="quiet" aria-haspopup="dialog">Paddles <b>★ <span id="star-total">0</span></b></button>
+                <button id="music-btn" class="quiet icon" aria-pressed="false" aria-label="Music" title="Music"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="solid" d="M9 4l11-2v13.2a3.4 3 0 1 1-2.4-2.9V6.6L11.4 7.9v9.7A3.4 3 0 1 1 9 14.7z"/><path class="mute" d="m3 3 18 18"/></svg></button>
                 <button id="sound-btn" class="quiet icon" aria-pressed="false" aria-label="Sound" title="Sound"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="solid" d="M4 9h4l5-4v14l-5-4H4z"/><path class="waves" d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/><path class="mute" d="m16 9.5 5 5m0-5-5 5"/></svg></button>
                 <button id="pause-btn" class="quiet icon" disabled aria-label="Pause" title="Pause (P)"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="solid" d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg></button>
             </div>
@@ -34,6 +36,7 @@
             <div id="court" class="court">
             <canvas id="gameCanvas" width="800" height="500" tabindex="-1" aria-label="Cyber Pong court" aria-describedby="controls-hint">Use W and S or the arrow keys to move your paddle. First to five points wins.</canvas>
             <div id="serve-notice" class="serve-notice" hidden><span id="serve-label">GET READY</span><strong id="serve-count">2</strong><span id="serve-direction">SERVING RIGHT →</span></div>
+                <div id="combo" class="combo" aria-hidden="true" hidden><b></b><span></span></div>
                 <div id="toast" class="toast" aria-hidden="true" hidden></div>
                 <div id="foe-card" class="foe-card" hidden><canvas id="foe-card-face" width="320" height="320" aria-hidden="true"></canvas><div><strong id="foe-card-name"></strong><q id="foe-card-says"></q></div></div>
             </div>
@@ -41,7 +44,7 @@
             <section id="start-screen" class="overlay menu" aria-labelledby="menu-title">
                 <div class="menu-intro">
                     <h2 id="menu-title" aria-label="Cyber Pong"><span>CYBER</span><em>PONG</em></h2>
-                    <p class="intro-copy">Hit with the end of your paddle to bend the shot. Swing fast as you hit to curve it. Long rallies charge your smash.</p>
+                    <p class="intro-copy">Hit with the end of your paddle to bend the shot. Swing fast as you hit to curve it. Long rallies charge your smash and build your combo.</p>
                     <fieldset class="modes"><legend>Match</legend><div class="mode-options">
                         <label><input type="radio" name="mode" value="tour" checked><span><strong>Tour</strong><small>25 opponents</small></span></label>
                         <label><input type="radio" name="mode" value="solo"><span><strong>Solo</strong><small>Quick match</small></span></label>
@@ -68,6 +71,16 @@
                 <div class="records"><p class="eyebrow">Longest rallies</p><ol id="start-leaderboard"></ol></div>
             </section>
 
+            <section id="paddle-screen" class="overlay centered" role="dialog" aria-modal="true" aria-labelledby="paddle-title" hidden>
+                <h2 id="paddle-title">PADDLES</h2>
+                <p id="paddle-note"></p>
+                <div id="paddle-sides" class="mode-options" role="group" aria-label="Whose paddle" hidden><label><input type="radio" name="whose" value="0" checked><span>Player 1</span></label><label><input type="radio" name="whose" value="1"><span>Player 2</span></label></div>
+                <div id="paddle-options"></div>
+                <button id="paddle-done" class="primary">DONE</button>
+            </section>
+
+            <div id="duel" hidden><button id="smash-p1" class="smash duel" tabindex="-1"><i aria-hidden="true"></i><b>SMASH</b></button><button id="smash-p2" class="smash duel" tabindex="-1"><i aria-hidden="true"></i><b>SMASH</b></button></div>
+
             <section id="pause-screen" class="overlay centered" role="dialog" aria-modal="true" aria-labelledby="pause-title" hidden>
                 <h2 id="pause-title">MATCH PAUSED</h2><p id="pause-reason">Your rally will be right here.</p>
                 <button id="resume-btn" class="primary">RESUME</button>
@@ -76,8 +89,9 @@
 
             <section id="game-over" class="overlay centered" role="dialog" aria-modal="true" aria-labelledby="winner-text" hidden>
                 <canvas id="result-face" class="result-face" width="320" height="320" aria-hidden="true" hidden></canvas><h2 id="winner-text">YOU WIN</h2><p id="result-note" hidden></p>
-                <div class="result-stats"><div><strong id="final-score">5 — 0</strong><span>Final score</span></div><div><strong id="rally-text">0</strong><span>Longest rally</span></div></div>
-                <form id="record-form" hidden><label for="hs-initials">A rally worth remembering. Add your initials.</label><div class="record-input"><input id="hs-initials" name="initials" maxlength="3" pattern="[A-Za-z0-9]{1,3}" required autocomplete="off" aria-label="One to three letters or numbers" placeholder="AAA"><button type="submit" class="quiet">Save record</button></div></form>
+                <ul id="result-stars" aria-label="Stars" hidden></ul>
+                <div class="result-stats"><div><strong id="final-score">5 — 0</strong><span>Final score</span></div><div id="points-stat"><strong id="points-text">0</strong><span>Points</span></div><div><strong id="combo-text">0</strong><span id="combo-label">Best combo</span></div></div>
+                <form id="record-form" hidden><label for="hs-initials">A rally of <b id="rally-text">0</b> is worth remembering. Add your initials.</label><div class="record-input"><input id="hs-initials" name="initials" maxlength="3" pattern="[A-Za-z0-9]{1,3}" required autocomplete="off" aria-label="One to three letters or numbers" placeholder="AAA"><button type="submit" class="quiet">Save record</button></div></form>
                 <p id="record-status" role="status"></p>
                 <div class="result-actions"><button id="next-btn" class="primary" hidden>NEXT</button><button id="rematch-btn" class="primary">PLAY AGAIN</button><button id="main-menu-btn" class="quiet">Main menu</button></div>
             </section>
@@ -91,6 +105,6 @@
         </footer>
         <p id="announcer" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></p>
     </main>
-    <script type="module" src="game.js?v=stage-4"></script>
+    <script type="module" src="game.js?v=stage-5"></script>
 </body>
 </html>
