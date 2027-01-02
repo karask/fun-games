@@ -13,27 +13,28 @@
             document.head.appendChild(base);
         }
     </script>
-    <link rel="stylesheet" href="style.css?v=court-2">
+    <link rel="stylesheet" href="style.css?v=stage-1">
 </head>
 <body>
     <main id="game-container" data-phase="menu">
         <header class="masthead">
-            <div class="brand"><span class="brand-mark" aria-hidden="true"><i></i></span><div><p class="eyebrow">THE ARCADE / COURT 02</p><h1>CYBER PONG</h1></div></div>
+            <div class="brand"><span class="brand-mark" aria-hidden="true"><i></i></span><h1>CYBER PONG</h1></div>
+            <section class="scoreboard" aria-label="Match score">
+                <div class="player pink"><span id="label-p1">YOU</span><div class="score-pips" id="pips-p1" aria-hidden="true"></div><strong id="score-p1">0</strong></div>
+                <div class="match-info"><span class="eyebrow">FIRST TO 5</span><span id="match-mode">SOLO / NORMAL</span></div>
+                <div class="player cyan"><strong id="score-p2">0</strong><div class="score-pips" id="pips-p2" aria-hidden="true"></div><span id="label-p2">CPU</span></div>
+            </section>
             <div class="toolbar">
                 <button id="sound-btn" class="quiet" aria-pressed="false">Sound off</button>
                 <button id="pause-btn" class="quiet" disabled>Pause <kbd>P</kbd></button>
             </div>
         </header>
 
-        <section class="scoreboard" aria-label="Match score">
-            <div class="player pink"><span id="label-p1">YOU</span><strong id="score-p1">0</strong><div class="score-pips" id="pips-p1" aria-hidden="true"></div></div>
-            <div class="match-info"><span class="eyebrow">FIRST TO 5</span><span id="match-mode">SOLO / NORMAL</span></div>
-            <div class="player cyan"><div class="score-pips" id="pips-p2" aria-hidden="true"></div><strong id="score-p2">0</strong><span id="label-p2">CPU</span></div>
-        </section>
-
-        <div class="court">
+        <div id="stage" class="stage">
+            <div id="court" class="court">
             <canvas id="gameCanvas" width="800" height="500" tabindex="-1" aria-label="Cyber Pong court" aria-describedby="controls-hint">Use W and S or the arrow keys to move your paddle. First to five points wins.</canvas>
             <div id="serve-notice" class="serve-notice" hidden><span id="serve-label">GET READY</span><strong id="serve-count">2</strong><span id="serve-direction">SERVING RIGHT →</span></div>
+            </div>
 
             <section id="start-screen" class="overlay menu" aria-labelledby="menu-title">
                 <div class="menu-intro">
@@ -81,6 +82,6 @@
         </footer>
         <p id="announcer" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></p>
     </main>
-    <script type="module" src="game.js?v=court-2"></script>
+    <script type="module" src="game.js?v=stage-1"></script>
 </body>
 </html>
