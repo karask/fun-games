@@ -1,4 +1,4 @@
-import { COURT, STEP } from './engine.mjs?v=court-2';
+import { COURT, STEP } from './engine.mjs?v=stage-1';
 
 const COLORS = ['#ff80b0', '#6be7dc'];
 
@@ -8,17 +8,20 @@ export class CourtRenderer {
         this.ctx = canvas.getContext('2d');
         this.motion = matchMedia('(prefers-reduced-motion: reduce)');
         this.reset();
-        this.observer = new ResizeObserver(() => this.resize());
-        this.observer.observe(canvas);
-        this.resize();
+        this.resize(false, COURT.height);
     }
 
-    resize() {
+    // `across` is the distance between the walls. An upright court is the same
+    // court turned a quarter, which puts the left player's goal at the bottom.
+    resize(upright, across) {
         const rect = this.canvas.getBoundingClientRect();
-        const scale = Math.min(devicePixelRatio || 1, 2);
-        this.canvas.width = Math.round(rect.width * scale);
-        this.canvas.height = Math.round(rect.height * scale);
-        this.ctx.setTransform(this.canvas.width / COURT.width, 0, 0, this.canvas.height / COURT.height, 0, 0);
+        const density = Math.min(devicePixelRatio || 1, 2);
+        const width = Math.round(rect.width * density), height = Math.round(rect.height * density);
+        if (this.canvas.width !== width) this.canvas.width = width;
+        if (this.canvas.height !== height) this.canvas.height = height;
+        this.across = across;
+        if (upright) this.ctx.setTransform(0, -height / COURT.width, width / across, 0, 0, height);
+        else this.ctx.setTransform(width / COURT.width, 0, 0, height / across, 0, 0);
     }
 
     reset() { this.trail = []; this.sparks = []; this.pulse = [0, 0]; }
@@ -44,30 +47,30 @@ export class CourtRenderer {
     }
 
     draw(match) {
-        const ctx = this.ctx;
+        const ctx = this.ctx, across = this.across, middle = across / 2;
         ctx.fillStyle = '#0a101a';
-        ctx.fillRect(0, 0, COURT.width, COURT.height);
+        ctx.fillRect(0, 0, COURT.width, across);
         ctx.lineWidth = 1;
         ctx.strokeStyle = '#152231';
         ctx.beginPath();
-        for (let x = 40; x < COURT.width; x += 40) { ctx.moveTo(x, 0); ctx.lineTo(x, COURT.height); }
-        for (let y = 30; y < COURT.height; y += 40) { ctx.moveTo(0, y); ctx.lineTo(COURT.width, y); }
+        for (let x = 40; x < COURT.width; x += 40) { ctx.moveTo(x, 0); ctx.lineTo(x, across); }
+        for (let y = middle % 40; y < across; y += 40) { ctx.moveTo(0, y); ctx.lineTo(COURT.width, y); }
         ctx.stroke();
         ctx.strokeStyle = '#2b4054';
         ctx.setLineDash([5, 12]);
-        ctx.beginPath(); ctx.moveTo(400, 0); ctx.lineTo(400, 500); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(400, 0); ctx.lineTo(400, across); ctx.stroke();
         ctx.setLineDash([]);
         ctx.strokeStyle = '#203245';
-        ctx.beginPath(); ctx.arc(400, 250, 62, 0, Math.PI * 2); ctx.stroke();
-        ctx.beginPath(); ctx.arc(400, 250, 4, 0, Math.PI * 2); ctx.stroke();
+        ctx.beginPath(); ctx.arc(400, middle, 62, 0, Math.PI * 2); ctx.stroke();
+        ctx.beginPath(); ctx.arc(400, middle, 4, 0, Math.PI * 2); ctx.stroke();
         // Subtle goal lanes and corner brackets keep the ball's bounds legible.
         for (let side = 0; side < 2; side++) {
             const x = side === 0 ? 0 : 778;
-            ctx.fillStyle = COLORS[side] + '09'; ctx.fillRect(x, 0, 22, 500);
+            ctx.fillStyle = COLORS[side] + '09'; ctx.fillRect(x, 0, 22, across);
             ctx.strokeStyle = COLORS[side] + '80'; ctx.lineWidth = 2;
-            for (const y of [1, 499]) {
+            for (const y of [1, across - 1]) {
                 ctx.beginPath(); ctx.moveTo(side ? 770 : 30, y); ctx.lineTo(side ? 799 : 1, y);
-                ctx.lineTo(side ? 799 : 1, y === 1 ? 24 : 476); ctx.stroke();
+                ctx.lineTo(side ? 799 : 1, y === 1 ? 24 : across - 24); ctx.stroke();
             }
         }
         for (let i = 0; i < this.trail.length; i++) {

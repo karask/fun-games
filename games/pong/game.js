@@ -1,6 +1,7 @@
 import { getHighScores, saveHighScore } from '../../assets/highscore.js';
-import { PongMatch, FrameClock, COURT } from './engine.mjs?v=court-2';
-import { CourtRenderer } from './renderer.mjs?v=court-2';
+import { PongMatch, FrameClock, COURT } from './engine.mjs?v=stage-1';
+import { courtFor, acrossAt, sideAt } from './layout.mjs?v=stage-1';
+import { CourtRenderer } from './renderer.mjs?v=stage-1';
 
 const $ = id => document.getElementById(id);
 const canvas = $('gameCanvas');
@@ -9,7 +10,8 @@ const clock = new FrameClock();
 const renderer = new CourtRenderer(canvas);
 const keys = new Set(), pointers = new Map();
 const targets = [null, null];
-let shownPhase = null, audio = null, sound = false;
+let shownPhase = null, audio = null, sound = false, upright = false;
+const touchScreen = matchMedia('(pointer: coarse)');
 try { sound = localStorage.getItem('fun_games_pong_sound') === 'on'; } catch { /* Audio remains optional. */ }
 
 function write(id, value) {
@@ -47,7 +49,6 @@ function renderRecords() {
 
 function clearInput() {
     keys.clear(); targets.fill(null);
-    for (const pointer of pointers.keys()) if (canvas.hasPointerCapture(pointer)) canvas.releasePointerCapture(pointer);
     pointers.clear();
     clock.reset();
 }
@@ -86,7 +87,7 @@ $('sound-btn').addEventListener('click', () => {
 function startMatch() {
     clearInput(); prepareAudio(); renderer.reset();
     match.start(options());
-    syncUI(); canvas.focus({ preventScroll: true });
+    updateHints(); syncUI(); canvas.focus({ preventScroll: true });
     write('announcer', `Match started. ${match.mode === 'solo' ? 'You versus CPU' : 'Two players'}. First to five.`);
 }
 function showMenu() {
@@ -136,8 +137,7 @@ $('resume-btn').addEventListener('click', resume);
 for (const radio of document.querySelectorAll('input[type="radio"]')) radio.addEventListener('change', () => {
     const choice = options();
     $('difficulty-field').disabled = choice.mode === 'versus';
-    $('setup-hint').innerHTML = choice.mode === 'solo' ? 'W / S or ↑ / ↓ to move.<br>Mouse and touch work too.' : 'P1: W / S · P2: ↑ / ↓<br>Touch: drag on your half of the court.';
-    match.mode = choice.mode; match.difficulty = choice.difficulty; syncUI();
+    match.mode = choice.mode; match.difficulty = choice.difficulty; updateHints(); syncUI();
 });
 
 for (const id of ['pips-p1', 'pips-p2']) {
@@ -166,20 +166,48 @@ function syncUI() {
     write('best-rally', String(match.bestRally).padStart(2, '0'));
     write('speed-label', (match.ball.speed / COURT.ballSpeed).toFixed(1) + '×');
     $('speed-fill').style.width = `${(match.ball.speed - COURT.ballSpeed) / (COURT.maxBallSpeed - COURT.ballSpeed) * 100}%`;
-    write('controls-hint', match.mode === 'solo' ? 'W / S or ↑ / ↓ · Mouse / touch · P to pause' : 'P1: W / S · P2: ↑ / ↓ · Touch: drag your half · P to pause');
     if (phase === 'serving') {
         write('serve-label', match.lastScorer === null ? 'GET READY' : `${playerName(match.lastScorer).toUpperCase()} ${match.mode === 'solo' && match.lastScorer === 0 ? 'SCORE' : 'SCORES'}`);
         write('serve-count', Math.ceil(match.serveTime));
-        write('serve-direction', match.ball.vx > 0 ? 'SERVING RIGHT →' : '← SERVING LEFT');
+        write('serve-direction', upright
+            ? (match.ball.vx > 0 ? 'SERVING UP ↑' : 'SERVING DOWN ↓')
+            : (match.ball.vx > 0 ? 'SERVING RIGHT →' : '← SERVING LEFT'));
     }
+}
+
+// Fit the court to the space between the header and the footer. Turning the
+// screen over turns the court with it, so the match waits for the player.
+function fitCourt() {
+    const stage = $('stage').getBoundingClientRect();
+    if (!stage.width || !stage.height) return;
+    const court = courtFor(stage.width, stage.height), turned = court.upright !== upright;
+    upright = court.upright;
+    match.resize(court.across);
+    $('game-container').dataset.court = upright ? 'upright' : 'wide';
+    $('court').style.width = `${court.width}px`;
+    $('court').style.height = `${court.height}px`;
+    renderer.resize(upright, court.across);
+    updateHints();
+    if (turned) pause('The court turned with your screen. Resume when you’re ready.');
+}
+new ResizeObserver(fitCourt).observe($('stage'));
+function updateHints() {
+    const solo = match.mode === 'solo', across = upright ? '← / →' : '↑ / ↓', letters = upright ? 'A / D' : 'W / S';
+    const halves = upright ? 'bottom half is P1, top half is P2' : 'left half is P1, right half is P2';
+    const touch = solo ? 'Slide your finger anywhere on the screen.' : `One finger each: ${halves}.`;
+    const keyboard = solo ? `Move the mouse, or use ${letters} or ${across}.` : `P1: ${letters} · P2: ${across}`;
+    write('setup-hint', touchScreen.matches ? touch : keyboard);
+    write('controls-hint', touchScreen.matches ? touch : `${keyboard} P to pause.`);
 }
 
 function input() {
     const axis = (up, down) => Number(keys.has(down)) - Number(keys.has(up));
-    const left = axis('KeyW', 'KeyS') + (match.mode === 'solo' ? axis('ArrowUp', 'ArrowDown') : 0);
-    return [{ axis: left, target: targets[0] }, { axis: axis('ArrowUp', 'ArrowDown'), target: targets[1] }];
+    const letters = axis('KeyW', 'KeyS') || axis('KeyA', 'KeyD');
+    const arrows = axis('ArrowUp', 'ArrowDown') || axis('ArrowLeft', 'ArrowRight');
+    const left = match.mode === 'solo' ? letters || arrows : letters;
+    return [{ axis: left, target: targets[0] }, { axis: arrows, target: targets[1] }];
 }
-const movementKeys = ['KeyW', 'KeyS', 'ArrowUp', 'ArrowDown'];
+const movementKeys = ['KeyW', 'KeyS', 'KeyA', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
 document.addEventListener('keydown', event => {
     const modal = match.phase === 'paused' ? $('pause-screen') : match.phase === 'over' ? $('game-over') : null;
     if (event.code === 'Tab' && modal) {
@@ -212,20 +240,22 @@ document.addEventListener('keyup', event => keys.delete(event.code));
 window.addEventListener('blur', () => { pause('Focus left the court. Resume when you’re ready.'); clearInput(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) { pause('The match paused while you were away.'); clearInput(); } });
 
+// A finger works anywhere on the screen, not only on the court, so it never
+// has to cover the paddle. Buttons keep working as buttons.
+const live = () => ['playing', 'serving'].includes(match.phase);
 function pointerTarget(event, side) {
-    const rect = canvas.getBoundingClientRect();
-    targets[side] = (event.clientY - rect.top) / rect.height * COURT.height;
+    targets[side] = acrossAt(event, canvas.getBoundingClientRect(), upright, match.height);
 }
-canvas.addEventListener('pointerdown', event => {
-    if (!['playing', 'serving'].includes(match.phase)) return;
+document.addEventListener('pointerdown', event => {
+    if (!live() || event.target.closest('button')) return;
     event.preventDefault(); canvas.focus({ preventScroll: true }); prepareAudio();
-    const rect = canvas.getBoundingClientRect();
-    const side = match.mode === 'solo' || event.clientX < rect.left + rect.width / 2 ? 0 : 1;
-    if ([...pointers.values()].includes(side)) return;
-    pointers.set(event.pointerId, side); canvas.setPointerCapture(event.pointerId); pointerTarget(event, side);
+    const side = match.mode === 'solo' ? 0 : sideAt(event, canvas.getBoundingClientRect(), upright);
+    // The newest finger on a side takes over, so a resting thumb cannot block it.
+    for (const [id, owner] of pointers) if (owner === side) pointers.delete(id);
+    pointers.set(event.pointerId, side); pointerTarget(event, side);
 });
-canvas.addEventListener('pointermove', event => {
-    if (!['playing', 'serving'].includes(match.phase)) return;
+document.addEventListener('pointermove', event => {
+    if (!live()) return;
     if (pointers.has(event.pointerId)) pointerTarget(event, pointers.get(event.pointerId));
     else if (event.pointerType === 'mouse' && match.mode === 'solo') pointerTarget(event, 0);
 });
@@ -233,8 +263,8 @@ function releasePointer(event) {
     const side = pointers.get(event.pointerId);
     if (side !== undefined) { targets[side] = null; pointers.delete(event.pointerId); }
 }
-for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) canvas.addEventListener(type, releasePointer);
-canvas.addEventListener('pointerleave', event => { if (!pointers.has(event.pointerId) && event.pointerType === 'mouse') targets[0] = null; });
+for (const type of ['pointerup', 'pointercancel']) document.addEventListener(type, releasePointer);
+document.addEventListener('contextmenu', event => { if (live()) event.preventDefault(); });
 
 function gameLoop(timestamp) {
     clock.advance(timestamp, () => {
@@ -248,5 +278,5 @@ function gameLoop(timestamp) {
     syncUI(); renderer.draw(match);
     requestAnimationFrame(gameLoop);
 }
-renderRecords(); updateSoundButton(); syncUI();
+renderRecords(); updateSoundButton(); fitCourt(); syncUI();
 requestAnimationFrame(gameLoop);

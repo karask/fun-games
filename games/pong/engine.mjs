@@ -1,12 +1,16 @@
 export const STEP = 1 / 120;
 export const COURT = Object.freeze({
     width: 800, height: 500, paddleWidth: 12, paddleHeight: 88,
-    paddleSpeed: 510, radius: 7, ballSpeed: 360, maxBallSpeed: 850, winningScore: 5,
+    paddleSpeed: 510, pointerSpeed: 1200, radius: 7, ballSpeed: 360, maxBallSpeed: 850, winningScore: 5,
 });
+// The CPU reads each incoming shot once, and can read it wrong. `error` is how far
+// off a slow, straight shot it may be; `pace` adds to that as the ball speeds up
+// and `bounce` for every wall the shot uses. `aim` is how far from the middle of
+// its paddle it tries to hit the ball.
 const CPU = {
-    easy: { speed: 270, reaction: 0.24, error: 64 },
-    normal: { speed: 365, reaction: 0.15, error: 34 },
-    hard: { speed: 455, reaction: 0.095, error: 14 },
+    easy: { speed: 270, reaction: 0.28, error: 28, pace: 24, bounce: 8, aim: 0 },
+    normal: { speed: 365, reaction: 0.18, error: 19, pace: 19, bounce: 7, aim: 10 },
+    hard: { speed: 455, reaction: 0.11, error: 14, pace: 15, bounce: 6, aim: 16 },
 };
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 
@@ -29,8 +33,21 @@ export class FrameClock {
 export class PongMatch {
     constructor(random = Math.random) {
         this.random = random;
+        this.height = COURT.height;
         this.start();
         this.phase = 'menu';
+    }
+
+    // The distance between the walls follows the screen, even during a match.
+    resize(height) {
+        const scale = height / this.height, half = COURT.paddleHeight / 2;
+        if (scale === 1) return;
+        this.height = height;
+        this.ball.y = clamp(this.ball.y * scale, COURT.radius, height - COURT.radius);
+        this.cpuTarget *= scale;
+        for (const paddle of this.paddles) {
+            paddle.y = clamp((paddle.y + half) * scale - half, 0, height - COURT.paddleHeight);
+        }
     }
 
     start({ mode = 'solo', difficulty = 'normal' } = {}) {
@@ -43,21 +60,21 @@ export class PongMatch {
         this.lastScorer = null;
         this.events = [];
         this.paddles = [26, COURT.width - 38].map(x => ({
-            x, y: (COURT.height - COURT.paddleHeight) / 2, vy: 0,
+            x, y: (this.height - COURT.paddleHeight) / 2, vy: 0,
         }));
-        this.cpuTimer = 0;
-        this.cpuTarget = COURT.height / 2;
+        this.cpuTarget = this.height / 2;
         this.serve(this.random() < 0.5 ? -1 : 1);
     }
 
     serve(direction) {
         const angle = (this.random() * 0.6 + 0.2) * (this.random() < 0.5 ? -1 : 1);
         this.ball = {
-            x: COURT.width / 2, y: COURT.height / 2, speed: COURT.ballSpeed,
+            x: COURT.width / 2, y: this.height / 2, speed: COURT.ballSpeed,
             vx: direction * Math.cos(angle) * COURT.ballSpeed,
             vy: Math.sin(angle) * COURT.ballSpeed,
         };
         this.serveTime = 1.4;
+        this.cpuRead = null;
         this.phase = 'serving';
     }
 
@@ -77,13 +94,14 @@ export class PongMatch {
         for (let side = 0; side < 2; side++) {
             const cpu = side === 1 && this.mode === 'solo';
             const control = cpu ? { target: this.aimCPU() } : (input[side] || {});
-            const speed = cpu ? CPU[this.difficulty].speed : COURT.paddleSpeed;
+            const pointing = Number.isFinite(control.target);
+            const speed = cpu ? CPU[this.difficulty].speed : pointing ? COURT.pointerSpeed : COURT.paddleSpeed;
             const paddle = this.paddles[side], previous = paddle.y;
-            const distance = Number.isFinite(control.target)
+            const distance = pointing
                 ? control.target - (paddle.y + COURT.paddleHeight / 2)
                 : clamp(control.axis || 0, -1, 1) * speed * STEP;
             paddle.y = clamp(paddle.y + clamp(distance, -speed * STEP, speed * STEP),
-                0, COURT.height - COURT.paddleHeight);
+                0, this.height - COURT.paddleHeight);
             paddle.vy = (paddle.y - previous) / STEP;
         }
         if (this.phase === 'serving') {
@@ -99,21 +117,34 @@ export class PongMatch {
         else if (this.ball.x > COURT.width + COURT.radius) this.score(0);
     }
 
+    // Where the ball will meet a side's paddle, after any bounces off the walls.
+    arrival(side) {
+        const ball = this.ball, paddle = this.paddles[side];
+        const face = side === 0 ? paddle.x + COURT.paddleWidth + COURT.radius : paddle.x - COURT.radius;
+        const flight = Math.max(0, (face - ball.x) / ball.vx);
+        const span = this.height - 2 * COURT.radius;
+        const projected = ball.y - COURT.radius + ball.vy * flight;
+        const wrapped = ((projected % (2 * span)) + 2 * span) % (2 * span);
+        return { y: COURT.radius + (wrapped > span ? 2 * span - wrapped : wrapped),
+            bounces: Math.abs(Math.floor(projected / span)) };
+    }
+
     aimCPU() {
-        this.cpuTimer -= STEP;
-        if (this.cpuTimer > 0) return this.cpuTarget;
-        const tuning = CPU[this.difficulty], ball = this.ball;
-        this.cpuTimer = tuning.reaction;
-        this.cpuTarget = COURT.height / 2;
-        if (this.phase === 'playing' && ball.vx > 0) {
-            const flight = Math.max(0, (this.paddles[1].x - COURT.radius - ball.x) / ball.vx);
-            // Fold the projected path at both walls, including multiple bounces.
-            const span = COURT.height - 2 * COURT.radius;
-            const projected = ball.y - COURT.radius + ball.vy * flight;
-            const wrapped = ((projected % (2 * span)) + 2 * span) % (2 * span);
-            this.cpuTarget = COURT.radius + (wrapped > span ? 2 * span - wrapped : wrapped)
-                + (this.random() * 2 - 1) * tuning.error;
+        const ball = this.ball, tuning = CPU[this.difficulty];
+        if (this.phase !== 'playing' || ball.vx < 0) {
+            this.cpuRead = null;
+            return this.cpuTarget = this.height / 2;
         }
+        const arrival = this.arrival(1);
+        if (!this.cpuRead) {
+            const haste = (ball.speed - COURT.ballSpeed) / (COURT.maxBallSpeed - COURT.ballSpeed);
+            const spread = tuning.error + tuning.pace * haste + tuning.bounce * Math.min(arrival.bounces, 3);
+            const bell = (this.random() + this.random() + this.random() + this.random() - 2) * 1.732;
+            this.cpuRead = { wait: tuning.reaction,
+                offset: bell * spread + (this.random() * 2 - 1) * tuning.aim };
+        }
+        this.cpuRead.wait -= STEP;
+        if (this.cpuRead.wait <= 0) this.cpuTarget = arrival.y + this.cpuRead.offset;
         return this.cpuTarget;
     }
 
@@ -126,7 +157,7 @@ export class PongMatch {
             let time = remaining, hit = null;
             const wallTime = ball.vy < 0
                 ? (COURT.radius - ball.y) / ball.vy
-                : (COURT.height - COURT.radius - ball.y) / ball.vy;
+                : (this.height - COURT.radius - ball.y) / ball.vy;
             if (wallTime >= 0 && wallTime <= time) { time = wallTime; hit = 'wall'; }
             const side = ball.vx < 0 ? 0 : 1, paddle = this.paddles[side];
             const face = side === 0 ? paddle.x + COURT.paddleWidth + COURT.radius : paddle.x - COURT.radius;
@@ -155,7 +186,8 @@ export class PongMatch {
         const ball = this.ball, paddle = this.paddles[side];
         const offset = clamp((ball.y - paddle.y - COURT.paddleHeight / 2) / (COURT.paddleHeight / 2), -1, 1);
         ball.speed = Math.min(ball.speed + 28, COURT.maxBallSpeed);
-        const aimedY = Math.sin(offset * 1.02) * ball.speed + paddle.vy * 0.24;
+        const aimedY = Math.sin(offset * 1.02) * ball.speed
+            + clamp(paddle.vy, -COURT.paddleSpeed, COURT.paddleSpeed) * 0.24;
         // Keep enough horizontal velocity to cross the court even on edge hits.
         ball.vy = clamp(aimedY, -ball.speed * 0.88, ball.speed * 0.88);
         ball.vx = (side === 0 ? 1 : -1) * Math.sqrt(ball.speed ** 2 - ball.vy ** 2);

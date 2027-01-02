@@ -29,7 +29,7 @@ test('paddles clamp at both boundaries and pointer movement has a speed limit', 
     assert.equal(game.paddles[0].y, 0);
     assert.equal(game.paddles[1].y, COURT.height - COURT.paddleHeight);
     game.step([{ target: COURT.height }]);
-    assert.ok(game.paddles[0].y > 0 && game.paddles[0].y < 6);
+    assert.ok(game.paddles[0].y > 0 && game.paddles[0].y <= COURT.pointerSpeed * STEP + 1e-9);
 });
 
 test('a fast ball crossing the paddle face bounces exactly once', () => {
