@@ -19,13 +19,23 @@ first-to-five match against the CPU or another player on the same device.
   increases to a cap, with a minimum horizontal speed to avoid vertical stalls.
 - A short serve countdown, first to five, pause/resume, automatic pause on lost
   focus, full match reset, immediate rematch, and optional record entry.
-- Tour: 20 opponents, four in each world, opened in order. `foes.mjs` holds how each
+- Tour: 25 opponents, four and a boss in each world, opened in order. `foes.mjs` holds how each
   one plays (speed, reading errors, aim, paddle size, power) and its court.
   `obstacles.mjs` moves bumpers, sliding bars, ice blocks, currents, speed pads and
   portals; the same code moves the ball and looks ahead for the CPU. Faces are in
   `portraits.mjs`, obstacle art in `obstacle-art.mjs`. Progress is saved in
   `fun_games_pong_tour` (`progress.mjs`). After two losses in a row an opponent errs
   10% more per further loss, up to 40%, and the game says it is getting tired.
+- Powers and smashes (`powers.mjs`) are on in the tour after the first opponent, and
+  optional in Solo; Versus stays plain. Six returns fill the smash: Space, a click,
+  the SMASH button or a double tap makes the next hit a very fast one. Swinging fast
+  through the ball bends the shot back on its way. Powers float on the court and go
+  to whoever hit the ball last: long paddle, shrink ray, freeze, shield, three balls,
+  full charge. Missing any ball ends the point; extra balls leave after two hits.
+- Bosses (`boss-moves.mjs`) announce each move 0.8 s ahead: blocks that come back,
+  ink over the ball, fireballs that shrink and shards that freeze your paddle, and a
+  ball that splits in three beside a black hole. They speed up at your third point.
+  A ball nobody has hit for 5 s ignores obstacles, so no rally can hang.
 - Five courts to choose from (Skyline, Lagoon, Magma, Aurora, Orbit). Each is seen
   from straight above through a sheet of glass, so it has no "up" and can be turned.
   All art is painted in code: `arenas.mjs` (what lies below), `sprites.mjs` (paddles
@@ -37,7 +47,7 @@ first-to-five match against the CPU or another player on the same device.
 - Preserve the existing `pong` longest-rally leaderboard and Arcade Hub launch.
   Do not require a record submission to leave the results screen.
 
-Press **Space** to start, **P / Escape** to pause or resume, or use the on-screen
+Press **Space** to start and to smash, **P / Escape** to pause or resume, or use the on-screen
 buttons. Leaving the window pauses the match and clears held controls. Turn sound
 on with the toolbar button; the preference is saved locally. Rally records are
 shared across modes, following the existing leaderboard format.

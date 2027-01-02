@@ -1,5 +1,6 @@
-import { light, dark, fade, mix, gradient, radial, random, surface, glow } from './paint.mjs?v=stage-3';
-import { place } from './obstacles.mjs?v=stage-3';
+import { light, dark, fade, mix, gradient, radial, random, surface, glow } from './paint.mjs?v=stage-4';
+import { drawWell } from './power-art.mjs?v=stage-4';
+import { place } from './obstacles.mjs?v=stage-4';
 
 // How obstacles look in each world. Bumpers and bars are painted once and kept.
 const TAU = Math.PI * 2, K = 4, kept = new Map();
@@ -67,7 +68,8 @@ export function drawZones(g, match, world, t) {
     const height = match.height;
     g.save(); g.globalCompositeOperation = 'lighter';
     match.things.forEach((thing, i) => {
-        if (thing.kind === 'flow') {
+        if (thing.kind === 'well') drawWell(g, thing, height, t);
+        else if (thing.kind === 'flow') {
             const w = thing.w, h = thing.h * height, x = thing.x - w / 2, y = thing.y * height - h / 2, down = Math.sign(thing.push);
             g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip();
             g.fillStyle = gradient(g, x, 0, x + w, 0, [0, '#5fe8ff00'], [.25, '#5fe8ff26'], [.75, '#5fe8ff26'], [1, '#5fe8ff00']); g.fillRect(x, y, w, h);

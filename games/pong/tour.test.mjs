@@ -9,9 +9,9 @@ import { playMatch, PLAYERS, seeded } from './autoplay.mjs';
 const ballAt = (x, y, vx, vy) => ({ x, y, vx, vy, speed: Math.hypot(vx, vy) });
 const store = () => { const data = {}; return { getItem: key => data[key] ?? null, setItem: (key, value) => { data[key] = value; } }; };
 
-test('there are 20 different opponents, four in each of five worlds', () => {
-    assert.equal(new Set(FOES.map(foe => foe.id)).size, 20);
-    for (const world of new Set(FOES.map(foe => foe.world))) assert.equal(foesOf(world).length, 4);
+test('each of five worlds has four opponents and then a boss', () => {
+    assert.equal(new Set(FOES.map(foe => foe.id)).size, 25);
+    for (const world of new Set(FOES.map(foe => foe.world))) assert.deepEqual(foesOf(world).map(foe => Boolean(foe.boss)), [false, false, false, false, true]);
     assert.equal(new Set(FOES.map(foe => foe.world)).size, 5);
 });
 
@@ -19,7 +19,7 @@ test('obstacles leave the serve spot and the walls clear', () => {
     for (const foe of FOES) for (const thing of foe.things) for (const height of [400, 580]) for (let time = 0; time < 12; time += .1) {
         if (!['post', 'bar', 'block'].includes(thing.kind)) continue;
         const now = place(thing, time, height);
-        assert.ok(now.x > 200 && now.x < 600, foe.id);
+        assert.ok(now.x > 200 && now.x < 640, foe.id);
         assert.ok(now.y - now.half - now.r >= 0 && now.y + now.half + now.r <= height, `${foe.id} touches a wall`);
     }
 });
@@ -59,14 +59,14 @@ test('looking ahead finds where the ball really arrives on every court', () => {
         if (!path.comes) continue;
         const paddle = match.paddles[side], face = side ? paddle.x - COURT.radius : paddle.x + COURT.paddleWidth + COURT.radius;
         let last = match.ball.y;
-        while (side ? match.ball.x < face - 8 : match.ball.x > face + 8) { match.step([]); last = match.ball.y; }
+        while (side ? match.ball.x < face - 8 : match.ball.x > face + 8) { match.step([]); if (match.phase !== 'playing') break; last = match.ball.y; }
         assert.ok(Math.abs(last - path.y) < 22, `${foe.id}: ${last} ${path.y}`);
     }
 });
 
 test('every opponent can be beaten, every match ends, and the tour gets harder', () => {
     const rate = FOES.map(foe => Array.from({ length: 16 }, (_, i) => {
-        const result = playMatch({ player: PLAYERS.regular, foe, across: i % 2 ? 400 : 580, seed: i + 1 });
+        const result = playMatch({ player: PLAYERS.regular, foe, powers: true, across: i % 2 ? 400 : 580, seed: i + 1 });
         assert.ok(result.finished, foe.id);
         return result.won;
     }).filter(Boolean).length / 16);

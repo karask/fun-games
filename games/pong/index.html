@@ -13,7 +13,7 @@
             document.head.appendChild(base);
         }
     </script>
-    <link rel="stylesheet" href="style.css?v=stage-3">
+    <link rel="stylesheet" href="style.css?v=stage-4">
 </head>
 <body>
     <main id="game-container" data-phase="menu">
@@ -34,15 +34,16 @@
             <div id="court" class="court">
             <canvas id="gameCanvas" width="800" height="500" tabindex="-1" aria-label="Cyber Pong court" aria-describedby="controls-hint">Use W and S or the arrow keys to move your paddle. First to five points wins.</canvas>
             <div id="serve-notice" class="serve-notice" hidden><span id="serve-label">GET READY</span><strong id="serve-count">2</strong><span id="serve-direction">SERVING RIGHT →</span></div>
+                <div id="toast" class="toast" aria-hidden="true" hidden></div>
                 <div id="foe-card" class="foe-card" hidden><canvas id="foe-card-face" width="320" height="320" aria-hidden="true"></canvas><div><strong id="foe-card-name"></strong><q id="foe-card-says"></q></div></div>
             </div>
 
             <section id="start-screen" class="overlay menu" aria-labelledby="menu-title">
                 <div class="menu-intro">
                     <h2 id="menu-title" aria-label="Cyber Pong"><span>CYBER</span><em>PONG</em></h2>
-                    <p class="intro-copy">Hit with the end of your paddle to bend the shot. Move as you hit to add spin.</p>
+                    <p class="intro-copy">Hit with the end of your paddle to bend the shot. Swing fast as you hit to curve it. Long rallies charge your smash.</p>
                     <fieldset class="modes"><legend>Match</legend><div class="mode-options">
-                        <label><input type="radio" name="mode" value="tour" checked><span><strong>Tour</strong><small>20 opponents</small></span></label>
+                        <label><input type="radio" name="mode" value="tour" checked><span><strong>Tour</strong><small>25 opponents</small></span></label>
                         <label><input type="radio" name="mode" value="solo"><span><strong>Solo</strong><small>Quick match</small></span></label>
                         <label><input type="radio" name="mode" value="versus"><span><strong>Versus</strong><small>Two players</small></span></label>
                     </div></fieldset>
@@ -55,6 +56,10 @@
                         <label><input type="radio" name="difficulty" value="easy"><span>Easy</span></label>
                         <label><input type="radio" name="difficulty" value="normal" checked><span>Normal</span></label>
                         <label><input type="radio" name="difficulty" value="hard"><span>Hard</span></label>
+                    </div></fieldset>
+                    <fieldset id="powers-field" hidden><legend>Powers and smashes</legend><div class="difficulty-options">
+                        <label><input type="radio" name="powers" value="on" checked><span>On</span></label>
+                        <label><input type="radio" name="powers" value="off"><span>Off</span></label>
                     </div></fieldset>
                     <p id="setup-hint" class="setup-hint">W / S or ↑ / ↓ to move.<br>Mouse and touch work too.</p>
                     <button id="start-btn" class="primary">PLAY</button>
@@ -80,11 +85,12 @@
 
         <footer class="match-footer">
             <div class="rally-meter"><span class="eyebrow">Rally <strong id="rally-count">00</strong></span><span class="speed-track" aria-hidden="true"><i id="speed-fill"></i></span><span id="speed-label">1.0×</span></div>
+            <button id="smash-btn" class="smash" tabindex="-1" hidden><i aria-hidden="true"></i><b>SMASH</b></button>
             <p id="controls-hint">W / S or ↑ / ↓ · Mouse / touch · P to pause</p>
             <span class="best-label">Best <strong id="best-rally">00</strong></span>
         </footer>
         <p id="announcer" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></p>
     </main>
-    <script type="module" src="game.js?v=stage-3"></script>
+    <script type="module" src="game.js?v=stage-4"></script>
 </body>
 </html>
